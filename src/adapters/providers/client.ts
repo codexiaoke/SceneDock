@@ -262,6 +262,16 @@ function publicAddress(address: string) {
     !address.toLowerCase().startsWith('2001:0:')
   );
 }
+export function pinnedAddress(address: {
+  address: string;
+  family: number;
+}): Pick<import('node:https').RequestOptions, 'family' | 'lookup'> {
+  // 固定族后 Node 24 使用单地址 lookup；不会把单地址回调当作自动双栈的地址数组。
+  return {
+    family: address.family,
+    lookup: (_host, _options, callback) => callback(null, address.address, address.family),
+  };
+}
 export async function secureDownload(
   value: string,
   redirects = 0,
@@ -287,8 +297,7 @@ export async function secureDownload(
       {
         method: 'GET',
         signal,
-        lookup: (_hostname, _options, callback) =>
-          callback(null, selected.address, selected.family),
+        ...pinnedAddress(selected),
         timeout: 30000,
       },
       (response) => {

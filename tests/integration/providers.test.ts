@@ -2,12 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { createServer as tcpServer, createConnection } from 'node:net';
 import {
   NetworkProvider,
   SubmitError,
   AUTODL,
   secureDownload,
+  pinnedAddress,
 } from '../../src/adapters/providers/client.js';
+test('Node 24 固定地址连接保持单地址回调，兼容默认双栈选择', async (t) => {
+  const server = tcpServer((socket) => socket.end('pinned'));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const socket = createConnection({
+    host: 'fixture.invalid',
+    port: address.port,
+    ...pinnedAddress({ address: '127.0.0.1', family: 4 }),
+  });
+  t.after(() => socket.destroy());
+  const [bytes] = await once(socket, 'data');
+  assert.equal(bytes.toString(), 'pinned');
+});
 import { projectFixture, prepare, uuid } from '../helpers/fixtures.js';
 test('AutoDL 显式视频协议、UTF 模型编号和不确定提交分类；下载拒绝内网', async (t) => {
   const { f, canvas, plan } = await projectFixture(t),
