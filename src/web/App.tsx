@@ -13,7 +13,6 @@ import {
 } from '@xyflow/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  ArrowUpRight,
   Check,
   ChevronDown,
   Clapperboard,
@@ -26,7 +25,6 @@ import {
   Maximize,
   MousePointer2,
   Plus,
-  ScanLine,
   Unplug,
   X,
   ZoomIn,
@@ -66,17 +64,13 @@ export function App() {
   const [flowNodes, setFlowNodes] = useState<FlowNode[]>([]),
     [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [dirtyIds, setDirtyIds] = useState<Set<string>>(new Set()),
-    [pending, setPending] = useState(0),
-    [connected, setConnected] = useState(false);
+    [pending, setPending] = useState(0);
   const [notice, setNotice] = useState(''),
     [fatal, setFatal] = useState(''),
     [tool, setTool] = useState<'select' | 'hand'>('select');
   const [picker, setPicker] = useState(false),
     [newCanvas, setNewCanvas] = useState(false),
     [canvasTitle, setCanvasTitle] = useState('');
-  const [clientDialog, setClientDialog] = useState(false),
-    [clientConfig, setClientConfig] = useState(''),
-    [selectionRef, setSelectionRef] = useState('');
   const [importing, setImporting] = useState<'image' | 'video' | null>(null),
     [file, setFile] = useState<File>(),
     [role, setRole] = useState<'character' | 'scene' | 'prop'>('character'),
@@ -137,7 +131,6 @@ export function App() {
     setSnapshot(next);
     setSelectedIds([]);
     setDirtyIds(new Set());
-    setSelectionRef('');
     setPicker(false);
     window.history.replaceState(null, '', `?canvas=${id}`);
   }, []);
@@ -194,12 +187,19 @@ export function App() {
   useEffect(() => {
     if (!canvasId) return;
     let stream: EventSource | undefined,
-      disposed = false;
+      disposed = false,
+      connectionLost = false;
+    const notifyConnectionLost = () => {
+      if (disposed || connectionLost) return;
+      connectionLost = true;
+      toast('同步连接已中断，正在重连。');
+    };
     const connect = async () => {
       try {
         const bootstrap = await fetch('/api/bootstrap');
         if (!bootstrap.ok) throw new Error('服务未就绪');
       } catch {
+        notifyConnectionLost();
         if (!disposed)
           timer = setTimeout(() => {
             void connect();
@@ -210,7 +210,9 @@ export function App() {
       stream = new EventSource(
         `/api/events?canvasId=${canvasId}&after=${state.current?.sequence ?? 0}`,
       );
-      stream.onopen = () => setConnected(true);
+      stream.onopen = () => {
+        connectionLost = false;
+      };
       stream.onmessage = (event) => {
         try {
           applyChange(Change.parse(JSON.parse(event.data)));
@@ -219,7 +221,7 @@ export function App() {
         }
       };
       stream.onerror = () => {
-        setConnected(false);
+        notifyConnectionLost();
         stream?.close();
         if (!disposed)
           timer = setTimeout(() => {
@@ -563,7 +565,6 @@ export function App() {
         nodeIds: selectedIds,
         name: '客户端协作选区',
       });
-      setSelectionRef(selection.id);
       const text = `SceneDock 画布 ${snapshot.canvas.id}\n选区 ${selection.id}\n请先通过 selection_read 读取此选区的准确内容及版本。编辑或复制试验不提交生成。`;
       await navigator.clipboard.writeText(text);
       toast('选区引用已保存并复制，可粘贴给已连接的客户端。');
@@ -629,12 +630,6 @@ export function App() {
     <Actions.Provider value={actions}>
       <div className="app-shell">
         <header className="app-header">
-          <a className="brand" href="/" aria-label="映台首页">
-            <span className="brand-mark">映</span>
-            <strong>映台</strong>
-            <span className="brand-en">SceneDock</span>
-          </a>
-          <span className="header-divider" />
           <div className="canvas-picker">
             <button
               className="canvas-name"
@@ -675,38 +670,6 @@ export function App() {
             )}
           </div>
           <span className="workspace-label">自由画布</span>
-          <div className="header-right">
-            <span className={`save-state ${!connected ? 'offline' : ''}`}>
-              {pending ? (
-                <LoaderCircle size={13} className="spin" />
-              ) : (
-                <span className="status-dot" />
-              )}
-              {!connected
-                ? '连接已断开'
-                : pending
-                  ? '保存中'
-                  : dirtyIds.size
-                    ? '编辑中 · 离开输入框保存'
-                    : '已保存到本机'}
-            </span>
-            <button
-              className="client-button"
-              onClick={() => {
-                setClientDialog(true);
-                void fetch('/api/client-config')
-                  .then((r) =>
-                    r.ok ? r.json() : Promise.reject(new Error('客户端配置暂不可用。')),
-                  )
-                  .then((v) => setClientConfig(JSON.stringify(v, null, 2)))
-                  .catch(report);
-              }}
-            >
-              <ScanLine size={15} />
-              <span>连接客户端</span>
-              <ArrowUpRight size={12} />
-            </button>
-          </div>
         </header>
         <main
           className="canvas-shell"
@@ -761,11 +724,6 @@ export function App() {
                 <FolderOpen size={14} />
                 比较候选{candidates.length > 0 && <small>{candidates.length}</small>}
               </button>
-            </Panel>
-            <Panel position="bottom-left" className="canvas-bottom-info">
-              <span>本地工作区</span>
-              <span className="tiny-dot" />
-              <span>拖入素材 · 粘贴文字</span>
             </Panel>
             <Panel position="bottom-right" className="zoom-panel">
               <button
@@ -1063,38 +1021,6 @@ export function App() {
                 </button>
               </footer>
             </form>
-          </Modal>
-        )}
-        {clientDialog && (
-          <Modal title="与客户端一起创作" onClose={() => setClientDialog(false)}>
-            <p className="dialog-intro">
-              在支持 MCP
-              的客户端中添加本机映台服务。选中画布内容，复制选区引用，再让客户端读取和局部修改。
-            </p>
-            <div className="connection-card">
-              <span className="status-dot" />
-              <span>MCP 本机服务可用</span>
-              <small>stdio / HTTP</small>
-            </div>
-            <label className="form-field">
-              客户端配置<pre className="code-block">{clientConfig || '正在读取配置…'}</pre>
-            </label>
-            <button
-              className="secondary full-width"
-              onClick={() => {
-                void navigator.clipboard
-                  .writeText(clientConfig)
-                  .then(() => toast('客户端配置已复制。'))
-                  .catch(report);
-              }}
-            >
-              <Copy size={14} />
-              复制 MCP 配置
-            </button>
-            {selectionRef && <p className="form-help">当前保存选区：{selectionRef}</p>}
-            <p className="form-help">
-              客户端编辑的是同一份本地数据。复制方案、修改提示和移动节点都不会自动生成视频。
-            </p>
           </Modal>
         )}
         {history && (

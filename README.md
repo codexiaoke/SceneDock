@@ -50,13 +50,13 @@ sh scripts/install.sh --bundle /absolute/path/scenedock-0.1.0-darwin-arm64.tar.g
 
 ## MCP 接入
 
-打开画布右上角“连接客户端”，复制实际本机配置；或运行：
+运行以下命令，取得实际本机配置：
 
 ```sh
 ~/.local/share/scenedock/bin/scenedock mcp-config
 ```
 
-stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。配置不携带供应商凭证。HTTP MCP 位于本机服务的 `/mcp`，要求本机认证；浏览器设置只输出适合常用本地客户端的 stdio 配置。
+stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。配置不携带供应商凭证。HTTP MCP 位于本机服务的 `/mcp`，要求本机认证；上述命令输出适合常用本地客户端的 stdio 配置。
 
 建议客户端先 `canvas_list` / `canvas_inspect` 取得目录，再通过 `selection_read` 或 `node_read` 读取明确内容。`canvas_read` 供画布使用，不列为 MCP 工具。写入携带 `mutationId`，修改内容或位置还需要对应版本。`node_update` 只提交需要改变的字段，`plan_fork` 不触发生成。
 
