@@ -90,4 +90,4 @@ npm run test:install
 
 开发画布为 `http://127.0.0.1:5173`，主服务为 `http://127.0.0.1:43121`。开发前先停止已安装的同端口服务。开发数据默认隔离在仓库的 `.scenedock/dev`，不会读取正式工作区；`SCENEDOCK_HOME` 可覆盖此设置。测试自动使用临时目录；安装测试需要先构建本机平台发行包。
 
-详见 [架构说明](docs/architecture.md)、[验收记录](docs/verification.md)、[项目简述](docs/brief.md)。开发遵循 [AGENTS.md](AGENTS.md)。
+详见 [功能范围草案](docs/product-scope.md)、[架构说明](docs/architecture.md)、[验收记录](docs/verification.md)、[项目简述](docs/brief.md)。开发遵循 [AGENTS.md](AGENTS.md)。
