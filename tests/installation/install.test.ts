@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { VERSION } from '../../src/contracts/version.js';
 import { SqliteStore } from '../../src/adapters/sqlite/store.js';
 
 const exec = promisify(execFile);
@@ -18,7 +19,9 @@ test(
     const root = await mkdtemp(join(tmpdir(), 'scenedock-install-')),
       prefix = join(root, 'program with spaces'),
       home = join(root, 'data with spaces');
-    const bundle = resolve(`release/scenedock-0.1.0-${process.platform}-${process.arch}.tar.gz`),
+    const bundle = resolve(
+        `release/scenedock-${VERSION}-${process.platform}-${process.arch}.tar.gz`,
+      ),
       launcher = join(prefix, 'bin', 'scenedock');
     const env = { ...process.env, SCENEDOCK_PORT: '0' };
     t.after(async () => {
@@ -42,6 +45,27 @@ test(
     const initial = JSON.parse((await exec(launcher, ['doctor'], { env })).stdout);
     assert.equal(initial.running, false);
     assert.match(initial.node, /^v24\./);
+    const ffmpeg = join(prefix, 'current', 'app', 'runtime', 'ffmpeg'),
+      probe = join(prefix, 'current', 'app', 'runtime', 'ffprobe');
+    assert.ok(!(await exec(ffmpeg, ['-version'])).stdout.includes('--enable-nonfree'));
+    assert.match((await exec(probe, ['-version'])).stdout, /ffprobe version/);
+    const mediaPath = join(root, 'test.mp4');
+    await exec(ffmpeg, [
+      '-v',
+      'error',
+      '-nostdin',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=red:size=320x256:rate=24',
+      '-t',
+      '1',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      mediaPath,
+    ]);
     const client = new Client({ name: 'installation-smoke', version: '1.0.0' });
     const transport = new StdioClientTransport({
       command: launcher,
@@ -60,6 +84,50 @@ test(
       const result = (response as { structuredContent: { result: { canvas: { id: string } } } })
         .structuredContent.result;
       assert.ok(result.canvas.id);
+      const subjectId = randomUUID();
+      const subject = await client.callTool({
+        name: 'subject_save',
+        arguments: {
+          mutationId: randomUUID(),
+          id: subjectId,
+          projectId: null,
+          expectedRevision: 0,
+          data: {
+            title: '安装测试资产',
+            role: 'character',
+            description: '',
+            tags: [],
+            references: [],
+          },
+        },
+      });
+      assert.ok(!subject.isError);
+      const runtime = JSON.parse(await readFile(join(home, 'runtime.json'), 'utf8')),
+        form = new FormData();
+      form.set('file', new Blob([await readFile(mediaPath)], { type: 'video/mp4' }), 'test.mp4');
+      const uploaded = await fetch(`http://127.0.0.1:${runtime.port}/api/media/import`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${runtime.token}` },
+        body: form,
+      });
+      assert.equal(uploaded.status, 200);
+      const imported = await uploaded.json();
+      const inspected = await client.callTool({
+        name: 'media_inspect',
+        arguments: { mediaId: imported.result.id },
+      });
+      assert.ok(!inspected.isError);
+      assert.equal(
+        (inspected as { structuredContent: { result: { hasVideo: boolean } } }).structuredContent
+          .result.hasVideo,
+        true,
+      );
+      const query = join(root, 'search.json');
+      await writeFile(query, JSON.stringify({ kind: 'subject', query: '安装测试资产' }));
+      const cli = JSON.parse(
+        (await exec(launcher, ['library_search', '--input', query], { env })).stdout,
+      );
+      assert.equal(cli.items[0].id, subjectId);
     } finally {
       await client.close();
     }

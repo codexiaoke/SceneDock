@@ -1,9 +1,12 @@
+import { VERSION } from '../contracts/version.js';
 import { readFile, mkdir, open, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { homePath, type Runtime } from '../server/config.js';
 import { runMcpBridge } from './mcp-bridge.js';
+import { inputs, type Operation } from '../contracts/api.js';
+import { SceneDockClient } from '../client/client.js';
 
 const entry = fileURLToPath(import.meta.url);
 async function runtime(): Promise<Runtime | undefined> {
@@ -84,6 +87,34 @@ async function configureHome() {
 async function main() {
   await configureHome();
   const [command = 'start', ...args] = process.argv.slice(2);
+  if (command in inputs) {
+    const inputFlag = args.indexOf('--input'),
+      inputPath = inputFlag >= 0 ? args[inputFlag + 1] : undefined;
+    if (!inputPath)
+      throw new Error('业务命令需要 --input <JSON 文件路径或 ->，输入按该操作的明确 Schema 校验。');
+    const text = inputPath === '-' ? await readStdin() : await readFile(inputPath, 'utf8');
+    const value = await ensureService(),
+      client = new SceneDockClient(`http://127.0.0.1:${value.port}`, value.token, 'cli');
+    console.log(JSON.stringify(await client.call(command as Operation, JSON.parse(text)), null, 2));
+    return;
+  }
+  if (command === 'credential') {
+    const providerId = args[0];
+    if (!providerId || !args.includes('--stdin'))
+      throw new Error(
+        '使用 scenedock credential <渠道ID或 autodl-cloud> --stdin，通过标准输入保存本机凭证。',
+      );
+    const token = (await readStdin()).trim(),
+      value = await ensureService();
+    const r = await fetch(`http://127.0.0.1:${value.port}/api/credentials`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${value.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId, token: token || null }),
+    });
+    if (!r.ok) throw new Error('凭证未保存，请检查渠道标识和格式。');
+    console.log('本机凭证已保存。');
+    return;
+  }
   if (command === 'mcp') {
     await runMcpBridge(await ensureService());
     return;
@@ -126,14 +157,14 @@ async function main() {
     console.log(
       JSON.stringify(
         {
-          version: '0.1.0',
+          version: VERSION,
           node: process.version,
           platform: `${process.platform}-${process.arch}`,
           dataDirectory: homePath(),
           running: !!value,
           url: value ? `http://127.0.0.1:${value.port}` : null,
           log: join(homePath(), 'logs', 'service.log'),
-          generation: '尚未接入',
+          generation: 'AutoDL / 原始 ComfyUI；凭证在本机配置，真实供应商需单独验收',
           mcp: 'stdio / Streamable HTTP',
         },
         null,
@@ -222,6 +253,14 @@ async function main() {
   console.log(
     'SceneDock\n  start [--no-open]   启动本地工作区\n  stop                停止服务\n  status / doctor     查看状态与诊断\n  backup              备份数据库，媒体原件保留原位\n  mcp                 stdio MCP 桥接\n  mcp-config          输出客户端配置\n  update [--bundle 文件] 升级并保留数据',
   );
+}
+async function readStdin() {
+  let value = '';
+  for await (const chunk of process.stdin) {
+    value += chunk.toString();
+    if (value.length > 2 * 1024 * 1024) throw new Error('输入超过2MB。');
+  }
+  return value;
 }
 main().catch((error) => {
   console.error(error instanceof Error ? error.message : '命令执行失败。');

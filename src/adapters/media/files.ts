@@ -1,12 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import type { MediaFiles } from '../../core/ports.js';
 import type { MediaRecord } from '../../contracts/workspace.js';
 import { DomainError } from '../../core/errors.js';
 
-const allowed = new Set(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm']);
+const allowed = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'video/mp4',
+  'video/webm',
+  'audio/mpeg',
+  'audio/wav',
+  'audio/x-wav',
+]);
 export class LocalMediaFiles implements MediaFiles {
   constructor(private root: string) {}
   async import(bytes: Uint8Array, name: string): Promise<MediaRecord> {
@@ -23,7 +32,11 @@ export class LocalMediaFiles implements MediaFiles {
         'FILE_TYPE',
         '支持 PNG、JPEG、WebP 图片，以及 MP4、WebM 视频；文件类型以真实文件头为准。',
       );
-    const kind = type.mime.startsWith('image/') ? 'image' : 'video';
+    const kind = type.mime.startsWith('image/')
+      ? 'image'
+      : type.mime.startsWith('audio/')
+        ? 'audio'
+        : 'video';
     if (kind === 'image' && bytes.length > 20 * 1024 * 1024)
       throw new DomainError('FILE_SIZE', '图片请控制在 20 MB 以内。');
     const value: MediaRecord = {
@@ -41,10 +54,18 @@ export class LocalMediaFiles implements MediaFiles {
       await writeFile(this.path(value), bytes, { flag: 'wx', mode: 0o600 });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      if (
+        createHash('sha256')
+          .update(await readFile(this.path(value)))
+          .digest('hex') !== value.sha256
+      )
+        throw new DomainError('MEDIA_CORRUPT', '同摘要文件已损坏，请从备份恢复。', 409);
     }
     return value;
   }
   path(media: MediaRecord) {
+    if (!/^[a-f0-9]{64}$/.test(media.sha256) || !/^[a-z0-9]{1,10}$/.test(media.extension))
+      throw new DomainError('MEDIA_PATH', '媒体摘要或扩展名无效。');
     return join(this.root, `${media.sha256}.${media.extension}`);
   }
 }

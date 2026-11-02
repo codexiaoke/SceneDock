@@ -77,7 +77,7 @@ export const Media = z
     id: Id,
     sha256: z.string(),
     name: z.string(),
-    kind: z.enum(['image', 'video']),
+    kind: z.enum(['image', 'video', 'audio']),
     mime: z.string(),
     extension: z.string(),
     size: z.number().int().positive(),

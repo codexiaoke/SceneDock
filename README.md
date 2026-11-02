@@ -4,7 +4,7 @@
 
 在画布上组织文字、参考素材、提示词与视频候选，通过 MCP 让 Codex、WorkBuddy 等客户端读取选区、局部修改和建立试验分支。普通手动操作不调用语言模型；视频生成作为独立、明确的付费动作。
 
-当前版本：0.1.0，本地工作区的首个可用闭环。暂定名 SceneDock（映台）。
+当前版本：0.2.0，后端制作闭环已加入；网页仍保留现有画布，新增区域待讨论接入。暂定名 SceneDock（映台）。
 
 ## 一条命令安装
 
@@ -32,7 +32,7 @@ sh scripts/install.sh
 
 ```sh
 npm run package
-sh scripts/install.sh --bundle /absolute/path/scenedock-0.1.0-darwin-arm64.tar.gz
+sh scripts/install.sh --bundle /absolute/path/scenedock-0.2.0-darwin-arm64.tar.gz
 ```
 
 发行包必须附带同名 `.sha256` 校验文件。`update --bundle /absolute/path/package.tar.gz` 可升级到已下载的发行包。支持 `--prefix`、`--data-dir`、`--no-open`、`--no-start`，便于隔离安装和测试。Windows 提供 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1` 入口；本轮未在 Windows/Linux 真机上验收。
@@ -46,7 +46,9 @@ sh scripts/install.sh --bundle /absolute/path/scenedock-0.1.0-darwin-arm64.tar.g
 - 导入视频候选、播放、并排查看和明确采用；新候选不会改变已有采用结果。
 - 页面和 MCP 客户端关闭后，本地主服务继续运行；服务重启后恢复已保存内容。
 
-视频供应商、持久生成任务执行器、付费提交、FFmpeg 后处理尚未实现。模型和时长是保存的方案意图，不代表供应商已接受参数。导入候选只记录导入来源及所关联的方案版本，不将关联方案冒充原视频的真实生成参数。当前不提供图片视觉规范或视频声画质量的自动验收。
+0.2 后端另外提供：作品与结构化资料、身份/造型/素材及风格库、分组与受版本约束的撤销恢复、AutoDL 与原始 ComfyUI 持久任务、候选准确来源、时间点审片、真实抽帧/原声、序列/字幕/音轨及 MP4/SRT/OTIO/ZIP 导出、系列与改编记录、删除组、版本影响和作品包恢复。通过同一套类型化 HTTP、MCP 和 CLI 调用，见 [后端约定](docs/backend.md)。
+
+目前未进行真实收费供应商出片、云机控制或目标剪辑软件导入验收；金额报价和远端取消不冒充已支持。导入候选的方案关联不等于真实生成参数，图片用途声明也不代表视觉规范或声画质量通过。新增后端入口尚未显示在网页；[前端接入稿](docs/frontend-integration.md)用于下一步讨论。
 
 ## MCP 接入
 
@@ -70,16 +72,18 @@ stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。�
 data/scenedock.sqlite     正式数据、内容版本、幂等记录和增量变更
 data/media/              按摘要保存的原始媒体
 data/backups/            升级前或手动产生的数据库备份
+data/artifacts/          交付物、离线包及待导入作品包
+config/credentials.json  私有供应商凭证，不进入作品或归档
 runtime.json             本机连接凭证与进程信息，受用户目录和文件权限保护
 logs/service.log         本地主服务日志
 ```
 
-程序版本单独保存在安装目录的 `versions/`。当前数据库备份需要与原媒体目录配合恢复；迁移整个工作区时应停服并复制整个数据目录，勿只复制运行中的 SQLite 主文件。
+程序版本单独保存在安装目录的 `versions/`。数据库备份需要与原媒体、交付物及本机配置目录配合恢复；迁移整个工作区时应停服并复制整个数据目录，勿只复制运行中的 SQLite 主文件。
 
 开发环境使用 Node.js 24：
 
 ```sh
-npm ci
+npm ci --ignore-scripts
 npm run dev
 npm run check
 npm test
@@ -90,4 +94,4 @@ npm run test:install
 
 开发画布为 `http://127.0.0.1:5173`，主服务为 `http://127.0.0.1:43121`。开发前先停止已安装的同端口服务。开发数据默认隔离在仓库的 `.scenedock/dev`，不会读取正式工作区；`SCENEDOCK_HOME` 可覆盖此设置。测试自动使用临时目录；安装测试需要先构建本机平台发行包。
 
-详见 [功能范围草案](docs/product-scope.md)、[架构说明](docs/architecture.md)、[验收记录](docs/verification.md)、[项目简述](docs/brief.md)。开发遵循 [AGENTS.md](AGENTS.md)。
+详见 [后端约定](docs/backend.md)、[前端接入讨论稿](docs/frontend-integration.md)、[功能范围草案](docs/product-scope.md)、[架构说明](docs/architecture.md)、[验收记录](docs/verification.md)、[项目简述](docs/brief.md)。开发遵循 [AGENTS.md](AGENTS.md)。

@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'vite';
 import { resolve } from 'node:path';
+import { prepareMediaRuntime } from './media-runtime.js';
+await prepareMediaRuntime();
 
 const server = spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], {
   stdio: 'inherit',

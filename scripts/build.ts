@@ -1,5 +1,8 @@
 import { build } from 'esbuild';
 import { build as viteBuild } from 'vite';
+import { prepareMediaRuntime } from './media-runtime.js';
+import { cp, mkdir, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 await viteBuild();
 const entryPoints = ['src/server/main.ts', 'src/cli/main.ts'];
@@ -17,3 +20,7 @@ await build({
     js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
   },
 });
+const mediaRuntime = await prepareMediaRuntime();
+await mkdir('dist/runtime', { recursive: true });
+for (const file of await readdir(mediaRuntime))
+  if (!file.endsWith('.zip')) await cp(join(mediaRuntime, file), join('dist/runtime', file));

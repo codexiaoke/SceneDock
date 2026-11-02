@@ -10,3 +10,8 @@ export class DomainError extends Error {
     super(message);
   }
 }
+export class SubmitError extends Error {
+  constructor(readonly uncertain: boolean) {
+    super(uncertain ? '提交结果未知，须先对账。' : '供应商拒绝提交。');
+  }
+}

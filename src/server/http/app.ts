@@ -1,3 +1,4 @@
+import { VERSION } from '../../contracts/version.js';
 import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
@@ -11,8 +12,17 @@ import { SqliteStore } from '../../adapters/sqlite/store.js';
 import { LocalMediaFiles } from '../../adapters/media/files.js';
 import { Workspace } from '../../core/workspace.js';
 import { DomainError } from '../../core/errors.js';
-import { inputs, Media } from '../../contracts/workspace.js';
-import type { Operation } from '../../contracts/workspace.js';
+import { Media } from '../../contracts/workspace.js';
+import { inputs } from '../../contracts/api.js';
+import type { Operation } from '../../contracts/api.js';
+import { Studio } from '../../core/studio.js';
+import { Production } from '../../core/production.js';
+import { Backend } from '../../core/backend.js';
+import { MediaEngine, type Artifact } from '../../adapters/media/engine.js';
+import type { ProviderClient } from '../../adapters/providers/client.js';
+import { ProjectArchive } from '../../adapters/media/archive.js';
+import { LocalCredentials } from '../../adapters/providers/credentials.js';
+import { NetworkProvider, AutoDLCloud } from '../../adapters/providers/client.js';
 import { createMcpServer } from '../mcp/tools.js';
 
 interface AppOptions {
@@ -22,6 +32,8 @@ interface AppOptions {
   webRoot?: string;
   devOrigin?: string;
   onShutdown?: () => void;
+  startWorkers?: boolean;
+  providerClient?: ProviderClient;
 }
 const contentTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -42,7 +54,18 @@ export async function createApp(options: AppOptions) {
   const store = new SqliteStore(join(options.home, 'data', 'scenedock.sqlite'));
   const files = new LocalMediaFiles(join(options.home, 'data', 'media'));
   const workspace = new Workspace(store, files);
-  const app = Fastify({ logger: false, bodyLimit: 512 * 1024, requestTimeout: 30000 });
+  const studio = new Studio(store, workspace),
+    engine = new MediaEngine(join(options.home, 'data'), store, workspace, studio),
+    production = new Production(
+      studio,
+      engine,
+      new LocalCredentials(options.home),
+      options.providerClient ?? new NetworkProvider(),
+      new AutoDLCloud(),
+    ),
+    archive = new ProjectArchive(store, studio, engine),
+    backend = new Backend(studio, production, archive);
+  const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024, requestTimeout: 30000 });
   await app.register(multipart, {
     limits: { fileSize: 150 * 1024 * 1024, files: 1, fields: 2, parts: 3 },
   });
@@ -65,6 +88,7 @@ export async function createApp(options: AppOptions) {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
+    reply.header('SceneDock-API-Version', '1');
     reply.header(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -103,15 +127,12 @@ export async function createApp(options: AppOptions) {
     const status = typeof failure.statusCode === 'number' ? failure.statusCode : 500;
     return reply.code(status).send({
       code: status === 413 ? 'FILE_SIZE' : status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR',
-      message:
-        status >= 500
-          ? '服务暂时无法完成操作，请查看本机日志。'
-          : (failure.message ?? '请求无效。'),
+      message: status >= 500 ? '服务暂时无法完成操作。' : (failure.message ?? '请求无效。'),
     });
   });
   app.get('/health', async () => ({
     app: 'scenedock',
-    version: '0.1.0',
+    version: VERSION,
     instanceId: options.instanceId,
   }));
   app.get('/api/bootstrap', async (request, reply) => {
@@ -121,8 +142,16 @@ export async function createApp(options: AppOptions) {
       `scenedock_${port}_session=${options.token}; HttpOnly; SameSite=Strict; Path=/`,
     );
     return {
-      version: '0.1.0',
-      capabilities: { generation: false, mediaImport: true, mcp: true },
+      version: VERSION,
+      capabilities: {
+        generation: true,
+        mediaImport: true,
+        mcp: true,
+        studio: true,
+        editing: true,
+        archive: true,
+        apiVersion: 1,
+      },
       maxImageMB: 20,
       maxVideoMB: 150,
     };
@@ -144,15 +173,49 @@ export async function createApp(options: AppOptions) {
       },
     },
   }));
-  for (const name of Object.keys(inputs) as Operation[]) {
-    app.post(`/api/${name}`, async (request) => ({
-      result: workspace.execute(
-        name,
-        inputs[name].parse(request.body) as never,
-        request.headers['x-scenedock-actor'] === 'mcp' ? 'mcp' : 'browser',
-      ),
-    }));
-  }
+  for (const name of Object.keys(inputs) as Operation[])
+    for (const prefix of ['/api', '/api/v1']) {
+      app.post(`${prefix}/${name}`, async (request) => ({
+        result: await backend.execute(
+          name,
+          inputs[name].parse(request.body) as never,
+          request.headers['x-scenedock-actor'] === 'mcp'
+            ? 'mcp'
+            : request.headers['x-scenedock-actor'] === 'cli'
+              ? 'cli'
+              : 'browser',
+        ),
+      }));
+    }
+  app.post('/api/credentials', async (request) => {
+    const input = z
+      .object({
+        providerId: z.union([z.string().uuid(), z.literal('autodl-cloud')]),
+        token: z.string().max(4000).nullable(),
+      })
+      .strict()
+      .parse(request.body);
+    await production.setCredential(input.providerId, input.token);
+    return { saved: true };
+  });
+  app.post('/api/archive/upload', async (request) => {
+    const upload = await request.file({ limits: { fileSize: 400 * 1024 * 1024, files: 1 } });
+    if (!upload) throw new DomainError('FILE_REQUIRED', '请选择作品包。');
+    const bytes = await upload.toBuffer();
+    return { result: await engine.artifact(bytes, '待导入.scenedock.json', 'application/json') };
+  });
+  app.get<{ Params: { id: string } }>('/api/artifacts/:id', async (request, reply) => {
+    const id = z.string().uuid().parse(request.params.id),
+      artifact = store.durable<Artifact>('artifact', id);
+    if (!artifact) throw new DomainError('NOT_FOUND', '交付文件不存在。', 404);
+    return reply
+      .type(artifact.mime)
+      .header(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(artifact.name)}`,
+      )
+      .send(createReadStream(engine.artifactPath(id)));
+  });
   app.post('/api/media/import', async (request) => {
     const upload = await request.file();
     if (!upload) throw new DomainError('FILE_REQUIRED', '请选择一个媒体文件。');
@@ -177,11 +240,55 @@ export async function createApp(options: AppOptions) {
     });
     response.write('retry: 1500\n\n');
     streams.add(response);
-    let cursor = query.after,
+    let cursor = Math.max(
+        query.after,
+        z.coerce
+          .number()
+          .int()
+          .nonnegative()
+          .parse(request.headers['last-event-id'] ?? 0),
+      ),
       ticks = 0;
     const send = () => {
       if (response.destroyed || response.writableNeedDrain) return;
       for (const event of store.changes(query.canvasId, cursor)) {
+        cursor = event.sequence;
+        if (!response.write(`id: ${event.sequence}\ndata: ${JSON.stringify(event)}\n\n`)) break;
+      }
+      if (++ticks % 15 === 0) response.write(': heartbeat\n\n');
+    };
+    send();
+    const timer = setInterval(send, 1000);
+    response.on('close', () => {
+      clearInterval(timer);
+      streams.delete(response);
+    });
+  });
+  app.get('/api/activity', async (request, reply) => {
+    const query = z
+      .object({ after: z.coerce.number().int().nonnegative().default(0) })
+      .parse(request.query);
+    let cursor = Math.max(
+        query.after,
+        z.coerce
+          .number()
+          .int()
+          .nonnegative()
+          .parse(request.headers['last-event-id'] ?? 0),
+      ),
+      ticks = 0;
+    reply.hijack();
+    const response = reply.raw;
+    response.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+    response.write('retry: 1500\n\n');
+    streams.add(response);
+    const send = () => {
+      if (response.destroyed || response.writableNeedDrain) return;
+      for (const event of store.activityRead(cursor, 200)) {
         cursor = event.sequence;
         if (!response.write(`id: ${event.sequence}\ndata: ${JSON.stringify(event)}\n\n`)) break;
       }
@@ -231,7 +338,7 @@ export async function createApp(options: AppOptions) {
     method: ['GET', 'POST', 'DELETE'],
     url: '/mcp',
     handler: async (request, reply) => {
-      const server = createMcpServer((name, input) => workspace.execute(name, input, 'mcp'));
+      const server = createMcpServer((name, input) => backend.execute(name, input, 'mcp'));
       mcpServers.add(server);
       const transport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
@@ -281,7 +388,9 @@ export async function createApp(options: AppOptions) {
     await Promise.all([...mcpServers].map((server) => server.close()));
   });
   app.addHook('onClose', async () => {
+    await production.stop();
     store.close();
   });
-  return { app, workspace };
+  if (options.startWorkers !== false) production.start();
+  return { app, workspace, studio, production, backend, engine, archive };
 }

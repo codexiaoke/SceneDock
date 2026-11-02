@@ -71,7 +71,7 @@ else
   [ "$("$scenedock_node" --version)" = "v$SCENEDOCK_NODE_VERSION" ] || { echo "请提供 Node.js $SCENEDOCK_NODE_VERSION。" >&2; exit 1; }
   scenedock_runtime=$(CDPATH= cd -- "$(dirname -- "$scenedock_node")/.." && pwd)
   echo '安装锁定依赖并构建映台…'
-  (cd "$scenedock_source"; PATH="$scenedock_runtime/bin:$PATH" "$scenedock_node" "$scenedock_runtime/lib/node_modules/npm/bin/npm-cli.js" ci --include=dev --no-fund; PATH="$scenedock_runtime/bin:$PATH" "$scenedock_node" "$scenedock_runtime/lib/node_modules/npm/bin/npm-cli.js" run check; PATH="$scenedock_runtime/bin:$PATH" "$scenedock_node" "$scenedock_runtime/lib/node_modules/npm/bin/npm-cli.js" run build)
+  (cd "$scenedock_source"; PATH="$scenedock_runtime/bin:$PATH" "$scenedock_node" "$scenedock_runtime/lib/node_modules/npm/bin/npm-cli.js" ci --include=dev --ignore-scripts --no-fund; PATH="$scenedock_runtime/bin:$PATH" "$scenedock_node" "$scenedock_runtime/lib/node_modules/npm/bin/npm-cli.js" run check; PATH="$scenedock_runtime/bin:$PATH" "$scenedock_node" "$scenedock_runtime/lib/node_modules/npm/bin/npm-cli.js" run build)
   scenedock_payload="$scenedock_stage/package"
   mkdir -p "$scenedock_payload/runtime"
   cp -R "$scenedock_source/dist" "$scenedock_payload/app"

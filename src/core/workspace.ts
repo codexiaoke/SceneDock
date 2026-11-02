@@ -176,6 +176,26 @@ export class Workspace {
       return value;
     });
   }
+  restoreNode(node: NodeRecord, expectedContentRevision: number, actor: Actor) {
+    return this.store.transaction(() => {
+      if (this.store.node(node.id))
+        throw new DomainError('RESTORE_STATE', '节点仍存在，请使用内容版本恢复。', 409);
+      this.canvas(node.canvasId);
+      this.validateContent(node.canvasId, node.content);
+      if (this.store.nodes(node.canvasId).length >= 500)
+        throw new DomainError('NODE_LIMIT', '画布节点已达上限。');
+      const next = {
+        ...node,
+        contentRevision: expectedContentRevision + 1,
+        layoutRevision: node.layoutRevision + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      this.store.reviveNode(node.id);
+      this.saveVersion(next, actor);
+      this.changed(node.canvasId, [next]);
+      return next;
+    });
+  }
   private dispatch(name: Operation, raw: unknown, actor: Actor): unknown {
     switch (name) {
       case 'canvas_list':

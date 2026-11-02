@@ -21,16 +21,24 @@ import type {
   SelectionRecord,
 } from '../../contracts/workspace.js';
 import type { WorkspaceStore } from '../../core/ports.js';
+import {
+  RecordSchema,
+  Event,
+  Activity,
+  Deletion,
+  type StudioRecord,
+} from '../../contracts/studio.js';
 
 export class SqliteStore implements WorkspaceStore {
   private db: DatabaseSync;
+  private depth = 0;
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
     const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number })
       .user_version;
-    if (version > 1) {
+    if (version > 3) {
       this.db.close();
       throw new Error('数据库来自较新版本，请使用相应版本的 SceneDock。');
     }
@@ -50,16 +58,37 @@ export class SqliteStore implements WorkspaceStore {
         PRAGMA user_version=1;
       `);
       });
+    if (version < 2)
+      this.transaction(() =>
+        this.db.exec(`
+      CREATE TABLE studio_records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, record TEXT NOT NULL);
+      CREATE TABLE studio_versions (id TEXT NOT NULL, revision INTEGER NOT NULL, record TEXT NOT NULL, PRIMARY KEY(id,revision));
+      CREATE TABLE studio_events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, record TEXT NOT NULL);
+      CREATE TABLE deletions (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+      CREATE TABLE durable (namespace TEXT NOT NULL, id TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY(namespace,id));
+      PRAGMA user_version=2;
+    `),
+      );
+    if (version < 3)
+      this.transaction(() =>
+        this.db.exec(
+          'CREATE TABLE activity (sequence INTEGER PRIMARY KEY AUTOINCREMENT, record TEXT NOT NULL); PRAGMA user_version=3;',
+        ),
+      );
   }
   transaction<T>(work: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
+    const level = this.depth;
+    this.db.exec(level ? `SAVEPOINT nested_${level}` : 'BEGIN IMMEDIATE');
+    this.depth++;
     try {
       const result = work();
-      this.db.exec('COMMIT');
+      this.db.exec(level ? `RELEASE nested_${level}` : 'COMMIT');
       return result;
     } catch (error) {
-      this.db.exec('ROLLBACK');
+      this.db.exec(level ? `ROLLBACK TO nested_${level}; RELEASE nested_${level}` : 'ROLLBACK');
       throw error;
+    } finally {
+      this.depth--;
     }
   }
   private one(sql: string, ...args: string[]): unknown {
@@ -91,6 +120,39 @@ export class SqliteStore implements WorkspaceStore {
       canvasId,
     ).map((x) => CanvasNode.parse(x));
   }
+  archivedNodes(canvasId: string) {
+    return (
+      this.db
+        .prepare('SELECT record,deleted FROM nodes WHERE canvas_id=? ORDER BY rowid')
+        .all(canvasId) as { record: string; deleted: number }[]
+    ).map((r) => ({ node: CanvasNode.parse(JSON.parse(r.record)), deleted: !!r.deleted }));
+  }
+  selections(canvasId: string) {
+    return this.all('SELECT record FROM selections WHERE canvas_id=?', canvasId).map((x) =>
+      Selection.parse(x),
+    );
+  }
+  importRecordVersion(record: StudioRecord, current: boolean) {
+    const value = JSON.stringify(RecordSchema.parse(record));
+    this.db
+      .prepare('INSERT INTO studio_versions(id,revision,record) VALUES(?,?,?)')
+      .run(record.id, record.revision, value);
+    if (current) {
+      this.db
+        .prepare('INSERT INTO studio_records(id,kind,record) VALUES(?,?,?)')
+        .run(record.id, record.kind, value);
+      this.db.prepare('INSERT INTO studio_events(record) VALUES(?)').run(
+        JSON.stringify({
+          id: record.id,
+          kind: record.kind,
+          revision: record.revision,
+          deleted: record.deleted,
+          at: record.updatedAt,
+        }),
+      );
+      this.activity('record', record.id, record.revision);
+    }
+  }
   node(id: string) {
     const row = this.one('SELECT record FROM nodes WHERE id=? AND deleted=0', id);
     return row ? CanvasNode.parse(row) : undefined;
@@ -104,6 +166,126 @@ export class SqliteStore implements WorkspaceStore {
   }
   removeNode(id: string) {
     this.db.prepare('UPDATE nodes SET deleted=1 WHERE id=?').run(id);
+  }
+  deletedNode(id: string) {
+    const row = this.one('SELECT record FROM nodes WHERE id=?', id);
+    return row ? CanvasNode.parse(row) : undefined;
+  }
+  reviveNode(id: string) {
+    this.db.prepare('UPDATE nodes SET deleted=0 WHERE id=?').run(id);
+  }
+  nodeVersion(id: string, revision: number) {
+    const row = this.db
+      .prepare('SELECT record FROM versions WHERE node_id=? AND revision=?')
+      .get(id, revision) as { record: string } | undefined;
+    return row && HistoryEntry.parse(JSON.parse(row.record));
+  }
+  record(id: string, revision?: number): StudioRecord | undefined {
+    const row =
+      revision === undefined
+        ? this.one('SELECT record FROM studio_records WHERE id=?', id)
+        : (
+            this.db
+              .prepare('SELECT record FROM studio_versions WHERE id=? AND revision=?')
+              .get(id, revision) as { record: string } | undefined
+          )?.record;
+    return row
+      ? (RecordSchema.parse(typeof row === 'string' ? JSON.parse(row) : row) as StudioRecord)
+      : undefined;
+  }
+  records(): StudioRecord[] {
+    return this.all('SELECT record FROM studio_records ORDER BY id').map(
+      (x) => RecordSchema.parse(x) as StudioRecord,
+    );
+  }
+  recordHistory(id: string, before: number, limit: number): StudioRecord[] {
+    return (
+      this.db
+        .prepare(
+          'SELECT record FROM studio_versions WHERE id=? AND revision<? ORDER BY revision DESC LIMIT ?',
+        )
+        .all(id, before, limit) as { record: string }[]
+    ).map((x) => RecordSchema.parse(JSON.parse(x.record)) as StudioRecord);
+  }
+  saveRecord(record: StudioRecord) {
+    const value = JSON.stringify(RecordSchema.parse(record));
+    this.db
+      .prepare(
+        'INSERT INTO studio_records(id,kind,record) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record',
+      )
+      .run(record.id, record.kind, value);
+    this.db
+      .prepare('INSERT INTO studio_versions(id,revision,record) VALUES(?,?,?)')
+      .run(record.id, record.revision, value);
+    this.db.prepare('INSERT INTO studio_events(record) VALUES(?)').run(
+      JSON.stringify({
+        id: record.id,
+        kind: record.kind,
+        revision: record.revision,
+        deleted: record.deleted,
+        at: record.updatedAt,
+      }),
+    );
+    this.activity('record', record.id, record.revision);
+  }
+  studioChanges(after: number, limit: number) {
+    return (
+      this.db
+        .prepare(
+          'SELECT sequence,record FROM studio_events WHERE sequence>? ORDER BY sequence LIMIT ?',
+        )
+        .all(after, limit) as { sequence: number; record: string }[]
+    ).map((x) => Event.parse({ ...JSON.parse(x.record), sequence: x.sequence }));
+  }
+  saveDeletion(value: import('zod').infer<typeof Deletion>) {
+    this.db
+      .prepare(
+        'INSERT INTO deletions(id,record) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record',
+      )
+      .run(value.id, JSON.stringify(Deletion.parse(value)));
+  }
+  deletion(id: string) {
+    const row = this.one('SELECT record FROM deletions WHERE id=?', id);
+    return row ? Deletion.parse(row) : undefined;
+  }
+  deletions() {
+    return this.all('SELECT record FROM deletions ORDER BY id').map((x) => Deletion.parse(x));
+  }
+  durable<T>(namespace: string, id: string): T | undefined {
+    return this.one('SELECT record FROM durable WHERE namespace=? AND id=?', namespace, id) as
+      T | undefined;
+  }
+  durableList<T>(namespace: string): T[] {
+    return this.all('SELECT record FROM durable WHERE namespace=? ORDER BY id', namespace) as T[];
+  }
+  saveDurable(namespace: string, id: string, value: unknown) {
+    this.db
+      .prepare(
+        'INSERT INTO durable(namespace,id,record) VALUES(?,?,?) ON CONFLICT(namespace,id) DO UPDATE SET record=excluded.record',
+      )
+      .run(namespace, id, JSON.stringify(value));
+    if (['task', 'provider', 'artifact'].includes(namespace))
+      this.activity(
+        namespace as 'task' | 'provider' | 'artifact',
+        id,
+        (value as { revision?: number }).revision ?? 1,
+      );
+  }
+  private activity(
+    topic: import('zod').infer<typeof Activity>['topic'],
+    id: string,
+    revision: number,
+  ) {
+    this.db
+      .prepare('INSERT INTO activity(record) VALUES(?)')
+      .run(JSON.stringify({ topic, id, revision, at: new Date().toISOString() }));
+  }
+  activityRead(after: number, limit: number) {
+    return (
+      this.db
+        .prepare('SELECT sequence,record FROM activity WHERE sequence>? ORDER BY sequence LIMIT ?')
+        .all(after, limit) as { sequence: number; record: string }[]
+    ).map((r) => Activity.parse({ ...JSON.parse(r.record), sequence: r.sequence }));
   }
   saveVersion(value: HistoryRecord) {
     this.db
@@ -129,6 +311,7 @@ export class SqliteStore implements WorkspaceStore {
     this.db
       .prepare('INSERT INTO media(id,sha256,record) VALUES(?,?,?)')
       .run(value.id, value.sha256, JSON.stringify(Media.parse(value)));
+    this.activity('media', value.id, 1);
   }
   selection(id: string) {
     const row = this.one('SELECT record FROM selections WHERE id=?', id);
@@ -174,6 +357,11 @@ export class SqliteStore implements WorkspaceStore {
     const result = this.db
       .prepare('INSERT INTO changes(canvas_id,record) VALUES(?,?)')
       .run(value.canvasId, JSON.stringify(value));
+    this.activity(
+      'canvas',
+      value.canvasId,
+      value.canvas?.revision ?? this.canvas(value.canvasId)!.revision,
+    );
     return Change.parse({ ...value, sequence: Number(result.lastInsertRowid) });
   }
   changes(canvasId: string, after: number) {

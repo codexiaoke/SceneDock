@@ -41,7 +41,7 @@ try {
     $PreviousPath = $env:PATH
     try {
       $env:PATH = "$Runtime;$PreviousPath"; Push-Location $SourceDir
-      Run-Native $Node @("$Runtime\node_modules\npm\bin\npm-cli.js", 'ci', '--include=dev', '--no-fund')
+      Run-Native $Node @("$Runtime\node_modules\npm\bin\npm-cli.js", 'ci', '--include=dev', '--ignore-scripts', '--no-fund')
       Run-Native $Node @("$Runtime\node_modules\npm\bin\npm-cli.js", 'run', 'check')
       Run-Native $Node @("$Runtime\node_modules\npm\bin\npm-cli.js", 'run', 'build')
     } finally { Pop-Location; $env:PATH = $PreviousPath }

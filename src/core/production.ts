@@ -1,0 +1,891 @@
+import { validateWorkflowGraph } from './workflow.js';
+import { randomUUID, createHash } from 'node:crypto';
+import { z } from 'zod';
+import {
+  Provider,
+  MODEL_SPECS,
+  Evidence,
+  Task,
+  Reference,
+  productionInputs,
+  productionOutputs,
+  type TaskRecord,
+  type ProductionOperation,
+  type ProductionInput,
+  type ProductionOutput,
+} from '../contracts/production.js';
+import type { Actor } from '../contracts/workspace.js';
+import { Studio, fail, hash, now } from './studio.js';
+import type {
+  MediaEnginePort,
+  CredentialStore,
+  ProviderClient,
+  CloudClient,
+  Connection,
+} from './ports.js';
+import { SubmitError } from './errors.js';
+import { AUTODL } from '../contracts/production.js';
+
+export class Production {
+  private timer?: ReturnType<typeof setInterval>;
+  private stopped = false;
+  private controller = new AbortController();
+  private busy = new Set<string>();
+  private flight = new Set<Promise<void>>();
+  private activeMutations = new Map<string, { digest: string; promise: Promise<unknown> }>();
+  constructor(
+    readonly studio: Studio,
+    readonly engine: MediaEnginePort,
+    readonly credentials: CredentialStore,
+    readonly client: ProviderClient,
+    readonly cloudClient: CloudClient,
+  ) {}
+  get store() {
+    return this.studio.store;
+  }
+  provider(id: string) {
+    const raw = this.store.durable('provider', id);
+    if (!raw) fail('PROVIDER_NOT_FOUND', '生成渠道不存在。', 404);
+    return Provider.parse(raw);
+  }
+  task(id: string) {
+    const raw = this.store.durable('task', id);
+    if (!raw) fail('TASK_NOT_FOUND', '任务不存在。', 404);
+    return Task.parse(raw);
+  }
+  tasks() {
+    return this.store.durableList('task').map((t) => Task.parse(t));
+  }
+  private save(task: TaskRecord, patch: Partial<TaskRecord>) {
+    const current = this.task(task.id);
+    if (current.revision !== task.revision) fail('TASK_CONFLICT', '任务状态已变化。', 409);
+    const next = Task.parse({ ...task, ...patch, revision: task.revision + 1, updatedAt: now() });
+    this.store.saveDurable('task', next.id, next);
+    return next;
+  }
+  private create(snapshot: TaskRecord['snapshot']) {
+    const task = Task.parse({
+      id: randomUUID(),
+      revision: 1,
+      snapshot,
+      snapshotHash: hash(snapshot),
+      state: 'prepared',
+      remoteId: null,
+      candidateId: null,
+      outputMediaId: null,
+      artifactId: null,
+      authorizationId: null,
+      failure: null,
+      createdAt: now(),
+      updatedAt: now(),
+    });
+    this.store.saveDurable('task', task.id, task);
+    return task;
+  }
+  private async validateSnapshot(task: TaskRecord) {
+    const s = task.snapshot;
+    if (hash(s) !== task.snapshotHash) fail('SNAPSHOT_HASH', '任务快照摘要不匹配。');
+    if (s.kind === 'export') {
+      const sequence = this.studio.get(s.sequence.id, 'sequence', s.sequence.revision);
+      if (hash(sequence) !== hash(s.sequence)) fail('SNAPSHOT_SOURCE', '导出快照与保存版本不符。');
+      this.studio.validate(sequence);
+      return;
+    }
+    if (this.provider(s.providerId).kind !== (s.kind === 'video' ? 'autodl' : 'comfy'))
+      fail('PROVIDER_TYPE', '任务与渠道协议类型不匹配。');
+    const plan = this.store.node(s.plan.id),
+      version = this.store.nodeVersion(s.plan.id, s.plan.revision);
+    if (
+      !plan ||
+      plan.canvasId !== s.canvasId ||
+      plan.content.kind !== 'plan' ||
+      !version ||
+      version.content.kind !== 'plan' ||
+      (plan.familyId ?? plan.id) !== s.familyId
+    )
+      fail('SNAPSHOT_SOURCE', '生成方案来源版本不存在或不匹配。');
+    const refs = await this.references(
+      s.references.map((r) => r.asset),
+      s.canvasId,
+      s.references,
+    );
+    if (hash(refs) !== hash(s.references))
+      fail('SNAPSHOT_REFERENCE', '冻结的素材用途、顺序或摘要与正式版本不符。');
+    if (s.kind === 'video') {
+      const expected =
+        s.tempo === '1.5x'
+          ? `${version.content.prompt}\n\n整体动作与对白以 1.5× 节奏执行。`
+          : version.content.prompt;
+      if (s.prompt !== expected) fail('SNAPSHOT_PROMPT', '提示与正式方案版本不符。');
+      const spec = MODEL_SPECS.find((m) => m.model === s.parameters.model);
+      if (
+        !spec ||
+        !spec.modelIds.some((id) => id === s.parameters.modelId) ||
+        !spec.resolutions.some((r) => r === s.parameters.resolution) ||
+        s.references.length > spec.maxImages
+      )
+        fail('MODEL_PARAMETERS', '冻结参数不符合该模型契约。');
+    } else {
+      const workflow = this.studio.get(s.workflow.id, 'workflow', s.workflow.revision);
+      this.studio.validate(workflow);
+      if (
+        workflow.data.graphHash !== s.graphHash ||
+        s.values.length !== workflow.data.inputs.length ||
+        new Set(s.values.map((v) => v.name)).size !== s.values.length
+      )
+        fail('WORKFLOW_INPUT', '原图版本或冻结输入不匹配。');
+      for (const b of workflow.data.inputs)
+        if (s.values.find((v) => v.name === b.name)?.type !== b.type)
+          fail('WORKFLOW_INPUT', '冻结输入类型不匹配。');
+      if (
+        hash(s.values.flatMap((v) => (v.type === 'image' ? [v.asset] : []))) !==
+        hash(s.references.map((r) => r.asset))
+      )
+        fail('WORKFLOW_INPUT', '图片绑定与有序参考不符。');
+    }
+  }
+  async setCredential(id: string, value: string | null) {
+    if (id !== 'autodl-cloud') this.provider(id);
+    if (value !== null && (!value.trim() || value.length > 4000 || /[\r\n]/.test(value)))
+      fail('CREDENTIAL_FORMAT', '凭证格式无效。');
+    await this.credentials.set(id, value);
+    if (id !== 'autodl-cloud') {
+      const p = this.provider(id);
+      this.store.saveDurable('provider', id, {
+        ...p,
+        hasCredential: value !== null,
+        revision: p.revision + 1,
+      });
+    }
+  }
+  private async connection(id: string): Promise<Connection> {
+    const p = this.provider(id);
+    if (!p.enabled) fail('PROVIDER_DISABLED', '渠道已停用。');
+    const token = (await this.credentials.read())[id] ?? null;
+    if (p.kind === 'autodl' && !token)
+      fail('CREDENTIAL_REQUIRED', '请在本机设置中填写 AutoDL 凭证。');
+    return { kind: p.kind, baseUrl: p.baseUrl, token };
+  }
+  private plan(canvasId: string, ref: { id: string; revision: number }) {
+    const plan = this.store.node(ref.id);
+    if (
+      !plan ||
+      plan.canvasId !== canvasId ||
+      plan.content.kind !== 'plan' ||
+      plan.contentRevision !== ref.revision
+    )
+      fail('PLAN_CONFLICT', '方案不存在或已更新。', 409);
+    return plan;
+  }
+  private async references(
+    refs: { id: string; revision: number }[],
+    canvasId: string,
+    frozen?: z.infer<typeof Reference>[],
+  ) {
+    const owner = this.store
+      .records()
+      .find((r) => !r.deleted && r.kind === 'project' && r.data.canvasIds.includes(canvasId));
+    const values: z.infer<typeof Reference>[] = [];
+    const hashes = new Set<string>();
+    for (const ref of refs) {
+      const asset = this.studio.get(ref.id, 'asset', ref.revision);
+      this.studio.require(ref.id, owner?.id ?? null, 'asset', ref.revision);
+      if (asset.data.videoReference === 'ineligible')
+        fail('REFERENCE_INELIGIBLE', '该素材用途不允许作为视频图片输入。');
+      if (!asset.data.lookId) fail('LOOK_REQUIRED', '图片参考缺少造型身份。');
+      const previous = frozen?.[values.length];
+      if (previous && previous.look.id !== asset.data.lookId)
+        fail('SNAPSHOT_REFERENCE', '冻结造型与素材不符。');
+      const look = this.studio.get(asset.data.lookId, 'look', previous?.look.revision);
+      if (previous && previous.subject.id !== look.data.subjectId)
+        fail('SNAPSHOT_REFERENCE', '冻结身份与造型不符。');
+      const subject = this.studio.get(look.data.subjectId, 'subject', previous?.subject.revision);
+      this.studio.require(look.id, owner?.id ?? null, 'look', look.revision);
+      this.studio.require(subject.id, owner?.id ?? null, 'subject', subject.revision);
+      if (
+        asset.data.videoReference !==
+        { character: 'character-board', scene: 'empty-scene-2x2', prop: 'prop' }[subject.data.role]
+      )
+        fail('REFERENCE_ROLE', '冻结身份与参考用途不符。');
+      const media = await this.engine.verified(asset.data.mediaId);
+      if (media.kind !== 'image') fail('REFERENCE_TYPE', '视频图片参考须是独立图片。');
+      if (this.store.durable('evidence', media.id))
+        fail('REFERENCE_INELIGIBLE', '抽帧和审片派生文件不能作为视频图片输入。');
+      if (hashes.has(media.sha256)) fail('DUPLICATE_REFERENCE', '不能重复同一图片凑数。');
+      hashes.add(media.sha256);
+      values.push(
+        Reference.parse({
+          asset: ref,
+          look: { id: look.id, revision: look.revision },
+          subject: { id: subject.id, revision: subject.revision },
+          mediaId: media.id,
+          sha256: media.sha256,
+          role: asset.data.videoReference,
+        }),
+      );
+    }
+    if (
+      values.reduce((sum, r) => sum + Math.ceil(this.store.media(r.mediaId)!.size / 3) * 4, 0) >
+      60 * 1024 * 1024
+    )
+      fail('REFERENCE_SIZE', '图片参考编码总量超过60MB。');
+    return values;
+  }
+  async execute<K extends ProductionOperation>(
+    name: K,
+    raw: ProductionInput<K>,
+    actor: Actor = 'browser',
+  ): Promise<ProductionOutput<K>> {
+    const input = productionInputs[name].parse(raw),
+      key = 'mutationId' in input ? input.mutationId : null,
+      digest = hash({ name, input });
+    if (key) {
+      const previous = this.store.mutation(key);
+      if (previous) {
+        if (previous.hash !== digest) fail('IDEMPOTENCY_CONFLICT', '幂等键已用于其他请求。', 409);
+        return productionOutputs[name].parse(previous.result) as ProductionOutput<K>;
+      }
+      const running = this.activeMutations.get(key);
+      if (running) {
+        if (running.digest !== digest) fail('IDEMPOTENCY_CONFLICT', '幂等键请求不一致。', 409);
+        return (await running.promise) as ProductionOutput<K>;
+      }
+    }
+    const work = (async () => {
+      const result = productionOutputs[name].parse(
+        await this.dispatch(name, input, actor),
+      ) as ProductionOutput<K>;
+      if (key && !this.store.mutation(key)) this.store.saveMutation(key, digest, result);
+      return result;
+    })();
+    if (key) this.activeMutations.set(key, { digest, promise: work });
+    try {
+      return await work;
+    } finally {
+      if (key) this.activeMutations.delete(key);
+    }
+  }
+  private commit(name: ProductionOperation, input: unknown, work: () => unknown) {
+    return this.store.transaction(() => {
+      const parsed = productionInputs[name].parse(input),
+        result = productionOutputs[name].parse(work());
+      if ('mutationId' in parsed)
+        this.store.saveMutation(parsed.mutationId, hash({ name, input: parsed }), result);
+      return result;
+    });
+  }
+  private async dispatch(name: ProductionOperation, raw: unknown, actor: Actor): Promise<unknown> {
+    switch (name) {
+      case 'generation_catalog':
+        return {
+          endpoint: AUTODL,
+          models: MODEL_SPECS.map((s) => ({
+            ...s,
+            minSeconds: 4,
+            maxSeconds: 15,
+            liveVerified: false,
+          })),
+          remoteCancel: false,
+          reliableQuote: false,
+        };
+      case 'provider_list':
+        return this.store.durableList('provider').map((p) => Provider.parse(p));
+      case 'provider_save': {
+        const i = productionInputs.provider_save.parse(raw),
+          old = this.store.durable<z.infer<typeof Provider>>('provider', i.id);
+        if ((old?.revision ?? 0) !== i.expectedRevision)
+          fail('REVISION_CONFLICT', '渠道配置已更新。', 409);
+        if (
+          old &&
+          (old.kind !== i.kind ||
+            old.baseUrl !== i.baseUrl.replace(/\/$/, '') ||
+            old.concurrency !== i.concurrency) &&
+          this.tasks().some(
+            (t) =>
+              t.snapshot.kind !== 'export' &&
+              t.snapshot.providerId === i.id &&
+              ['queued', 'submitting', 'reconciling', 'running', 'collecting'].includes(t.state),
+          )
+        )
+          fail('PROVIDER_BUSY', '活动任务使用此配置，完成后再修改。', 409);
+        const url = new URL(i.baseUrl);
+        if (i.kind === 'autodl' && url.href !== AUTODL)
+          fail('PROVIDER_URL', 'AutoDL 视频使用固定的任务端点。');
+        if (
+          i.kind === 'comfy' &&
+          (url.username ||
+            url.password ||
+            url.search ||
+            url.hash ||
+            !['http:', 'https:'].includes(url.protocol))
+        )
+          fail('PROVIDER_URL', 'ComfyUI 地址不能含凭证、查询或片段。');
+        const p = Provider.parse({
+          id: i.id,
+          title: i.title,
+          kind: i.kind,
+          baseUrl: i.baseUrl.replace(/\/$/, ''),
+          enabled: i.enabled,
+          concurrency: i.concurrency,
+          revision: i.expectedRevision + 1,
+          executionRevision: old
+            ? old.executionRevision +
+              Number(old.kind !== i.kind || old.baseUrl !== i.baseUrl.replace(/\/$/, ''))
+            : 1,
+          hasCredential: old?.hasCredential ?? false,
+        });
+        return this.commit(name, i, () => {
+          this.store.saveDurable('provider', p.id, p);
+          return p;
+        });
+      }
+      case 'task_prepare': {
+        const i = productionInputs.task_prepare.parse(raw),
+          p = this.provider(i.providerId),
+          plan = this.plan(i.canvasId, i.plan);
+        if (p.kind !== 'autodl') fail('PROVIDER_TYPE', 'Seedance 方案须使用 AutoDL 渠道。');
+        if (plan.content.kind !== 'plan' || !plan.content.prompt.trim())
+          fail('PROMPT_REQUIRED', '请先保存非空提示。');
+        const spec = MODEL_SPECS.find((m) => m.model === i.parameters.model)!;
+        if (!spec.modelIds.some((id) => id === i.parameters.modelId))
+          fail('MODEL_ID', '模型版本与供应商编号不匹配。');
+        if (!spec.resolutions.some((r) => r === i.parameters.resolution))
+          fail('MODEL_RESOLUTION', '该版本不支持所选分辨率。');
+        if (i.references.length > spec.maxImages)
+          fail('REFERENCE_LIMIT', '超出该版本的图片参考数量上限。');
+        const prompt = plan.content.prompt;
+        const references = await this.references(i.references, i.canvasId);
+        this.plan(i.canvasId, i.plan); // 文件校验期间可能有人编辑。
+        return this.commit(name, i, () =>
+          this.create({
+            kind: 'video',
+            providerId: p.id,
+            providerRevision: p.executionRevision,
+            canvasId: i.canvasId,
+            plan: i.plan,
+            familyId: plan.familyId ?? plan.id,
+            prompt: i.tempo === '1.5x' ? `${prompt}\n\n整体动作与对白以 1.5× 节奏执行。` : prompt,
+            tempo: i.tempo,
+            parameters: i.parameters,
+            references,
+          }),
+        );
+      }
+      case 'workflow_register': {
+        const i = productionInputs.workflow_register.parse(raw);
+        const graphHash = validateWorkflowGraph(i.graph, i.data);
+        return this.commit(name, i, () => {
+          this.store.saveDurable('workflow-graph', graphHash, { text: i.graph });
+          return this.studio.save('workflow', { ...i, data: { ...i.data, graphHash } }, actor);
+        });
+      }
+      case 'comfy_prepare': {
+        const i = productionInputs.comfy_prepare.parse(raw),
+          p = this.provider(i.providerId),
+          plan = this.plan(i.canvasId, i.plan),
+          workflow = this.studio.get(i.workflow.id, 'workflow', i.workflow.revision);
+        if (p.kind !== 'comfy') fail('PROVIDER_TYPE', '需要原始 ComfyUI 服务。');
+        const owner = this.store
+          .records()
+          .find((r) => !r.deleted && r.kind === 'project' && r.data.canvasIds.includes(i.canvasId));
+        this.studio.require(workflow.id, owner?.id ?? null, 'workflow', workflow.revision);
+        if (
+          i.values.length !== workflow.data.inputs.length ||
+          new Set(i.values.map((v) => v.name)).size !== i.values.length
+        )
+          fail('WORKFLOW_INPUT', '输入必须逐项匹配原图绑定。');
+        for (const binding of workflow.data.inputs)
+          if (i.values.find((v) => v.name === binding.name)?.type !== binding.type)
+            fail('WORKFLOW_INPUT', '输入名称或类型不匹配。');
+        const refs = i.values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
+          references = await this.references(refs, i.canvasId);
+        this.plan(i.canvasId, i.plan);
+        return this.commit(name, i, () =>
+          this.create({
+            kind: 'comfy',
+            providerId: p.id,
+            providerRevision: p.executionRevision,
+            canvasId: i.canvasId,
+            plan: i.plan,
+            familyId: plan.familyId ?? plan.id,
+            workflow: i.workflow,
+            graphHash: workflow.data.graphHash,
+            values: i.values,
+            references,
+          }),
+        );
+      }
+      case 'export_prepare': {
+        const i = productionInputs.export_prepare.parse(raw),
+          sequence = this.studio.get(i.sequence.id, 'sequence', i.sequence.revision);
+        this.studio.validate(sequence);
+        return this.commit(name, i, () => this.create({ kind: 'export', sequence }));
+      }
+      case 'task_read':
+        return this.task(productionInputs.task_read.parse(raw).taskId);
+      case 'task_list': {
+        const i = productionInputs.task_list.parse(raw),
+          items = this.tasks().filter(
+            (t) => (!i.after || t.id > i.after) && (!i.state || t.state === i.state),
+          );
+        return {
+          items: items.slice(0, i.limit).map((t) => {
+            const { snapshot, ...rest } = t;
+            return {
+              ...rest,
+              kind: snapshot.kind,
+              source:
+                snapshot.kind === 'export'
+                  ? { id: snapshot.sequence.id, revision: snapshot.sequence.revision }
+                  : snapshot.plan,
+              canvasId: snapshot.kind === 'export' ? null : snapshot.canvasId,
+              providerId: snapshot.kind === 'export' ? null : snapshot.providerId,
+            };
+          }),
+          next: items.length > i.limit ? items[i.limit - 1]!.id : null,
+        };
+      }
+      case 'task_submit': {
+        const i = productionInputs.task_submit.parse(raw);
+        if (
+          i.tasks.length > i.maxTasks ||
+          new Set(i.tasks.map((t) => t.id)).size !== i.tasks.length
+        )
+          fail('AUTHORIZATION_SCOPE', '任务数量超过授权范围或包含重复任务。');
+        if (i.maxAmount !== null)
+          fail(
+            'QUOTE_UNAVAILABLE',
+            '当前渠道没有经核验的费用报价，无法承诺金额上限。请使用明确任务数授权，或等待可靠报价接入。',
+          );
+        for (const ref of i.tasks) {
+          const t = this.task(ref.id);
+          await this.validateSnapshot(t);
+          if (t.snapshot.kind !== 'export') await this.connection(t.snapshot.providerId);
+        }
+        return this.store.transaction(() => {
+          const tasks = i.tasks.map((ref) => {
+            const t = this.task(ref.id);
+            if (
+              t.revision !== ref.revision ||
+              t.snapshotHash !== ref.snapshotHash ||
+              t.state !== 'prepared'
+            )
+              fail('TASK_CONFLICT', '待提交任务已变化。', 409);
+            if (
+              t.snapshot.kind !== 'export' &&
+              this.provider(t.snapshot.providerId).executionRevision !== t.snapshot.providerRevision
+            )
+              fail('PROVIDER_CONFLICT', '配置变化后需要重新准备任务。', 409);
+            return t;
+          });
+          const authorizationId = randomUUID();
+          this.store.saveDurable('authorization', authorizationId, {
+            id: authorizationId,
+            mutationId: i.mutationId,
+            actor,
+            taskIds: tasks.map((t) => t.id),
+            maxTasks: i.maxTasks,
+            maxAmount: i.maxAmount,
+            reason: i.reason,
+            createdAt: now(),
+          });
+          const result = {
+            authorizationId,
+            tasks: tasks.map((t) => this.save(t, { state: 'queued', authorizationId })),
+            cost: 'unknown' as const,
+          };
+          this.store.saveMutation(i.mutationId, hash({ name, input: i }), result);
+          return result;
+        });
+      }
+      case 'task_cancel': {
+        const i = productionInputs.task_cancel.parse(raw),
+          t = this.task(i.taskId);
+        this.check(t, i.expectedRevision);
+        if (!['prepared', 'queued'].includes(t.state))
+          fail(
+            'CANCEL_UNSUPPORTED',
+            '该任务已进入提交或执行，当前渠道没有核验过的单任务取消接口。',
+            409,
+          );
+        return this.commit(name, i, () => this.save(t, { state: 'cancelled' }));
+      }
+      case 'task_reconcile': {
+        const i = productionInputs.task_reconcile.parse(raw),
+          t = this.task(i.taskId);
+        this.check(t, i.expectedRevision);
+        if (t.state !== 'reconciling' || t.snapshot.kind === 'export')
+          fail('RECONCILE_STATE', '只有未知提交可以对账。');
+        const c = await this.connection(t.snapshot.providerId),
+          candidate = { ...t, remoteId: i.remoteId };
+        this.configure(candidate);
+        await this.client.poll(candidate, c);
+        this.check(this.task(t.id), i.expectedRevision);
+        return this.commit(name, i, () => {
+          this.store.saveDurable('reconciliation', randomUUID(), {
+            taskId: t.id,
+            remoteId: i.remoteId,
+            reason: i.reason,
+            actor,
+            at: now(),
+            identity: 'user-asserted-after-query',
+          });
+          return this.save(t, {
+            remoteId: i.remoteId,
+            binding: 'user-bound',
+            state: 'running',
+            failure: null,
+          });
+        });
+      }
+      case 'task_resolve_unknown': {
+        const i = productionInputs.task_resolve_unknown.parse(raw),
+          t = this.task(i.taskId);
+        if (i.resolution === 'not-submitted')
+          fail(
+            'ABSENCE_UNVERIFIABLE',
+            '当前渠道不能证明未知请求未被接收；请绑定已查询的远端编号，或明确放弃监控。',
+          );
+        this.check(t, i.expectedRevision);
+        if (t.state !== 'reconciling') fail('RECONCILE_STATE', '任务不处于未知提交状态。');
+        return this.commit(name, i, () => {
+          this.store.saveDurable('reconciliation', randomUUID(), {
+            taskId: t.id,
+            resolution: i.resolution,
+            reason: i.reason,
+            actor,
+            at: now(),
+          });
+          return this.save(t, { state: 'failed', failure: 'MONITORING_ABANDONED' });
+        });
+      }
+      case 'task_retry': {
+        const i = productionInputs.task_retry.parse(raw),
+          t = this.task(i.taskId);
+        this.check(t, i.expectedRevision);
+        if (t.state !== 'failed' || t.failure === 'MONITORING_ABANDONED')
+          fail('RETRY_STATE', '未确认结束的任务不能重试。');
+        return this.commit(name, i, () => this.create(t.snapshot));
+      }
+      case 'task_collect_retry': {
+        const i = productionInputs.task_collect_retry.parse(raw),
+          t = this.task(i.taskId);
+        this.check(t, i.expectedRevision);
+        if (t.state !== 'collecting') fail('COLLECT_STATE', '任务不处于结果回收阶段。');
+        return this.commit(name, i, () => this.save(t, { failure: null }));
+      }
+      case 'media_inspect':
+        return this.engine.inspect(productionInputs.media_inspect.parse(raw).mediaId);
+      case 'media_provenance': {
+        const i = productionInputs.media_provenance.parse(raw);
+        if (!this.store.media(i.mediaId)) fail('MEDIA_NOT_FOUND', '媒体不存在。', 404);
+        const sources =
+          this.store.durable<{ sources: z.infer<typeof Evidence>[] }>('evidence', i.mediaId)
+            ?.sources ?? [];
+        return {
+          sources: sources.slice(i.after, i.after + i.limit),
+          total: sources.length,
+          next: sources.length > i.after + i.limit ? i.after + i.limit : null,
+        };
+      }
+      case 'candidate_provenance': {
+        const i = productionInputs.candidate_provenance.parse(raw),
+          node = this.store.node(i.candidateId);
+        if (!node || node.content.kind !== 'candidate')
+          fail('CANDIDATE_REQUIRED', '需要准确候选。');
+        const mediaHash = this.store.media(node.content.mediaId)!.sha256;
+        let current = node,
+          task = this.tasks().find((t) => t.candidateId === node.id) ?? null,
+          planVersion: { id: string; revision: number } | null = null;
+        const seen = new Set<string>();
+        while (current.source && !seen.has(current.id) && seen.size < 100) {
+          seen.add(current.id);
+          const ref = current.source,
+            version = this.store.nodeVersion(ref.nodeId, ref.revision);
+          if (version?.content.kind === 'plan') {
+            planVersion = { id: ref.nodeId, revision: ref.revision };
+            break;
+          }
+          if (
+            version?.content.kind !== 'candidate' ||
+            this.store.media(version.content.mediaId)?.sha256 !== mediaHash
+          )
+            break;
+          const parent = this.store.deletedNode(ref.nodeId);
+          if (!parent) break;
+          current = parent;
+          task ??= this.tasks().find((t) => t.candidateId === current.id) ?? null;
+        }
+        if (task && task.snapshot.kind !== 'export') planVersion = task.snapshot.plan;
+        return {
+          candidateId: node.id,
+          mediaHash,
+          origin: task ? 'task' : 'imported',
+          task,
+          planVersion,
+        };
+      }
+      case 'media_frame': {
+        const i = productionInputs.media_frame.parse(raw);
+        return this.engine.frame(i.mediaId, i.at, {
+          id: i.mutationId,
+          digest: hash({ name, input: i }),
+        });
+      }
+      case 'media_audio': {
+        const i = productionInputs.media_audio.parse(raw);
+        return this.engine.audio(i.mediaId, i.start, i.duration, {
+          id: i.mutationId,
+          digest: hash({ name, input: i }),
+        });
+      }
+      case 'cloud_list': {
+        const i = productionInputs.cloud_list.parse(raw);
+        return this.cloudClient.list(await this.cloudToken(), i.page);
+      }
+      case 'cloud_power': {
+        const i = productionInputs.cloud_power.parse(raw);
+        // 外部动作的请求先落库。断线后同幂等键不重发电源请求。
+        const receipt = this.store.durable<{ state: string }>('cloud-action', i.mutationId);
+        if (receipt)
+          fail('CLOUD_ACTION_UNKNOWN', '电源请求已有提交记录，请先查询云机状态，不自动重发。', 409);
+        this.store.saveDurable('cloud-action', i.mutationId, {
+          state: 'submitting',
+          instanceId: i.instanceId,
+          action: i.action,
+          at: now(),
+        });
+        await this.cloudClient.power(await this.cloudToken(), i.instanceId, i.action);
+        this.store.saveDurable('cloud-action', i.mutationId, { state: 'accepted', at: now() });
+        return { accepted: true, status: 'requested' };
+      }
+    }
+  }
+  private async cloudToken() {
+    const token = (await this.credentials.read())['autodl-cloud'];
+    if (!token) fail('CREDENTIAL_REQUIRED', '请配置独立的 AutoDL 云机开发凭证。');
+    return token;
+  }
+  private check(task: TaskRecord, revision: number) {
+    if (task.revision !== revision) fail('TASK_CONFLICT', '任务已更新。', 409);
+  }
+  private configure(task: TaskRecord) {
+    if (task.snapshot.kind === 'comfy' && this.client.configure) {
+      const workflow = this.studio.get(
+        task.snapshot.workflow.id,
+        'workflow',
+        task.snapshot.workflow.revision,
+      );
+      this.client.configure(task.id, workflow.data.inputs, workflow.data.outputNodeId);
+    }
+  }
+  start() {
+    if (this.timer) return;
+    this.controller = new AbortController();
+    for (const t of this.tasks())
+      if (t.state === 'submitting')
+        this.save(
+          t,
+          t.snapshot.kind === 'export'
+            ? { state: 'queued' }
+            : { state: 'reconciling', failure: 'SUBMISSION_INTERRUPTED' },
+        );
+    this.stopped = false;
+    this.timer = setInterval(() => void this.tick(), 1500);
+    this.timer.unref();
+    void this.tick();
+  }
+  async stop() {
+    this.stopped = true;
+    this.controller.abort();
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+    await Promise.allSettled([...this.flight]);
+  }
+  async tick() {
+    if (this.stopped) return;
+    const providers = this.store.durableList('provider').map((p) => Provider.parse(p));
+    const tasks = this.tasks();
+    for (const t of tasks) {
+      if (this.busy.has(t.id) || !['queued', 'running', 'collecting'].includes(t.state)) continue;
+      if (t.state === 'collecting' && t.failure) continue;
+      const providerId = t.snapshot.kind === 'export' ? 'local' : t.snapshot.providerId,
+        provider = providers.find((p) => p.id === providerId);
+      if (providerId !== 'local' && !provider?.enabled) continue;
+      // 未知提交占用容量，直到明确对账。远端执行和本地网络并发均受限。
+      const occupied = new Set(
+        tasks
+          .filter(
+            (x) =>
+              x.id !== t.id &&
+              (x.snapshot.kind === 'export' ? 'local' : x.snapshot.providerId) === providerId &&
+              (this.busy.has(x.id) ||
+                ['submitting', 'reconciling', 'running', 'collecting'].includes(x.state)),
+          )
+          .map((x) => x.id),
+      );
+      const localActive = tasks.filter(
+        (x) =>
+          this.busy.has(x.id) &&
+          (x.snapshot.kind === 'export' ? 'local' : x.snapshot.providerId) === providerId,
+      ).length;
+      const capacity = provider?.concurrency ?? 1;
+      if (localActive >= capacity || (t.state === 'queued' && occupied.size >= capacity)) continue;
+      this.busy.add(t.id);
+      const work = this.run(t).finally(() => {
+        this.busy.delete(t.id);
+        this.flight.delete(work);
+      });
+      this.flight.add(work);
+    }
+    await Promise.allSettled([...this.flight]);
+  }
+  private async run(original: TaskRecord) {
+    let t = original;
+    try {
+      if (t.snapshot.kind === 'export') {
+        t = this.save(t, { state: 'submitting', failure: null });
+        const result = await this.engine.render(
+          t.snapshot.kind === 'export' ? t.snapshot.sequence : fail('TASK_TYPE', '任务类型变化。'),
+          this.controller.signal,
+        );
+        this.save(t, {
+          state: 'succeeded',
+          outputMediaId: result.media.id,
+          artifactId: result.artifact.id,
+        });
+        return;
+      }
+      const snapshot = t.snapshot,
+        c = await this.connection(snapshot.providerId);
+      this.configure(t);
+      if (t.state === 'queued') {
+        const images = [];
+        for (const ref of snapshot.references) {
+          const media = await this.engine.verified(ref.mediaId);
+          if (media.sha256 !== ref.sha256) fail('REFERENCE_CHANGED', '冻结的参考文件发生变化。');
+          images.push({
+            assetId: ref.asset.id,
+            bytes: await this.engine.read(media.id),
+            mime: media.mime,
+          });
+        }
+        const graph =
+          snapshot.kind === 'comfy'
+            ? this.store.durable<{ text: string }>('workflow-graph', snapshot.graphHash)
+            : undefined;
+        if (
+          snapshot.kind === 'comfy' &&
+          (!graph || createHash('sha256').update(graph.text).digest('hex') !== snapshot.graphHash)
+        )
+          fail('WORKFLOW_HASH', '原始 API 图摘要不符。');
+        const ready = this.task(t.id);
+        if (
+          ready.state !== 'queued' ||
+          !ready.authorizationId ||
+          !this.provider(snapshot.providerId).enabled
+        )
+          return;
+        t = this.save(ready, { state: 'submitting', failure: null });
+        let remoteId: string;
+        try {
+          remoteId = await this.client.submit(
+            t,
+            c,
+            images,
+            graph ? JSON.parse(graph.text) : undefined,
+            this.controller.signal,
+          );
+        } catch (error) {
+          this.save(t, {
+            state: error instanceof SubmitError && !error.uncertain ? 'failed' : 'reconciling',
+            failure:
+              error instanceof SubmitError && !error.uncertain
+                ? 'SUBMISSION_REJECTED'
+                : 'SUBMISSION_UNKNOWN',
+          });
+          return;
+        }
+        t = this.save(t, { remoteId, binding: 'submitted', state: 'running' });
+      }
+      const result = await this.client.poll(t, c, this.controller.signal);
+      if (result.state === 'running') return;
+      if (result.state === 'failed') {
+        this.save(t, { state: 'failed', failure: result.code });
+        return;
+      }
+      if (t.state !== 'collecting') t = this.save(t, { state: 'collecting', failure: null });
+      const bytes = await this.client.collect(result.output, c, this.controller.signal),
+        media = await this.studio.workspace.importMedia(bytes, '生成结果.mp4');
+      if (media.kind !== 'video') fail('OUTPUT_TYPE', '指定输出不是视频，未作为视频候选入库。');
+      await this.engine.inspect(media.id);
+      this.store.transaction(() => {
+        const current = this.task(t.id);
+        if (current.state !== 'collecting') fail('TASK_CONFLICT', '回收状态已变化。', 409);
+        const candidate = this.studio.workspace.execute(
+          'node_create',
+          {
+            mutationId: randomUUID(),
+            canvasId: snapshot.canvasId,
+            content: {
+              kind: 'candidate',
+              title: '生成候选',
+              mediaId: media.id,
+              planNodeId: snapshot.plan.id,
+            },
+          },
+          'cli',
+        );
+        const accurate = {
+          ...candidate,
+          source: { nodeId: snapshot.plan.id, revision: snapshot.plan.revision },
+          familyId: snapshot.familyId,
+        };
+        this.store.saveNode(accurate);
+        this.store.appendChange({
+          canvasId: snapshot.canvasId,
+          nodes: [accurate],
+          removedNodeIds: [],
+          media: [media],
+        });
+        this.store.saveDurable('candidate-source', candidate.id, {
+          taskId: t.id,
+          snapshotHash: t.snapshotHash,
+          plan: snapshot.plan,
+          remoteId: t.remoteId,
+          binding: t.binding,
+          mediaHash: media.sha256,
+        });
+        this.save(current, {
+          state: 'succeeded',
+          candidateId: candidate.id,
+          outputMediaId: media.id,
+          failure: null,
+        });
+      });
+    } catch {
+      const current = this.task(t.id);
+      if (current.state === 'submitting')
+        this.save(current, {
+          state:
+            current.snapshot.kind === 'export'
+              ? this.stopped
+                ? 'queued'
+                : 'failed'
+              : 'reconciling',
+          failure:
+            current.snapshot.kind === 'export'
+              ? this.stopped
+                ? 'LOCAL_EXPORT_INTERRUPTED'
+                : 'LOCAL_EXPORT_FAILED'
+              : 'EXECUTION_INTERRUPTED',
+        });
+      else if (current.state === 'queued')
+        this.save(current, { state: 'failed', failure: 'INPUT_OR_CONNECTION_INVALID' });
+      else if (current.state === 'collecting') this.save(current, { failure: 'COLLECTION_FAILED' });
+      else if (current.state === 'running' && !this.stopped && current.failure !== 'POLL_FAILED')
+        this.save(current, { failure: 'POLL_FAILED' });
+      // 查询暂时失败保持 running，下次重查，不重新提交。
+    }
+  }
+}

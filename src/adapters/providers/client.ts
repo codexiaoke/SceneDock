@@ -1,0 +1,373 @@
+import { lookup } from 'node:dns/promises';
+import { request } from 'node:https';
+import { isIP } from 'node:net';
+import { z } from 'zod';
+import { createHash } from 'node:crypto';
+import type { TaskRecord } from '../../contracts/production.js';
+import type { StudioRecord } from '../../contracts/studio.js';
+import { fail } from '../../core/studio.js';
+
+import { AUTODL } from '../../contracts/production.js';
+export { AUTODL } from '../../contracts/production.js';
+import { SubmitError } from '../../core/errors.js';
+export { SubmitError } from '../../core/errors.js';
+import type { Connection, PollResult, ProviderClient, CloudClient } from '../../core/ports.js';
+export type { Connection, PollResult, ProviderClient } from '../../core/ports.js';
+async function json(url: string, init: RequestInit = {}) {
+  const response = await fetch(url, {
+    ...init,
+    redirect: 'error',
+    signal: init.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(60000)])
+      : AbortSignal.timeout(60000),
+  });
+  const text = Buffer.from(await boundedBody(response, 2 * 1024 * 1024)).toString('utf8');
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Error('供应商响应无法识别。');
+  }
+  return { response, body };
+}
+function endpoint(connection: Connection, path: string) {
+  return `${connection.baseUrl.replace(/\/$/, '')}${path}`;
+}
+const RemoteId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+export class NetworkProvider implements ProviderClient {
+  async submit(
+    task: TaskRecord,
+    c: Connection,
+    images: { assetId: string; bytes: Uint8Array; mime: string }[],
+    graph?: unknown,
+    signal?: AbortSignal,
+  ) {
+    const s = task.snapshot;
+    let url: string, body: unknown;
+    if (s.kind === 'video') {
+      url = AUTODL;
+      const p = s.parameters;
+      body = {
+        model: p.modelId,
+        content: [
+          { type: 'text', text: s.prompt },
+          ...images.map((i) => ({
+            type: 'image_url',
+            role: 'reference_image',
+            image_url: { url: `data:${i.mime};base64,${Buffer.from(i.bytes).toString('base64')}` },
+          })),
+        ],
+        duration: p.duration,
+        resolution: p.resolution,
+        ratio: p.ratio,
+        generate_audio: p.audio,
+        watermark: p.watermark,
+        ...(p.model === 'seedance-2.5' && images.length
+          ? { omni_reference_task_type: 'reference' }
+          : {}),
+      };
+    } else if (s.kind === 'comfy') {
+      url = endpoint(c, '/prompt');
+      const copy = structuredClone(graph) as Record<string, { inputs: Record<string, unknown> }>;
+      // 只替换注册时已存在的标量端口；不触碰图结构或连接。
+      const workflow = graph as Record<string, unknown>;
+      if (!workflow) fail('WORKFLOW_REQUIRED', '缺少原始 API 图。');
+      const bindings = this.bindings.get(task.id) ?? [];
+      for (const binding of bindings) {
+        const value = s.values.find((v) => v.name === binding.name);
+        if (!value) fail('WORKFLOW_INPUT', '缺少原图输入。');
+        if (value.type === 'image') {
+          const image = images.find((i) => i.assetId === value.asset.id);
+          if (!image) fail('WORKFLOW_INPUT', '图片未冻结。');
+          const form = new FormData();
+          form.set(
+            'image',
+            new Blob([Uint8Array.from(image.bytes)], { type: image.mime }),
+            `${createHash('sha256').update(image.bytes).digest('hex')}.png`,
+          );
+          form.set('overwrite', 'false');
+          const result = await json(endpoint(c, '/upload/image'), {
+            signal,
+            method: 'POST',
+            headers: c.token ? { Authorization: `Bearer ${c.token}` } : {},
+            body: form,
+          });
+          if (!result.response.ok) throw new SubmitError(false);
+          const uploaded = z
+            .object({ name: z.string().min(1), subfolder: z.string().default('') })
+            .parse(result.body);
+          if (
+            /[\\\u0000-\u001f]/.test(uploaded.name) ||
+            uploaded.name.includes('/') ||
+            uploaded.subfolder.split('/').includes('..')
+          )
+            throw new SubmitError(false);
+          copy[binding.nodeId]!.inputs[binding.input] = uploaded.subfolder
+            ? `${uploaded.subfolder}/${uploaded.name}`
+            : uploaded.name;
+        } else copy[binding.nodeId]!.inputs[binding.input] = value.value;
+      }
+      body = { prompt: copy, client_id: task.id, extra_data: { scenedock_task_id: task.id } };
+    } else fail('TASK_TYPE', '导出不使用外部供应商。');
+    let result: Awaited<ReturnType<typeof json>>;
+    try {
+      result = await json(url, {
+        signal,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      if (error instanceof SubmitError) throw error;
+      throw new SubmitError(true);
+    }
+    if (!result.response.ok)
+      throw new SubmitError(
+        result.response.status >= 500 || [408, 429].includes(result.response.status),
+      );
+    const id = (result.body as { id?: unknown; prompt_id?: unknown })[
+      s.kind === 'video' ? 'id' : 'prompt_id'
+    ];
+    if (!RemoteId.safeParse(id).success) throw new SubmitError(true);
+    return id as string;
+  }
+  private bindings = new Map<string, { name: string; nodeId: string; input: string }[]>();
+  configure(
+    taskId: string,
+    bindings: { name: string; nodeId: string; input: string }[],
+    outputNode: string,
+  ) {
+    this.bindings.set(taskId, bindings);
+    this.outputNodes.set(taskId, outputNode);
+  }
+  async poll(task: TaskRecord, c: Connection, signal?: AbortSignal): Promise<PollResult> {
+    const id = RemoteId.parse(task.remoteId);
+    if (task.snapshot.kind === 'video') {
+      const result = await json(`${AUTODL}/${id}`, {
+        signal,
+        headers: { Authorization: `Bearer ${c.token}` },
+      });
+      if (!result.response.ok) throw new Error('无法查询远端任务。');
+      const body = z
+        .object({
+          id: z.string(),
+          status: z.string(),
+          content: z.object({ video_url: z.string().url().optional() }).optional(),
+        })
+        .parse(result.body);
+      if (body.id !== id) fail('REMOTE_ID_MISMATCH', '远端返回的任务编号不一致。');
+      if (body.status === 'succeeded') {
+        if (!body.content?.video_url) throw new Error('远端尚未提供视频。');
+        return { state: 'succeeded', output: { url: body.content.video_url } };
+      }
+      if (['failed', 'expired', 'cancelled'].includes(body.status))
+        return { state: 'failed', code: `REMOTE_${body.status.toUpperCase()}` };
+      if (!['queued', 'running'].includes(body.status)) throw new Error('未知供应商状态。');
+      return { state: 'running' };
+    }
+    if (task.snapshot.kind !== 'comfy') fail('TASK_TYPE', '不是外部任务。');
+    const result = await json(endpoint(c, `/history/${encodeURIComponent(id)}`), {
+      signal,
+      headers: c.token ? { Authorization: `Bearer ${c.token}` } : {},
+    });
+    if (!result.response.ok) throw new Error('无法读取工作流历史。');
+    const item = (result.body as Record<string, unknown>)[id] as
+      | {
+          status?: { status_str?: string; completed?: boolean };
+          outputs?: Record<string, { images?: unknown[]; gifs?: unknown[]; videos?: unknown[] }>;
+        }
+      | undefined;
+    if (!item) return { state: 'running' };
+    if (item.status?.status_str === 'error')
+      return { state: 'failed', code: 'COMFY_EXECUTION_ERROR' };
+    if (!item.status?.completed) return { state: 'running' };
+    const outputNode = this.outputNodes.get(task.id);
+    if (!outputNode) fail('OUTPUT_NODE', '缺少固定输出端口。');
+    const output = item.outputs?.[outputNode],
+      items = output?.videos ?? output?.gifs ?? output?.images;
+    if (!items?.length) throw new Error('指定输出节点尚无结果。');
+    if (items.length !== 1) fail('OUTPUT_AMBIGUOUS', '指定输出包含多个文件，不能猜测正式候选。');
+    const file = z
+      .object({
+        filename: z.string().min(1).max(200),
+        subfolder: z.string().max(500).default(''),
+        type: z.enum(['output', 'temp']).default('output'),
+      })
+      .parse(items[0]);
+    if (
+      file.filename.includes('/') ||
+      /[\\\u0000-\u001f]/.test(file.filename) ||
+      file.subfolder.split('/').includes('..') ||
+      /[\\\u0000-\u001f]/.test(file.subfolder)
+    )
+      fail('OUTPUT_PATH', '工作流返回的文件路径无效。');
+    return { state: 'succeeded', output: file };
+  }
+  private outputNodes = new Map<string, string>();
+  async collect(
+    output: Extract<PollResult, { state: 'succeeded' }>['output'],
+    c: Connection,
+    signal?: AbortSignal,
+  ) {
+    if ('url' in output) return secureDownload(output.url, 0, signal);
+    const url = new URL(endpoint(c, '/view'));
+    for (const [k, v] of Object.entries(output)) url.searchParams.set(k, v);
+    const response = await fetch(url, {
+      headers: c.token ? { Authorization: `Bearer ${c.token}` } : {},
+      redirect: 'error',
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(180000)])
+        : AbortSignal.timeout(180000),
+    });
+    if (!response.ok) throw new Error('无法下载工作流输出。');
+    return boundedBody(response);
+  }
+}
+async function boundedBody(response: Response, limit = 150 * 1024 * 1024) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length;
+    if (size > limit) throw new Error('结果文件超过150MB。');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+function publicAddress(address: string) {
+  if (isIP(address) === 4) {
+    const p = address.split('.').map(Number),
+      a = p[0]!,
+      b = p[1]!;
+    return !(
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      a >= 224 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && [0, 168].includes(b)) ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 198 && [18, 19].includes(b))
+    );
+  }
+  // 只接受全球单播 IPv6，排除映射、隧道和文档地址。
+  return (
+    isIP(address) === 6 &&
+    /^[23][0-9a-f]{3}:/.test(address) &&
+    !address.toLowerCase().startsWith('2001:db8:') &&
+    !address.toLowerCase().startsWith('2002:') &&
+    !address.toLowerCase().startsWith('2001:0:')
+  );
+}
+export async function secureDownload(
+  value: string,
+  redirects = 0,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const url = new URL(value);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    (url.port && url.port !== '443') ||
+    redirects > 3
+  )
+    throw new Error('远端下载地址不受支持。');
+  const addresses = await lookup(url.hostname, { all: true });
+  if (!addresses.length || addresses.some((a) => !publicAddress(a.address)))
+    throw new Error('远端下载地址不是公网地址。');
+  const selected = addresses[0]!;
+  return new Promise((resolve, reject) => {
+    const req = request(
+      url,
+      {
+        method: 'GET',
+        signal,
+        lookup: (_hostname, _options, callback) =>
+          callback(null, selected.address, selected.family),
+        timeout: 30000,
+      },
+      (response) => {
+        if (response.statusCode && [301, 302, 303, 307, 308].includes(response.statusCode)) {
+          response.resume();
+          if (!response.headers.location) return reject(new Error('下载重定向无效。'));
+          secureDownload(new URL(response.headers.location, url).href, redirects + 1, signal).then(
+            resolve,
+            reject,
+          );
+          return;
+        }
+        if (response.statusCode !== 200) {
+          response.resume();
+          return reject(new Error('远端下载失败。'));
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > 150 * 1024 * 1024) {
+            req.destroy(new Error('结果文件超过150MB。'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on('end', () => resolve(Buffer.concat(chunks)));
+        response.on('error', reject);
+      },
+    );
+    const timer = setTimeout(() => req.destroy(new Error('下载超时。')), 180000);
+    req.on('timeout', () => req.destroy(new Error('下载空闲超时。')));
+    req.on('error', reject);
+    req.on('close', () => clearTimeout(timer));
+    req.end();
+  });
+}
+
+export class AutoDLCloud implements CloudClient {
+  private async call(token: string, path: string, body: unknown) {
+    const result = await json(`https://www.autodl.art/api/v1/adl_dev/dev/instance/pro/${path}`, {
+      method: 'POST',
+      headers: { Authorization: token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!result.response.ok) fail('CLOUD_REQUEST_FAILED', '云机服务未接受请求。');
+    const value = z.object({ code: z.string(), data: z.unknown() }).parse(result.body);
+    if (value.code !== 'Success') fail('CLOUD_REQUEST_FAILED', '云机请求未成功。');
+    return value.data;
+  }
+  async list(token: string, page: number) {
+    const d = z
+      .object({
+        list: z.array(
+          z.object({
+            uuid: z.string(),
+            name: z.string(),
+            status: z.string(),
+            region_name: z.string().default(''),
+          }),
+        ),
+        max_page: z.number(),
+      })
+      .parse(await this.call(token, 'list', { page_index: page, page_size: 20 }));
+    return {
+      page,
+      maxPage: d.max_page,
+      instances: d.list.map((r) => ({
+        id: r.uuid,
+        name: r.name,
+        status: r.status,
+        region: r.region_name,
+      })),
+    };
+  }
+  async power(token: string, id: string, action: 'start' | 'stop') {
+    await this.call(token, action === 'start' ? 'power_on' : 'power_off', {
+      instance_uuid: id,
+      ...(action === 'start' ? { payload: 'gpu' } : {}),
+    });
+  }
+}

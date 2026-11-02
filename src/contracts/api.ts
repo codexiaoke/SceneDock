@@ -1,0 +1,73 @@
+import { z } from 'zod';
+import {
+  inputs as workspaceInputs,
+  outputs as workspaceOutputs,
+  toolDescriptions as workspaceDescriptions,
+} from './workspace.js';
+import { studioInputs, studioOutputs } from './studio.js';
+import { productionInputs, productionOutputs } from './production.js';
+import { Id } from './workspace.js';
+export const Artifact = z
+  .object({
+    id: Id,
+    name: z.string(),
+    mime: z.string(),
+    sha256: z.string(),
+    size: z.number().int().nonnegative(),
+    createdAt: z.string(),
+  })
+  .strict();
+export const inputs = {
+  ...workspaceInputs,
+  ...studioInputs,
+  ...productionInputs,
+  archive_export: z
+    .object({ mutationId: Id, projectId: Id, expectedRevision: z.number().int().nonnegative() })
+    .strict(),
+  archive_import: z.object({ mutationId: Id, artifactId: Id }).strict(),
+};
+export const outputs = {
+  ...workspaceOutputs,
+  ...studioOutputs,
+  ...productionOutputs,
+  archive_export: Artifact,
+  archive_import: z
+    .object({ projectId: Id, records: z.number(), canvases: z.number(), media: z.number() })
+    .strict(),
+};
+export type Operation = keyof typeof inputs;
+export type Input<K extends Operation> = z.input<(typeof inputs)[K]>;
+export type Output<K extends Operation> = z.infer<(typeof outputs)[K]>;
+const descriptions: Partial<Record<Operation, string>> = {
+  ...workspaceDescriptions,
+  task_prepare:
+    '检查并冻结方案、参数、有序独立参考及准确版本，准备可审阅任务，不提交生成。tempo=as-written 表示按用户已写节奏执行。',
+  task_submit:
+    '明确授权所列准确快照进入队列。maxTasks 限制任务数；渠道费用未知，不接受未经核验的金额保证。编辑和准备任务不调用此工具。',
+  task_retry: '仅对已确认失败任务建立新的 prepared 任务，不自动生成。未知提交先对账。',
+  task_reconcile: '以可查询的远端编号和用户依据绑定未知提交；查询成功不能自动证明任务身份。',
+  task_resolve_unknown:
+    '根据明确用户依据结束未知提交监控。abandon-monitoring 不代表远端取消，也不能据此重试。',
+  comfy_prepare: '冻结用户原始 API 图的准确版本与已声明输入，不改写工作流或增加节点。',
+  workflow_register: '注册用户提供的原始 API JSON 图及已有标量端口映射。不生成、转换或改写工作流。',
+  export_prepare:
+    '冻结序列准确版本，创建本地导出草稿；明确 task_submit 后后台生成 MP4、SRT 与 OTIO 文件。',
+  media_frame: '提取真实视频指定时间点的检查帧并保存来源，检查帧不能作为视频图片参考。',
+  media_audio: '提取准确媒体的真实原声音轨片段，不合成或替换声音。',
+  recycle_remove: '按准确版本事务删除整组，仍被组外记录引用时拒绝；不取消或重新提交远端任务。',
+  record_impact: '按正式引用和准确版本查找影响范围，不代替剧情或质量判断。',
+  library_search: '按作品、类型、标签和文字检索正式记录，分页；指定目标后按需 record_read。',
+  cloud_power:
+    '明确请求指定云机开机或关机。先持久记录，未知响应不自动重发；操作会影响云机运行和费用。',
+};
+export const toolDescriptions: Partial<Record<Operation, string>> = Object.fromEntries(
+  Object.keys(inputs)
+    .filter((n) => n !== 'canvas_read')
+    .map((name) => [
+      name,
+      descriptions[name as Operation] ??
+        (name.endsWith('_save')
+          ? '保存指定业务记录，expectedRevision=0 创建，否则核对当前版本；省略数据不视作增量修改，先读取准确记录。'
+          : `SceneDock ${name}：读写共用正式数据，携带准确 ID 与版本，mutationId 是幂等键。`),
+    ]),
+);

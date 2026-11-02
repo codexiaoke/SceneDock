@@ -17,6 +17,7 @@ export interface WorkspaceStore {
   node(id: string): NodeRecord | undefined;
   saveNode(value: NodeRecord): void;
   removeNode(id: string): void;
+  reviveNode(id: string): void;
   saveVersion(value: HistoryRecord): void;
   history(nodeId: string, limit: number): HistoryRecord[];
   media(id: string): MediaRecord | undefined;
@@ -38,4 +39,125 @@ export interface WorkspaceStore {
 export interface MediaFiles {
   import(bytes: Uint8Array, name: string): Promise<MediaRecord>;
   path(media: MediaRecord): string;
+}
+
+export interface StudioStore extends WorkspaceStore {
+  deletedNode(id: string): NodeRecord | undefined;
+  nodeVersion(id: string, revision: number): HistoryRecord | undefined;
+  record(id: string, revision?: number): import('../contracts/studio.js').StudioRecord | undefined;
+  records(): import('../contracts/studio.js').StudioRecord[];
+  recordHistory(
+    id: string,
+    before: number,
+    limit: number,
+  ): import('../contracts/studio.js').StudioRecord[];
+  saveRecord(record: import('../contracts/studio.js').StudioRecord): void;
+  studioChanges(
+    after: number,
+    limit: number,
+  ): import('zod').infer<typeof import('../contracts/studio.js').Event>[];
+  activityRead(
+    after: number,
+    limit: number,
+  ): import('zod').infer<typeof import('../contracts/studio.js').Activity>[];
+  saveDeletion(value: import('zod').infer<typeof import('../contracts/studio.js').Deletion>): void;
+  deletion(
+    id: string,
+  ): import('zod').infer<typeof import('../contracts/studio.js').Deletion> | undefined;
+  deletions(): import('zod').infer<typeof import('../contracts/studio.js').Deletion>[];
+  durable<T>(namespace: string, id: string): T | undefined;
+  durableList<T>(namespace: string): T[];
+  saveDurable(namespace: string, id: string, value: unknown): void;
+}
+export interface ArtifactRecord {
+  id: string;
+  name: string;
+  mime: string;
+  sha256: string;
+  size: number;
+  createdAt: string;
+}
+export interface MutationReceipt {
+  id: string;
+  digest: string;
+}
+export interface MediaEnginePort {
+  verified(id: string): Promise<MediaRecord>;
+  read(id: string): Promise<Uint8Array>;
+  inspect(
+    id: string,
+  ): Promise<import('zod').infer<typeof import('../contracts/production.js').Inspection>>;
+  frame(id: string, at: number, receipt?: MutationReceipt): Promise<MediaRecord>;
+  audio(
+    id: string,
+    start: number,
+    duration: number,
+    receipt?: MutationReceipt,
+  ): Promise<MediaRecord>;
+  render(
+    sequence: import('../contracts/studio.js').RecordOf<'sequence'>,
+    signal?: AbortSignal,
+  ): Promise<{ media: MediaRecord; artifact: ArtifactRecord }>;
+  artifactPath(id: string): string;
+}
+export interface ArchivePort {
+  importArtifact(
+    artifactId: string,
+    receipt?: MutationReceipt,
+  ): Promise<{ projectId: string; records: number; canvases: number; media: number }>;
+  export(projectId: string, receipt?: MutationReceipt): Promise<ArtifactRecord>;
+  import(
+    bytes: Uint8Array,
+  ): Promise<{ projectId: string; records: number; canvases: number; media: number }>;
+}
+export interface CredentialStore {
+  read(): Promise<Record<string, string>>;
+  set(id: string, value: string | null): Promise<void>;
+}
+export interface Connection {
+  kind: 'autodl' | 'comfy';
+  baseUrl: string;
+  token: string | null;
+}
+export type PollResult =
+  | { state: 'running' }
+  | { state: 'failed'; code: string }
+  | {
+      state: 'succeeded';
+      output: { url: string } | { filename: string; subfolder: string; type: string };
+    };
+export interface ProviderClient {
+  submit(
+    task: import('../contracts/production.js').TaskRecord,
+    connection: Connection,
+    images: { assetId: string; bytes: Uint8Array; mime: string }[],
+    graph?: unknown,
+    signal?: AbortSignal,
+  ): Promise<string>;
+  poll(
+    task: import('../contracts/production.js').TaskRecord,
+    connection: Connection,
+    signal?: AbortSignal,
+  ): Promise<PollResult>;
+  collect(
+    output: Extract<PollResult, { state: 'succeeded' }>['output'],
+    connection: Connection,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array>;
+  configure?(
+    taskId: string,
+    bindings: { name: string; nodeId: string; input: string }[],
+    outputNode: string,
+  ): void;
+}
+export interface CloudClient {
+  list(
+    token: string,
+    page: number,
+  ): Promise<{
+    page: number;
+    maxPage: number;
+    instances: { id: string; name: string; status: string; region: string }[];
+  }>;
+  power(token: string, id: string, action: 'start' | 'stop'): Promise<void>;
 }

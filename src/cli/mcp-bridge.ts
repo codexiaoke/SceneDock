@@ -2,7 +2,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { createMcpServer } from '../server/mcp/tools.js';
 import type { Runtime } from '../server/config.js';
 import { DomainError } from '../core/errors.js';
-import { outputs } from '../contracts/workspace.js';
+import { outputs } from '../contracts/api.js';
 
 export async function runMcpBridge(runtime: Runtime) {
   const server = createMcpServer(async (name, input) => {
