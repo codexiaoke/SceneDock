@@ -4,6 +4,90 @@
 
 在画布上组织文字、参考素材、提示词与视频候选，通过 MCP 让 Codex、WorkBuddy 等客户端读取选区、局部修改和建立试验分支。普通手动操作不调用语言模型；视频生成作为独立、明确的付费动作。
 
-当前状态：独立项目已初始化，暂定名 SceneDock（映台）。只有项目约定与需求交接，尚未实现画布、MCP 服务或生成接口；名称与具体技术选型可在新会话继续讨论。
+当前版本：0.1.0，本地工作区的首个可用闭环。暂定名 SceneDock（映台）。
 
-从 [项目简述](docs/brief.md) 开始，开发遵循 [AGENTS.md](AGENTS.md)。
+## 一条命令安装
+
+从仓库运行（macOS / Linux）：
+
+```sh
+sh scripts/install.sh
+```
+
+脚本自动准备并校验固定的 Node.js 24.15.0，安装锁定依赖、检查并构建项目，安装到用户目录，再启动服务并打开浏览器。无需预先安装 Node.js、Git 或 Docker；本命令以已经取得源码仓库为前提。公网安装脚本地址尚未发布。
+
+安装后的命令入口为 `$HOME/.local/share/scenedock/bin/scenedock`，可以直接使用完整路径：
+
+```sh
+~/.local/share/scenedock/bin/scenedock start
+~/.local/share/scenedock/bin/scenedock stop
+~/.local/share/scenedock/bin/scenedock doctor
+~/.local/share/scenedock/bin/scenedock backup
+~/.local/share/scenedock/bin/scenedock update
+```
+
+`start --no-open` 只启动服务。`update` 从原源码目录重建；源码目录中的代码由使用者自行更新。升级前自动生成数据库备份，媒体原件保留原位。当前未提供自动拉取上游代码、开机自启或公网服务。
+
+发行包包含固定运行时、完整前后端、安装入口与第三方许可，不需要在目标机器安装 npm 依赖。构建与安装示例：
+
+```sh
+npm run package
+sh scripts/install.sh --bundle /absolute/path/scenedock-0.1.0-darwin-arm64.tar.gz
+```
+
+发行包必须附带同名 `.sha256` 校验文件。`update --bundle /absolute/path/package.tar.gz` 可升级到已下载的发行包。支持 `--prefix`、`--data-dir`、`--no-open`、`--no-start`，便于隔离安装和测试。Windows 提供 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1` 入口；本轮未在 Windows/Linux 真机上验收。
+
+## 已可使用
+
+- 创建、切换画布，添加文字与生成草稿；编辑、连线、拖拽和视口保存在 SQLite。
+- 导入 PNG/JPEG/WebP 独立参考图片，以及 MP4/WebM 视频候选；真实文件头、类型、大小和摘要由服务检查。
+- 保存选区、复制选区引用给外部客户端；MCP 读取目录、指定节点或有界选区，局部修改与建立试验。
+- 内容与布局分别检查版本，保留内容历史；冲突时返回当前版本，浏览器保留未保存草稿。
+- 导入视频候选、播放、并排查看和明确采用；新候选不会改变已有采用结果。
+- 页面和 MCP 客户端关闭后，本地主服务继续运行；服务重启后恢复已保存内容。
+
+视频供应商、持久生成任务执行器、付费提交、FFmpeg 后处理尚未实现。模型和时长是保存的方案意图，不代表供应商已接受参数。导入候选只记录导入来源及所关联的方案版本，不将关联方案冒充原视频的真实生成参数。当前不提供图片视觉规范或视频声画质量的自动验收。
+
+## MCP 接入
+
+打开画布右上角“连接客户端”，复制实际本机配置；或运行：
+
+```sh
+~/.local/share/scenedock/bin/scenedock mcp-config
+```
+
+stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。配置不携带供应商凭证。HTTP MCP 位于本机服务的 `/mcp`，要求本机认证；浏览器设置只输出适合常用本地客户端的 stdio 配置。
+
+建议客户端先 `canvas_list` / `canvas_inspect` 取得目录，再通过 `selection_read` 或 `node_read` 读取明确内容。`canvas_read` 供画布使用，不列为 MCP 工具。写入携带 `mutationId`，修改内容或位置还需要对应版本。`node_update` 只提交需要改变的字段，`plan_fork` 不触发生成。
+
+`selection_read.characterBudget` 限制节点正文 JSON 的字符量，回包还包含有界的选区和媒体元数据；它不是 token 计量器。出现 `truncated` 时先按需补读目标节点，避免将截断内容当作完整正文。
+
+## 本地数据与开发
+
+默认数据位置为 macOS 的 `~/Library/Application Support/SceneDock`、Linux 的 XDG 用户数据目录、Windows 的 `%LOCALAPPDATA%\SceneDock`。`SCENEDOCK_HOME` 可指定独立目录。
+
+```text
+data/scenedock.sqlite     正式数据、内容版本、幂等记录和增量变更
+data/media/              按摘要保存的原始媒体
+data/backups/            升级前或手动产生的数据库备份
+runtime.json             本机连接凭证与进程信息，受用户目录和文件权限保护
+logs/service.log         本地主服务日志
+```
+
+程序版本单独保存在安装目录的 `versions/`。当前数据库备份需要与原媒体目录配合恢复；迁移整个工作区时应停服并复制整个数据目录，勿只复制运行中的 SQLite 主文件。
+
+开发环境使用 Node.js 24：
+
+```sh
+npm ci
+npm run dev
+npm run check
+npm test
+npm run build
+npm run package
+npm run test:install
+```
+
+开发画布为 `http://127.0.0.1:5173`，主服务为 `http://127.0.0.1:43121`。开发前先停止已安装的同端口服务。开发数据默认隔离在仓库的 `.scenedock/dev`，不会读取正式工作区；`SCENEDOCK_HOME` 可覆盖此设置。测试自动使用临时目录；安装测试需要先构建本机平台发行包。
+
+详见 [架构说明](docs/architecture.md)、[验收记录](docs/verification.md)、[项目简述](docs/brief.md)。开发遵循 [AGENTS.md](AGENTS.md)。

@@ -1,0 +1,80 @@
+import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createApp } from './http/app.js';
+import { homePath } from './config.js';
+
+export async function runServer() {
+  if (Number(process.versions.node.split('.')[0]) !== 24)
+    throw new Error('SceneDock 使用 Node.js 24；可通过安装脚本准备匹配的运行时。');
+  const home = homePath();
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  const lock = join(home, 'service.lock');
+  try {
+    await writeFile(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    const pid = Number(await readFile(lock, 'utf8'));
+    try {
+      process.kill(pid, 0);
+      throw new Error('此数据目录的 SceneDock 已在运行。');
+    } catch (check) {
+      if ((check as NodeJS.ErrnoException).code !== 'ESRCH') throw check;
+    }
+    await unlink(lock);
+    await writeFile(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+  }
+  const token = randomBytes(32).toString('hex'),
+    instanceId = randomUUID();
+  let closing = false;
+  const webRoot = fileURLToPath(new URL('../web/', import.meta.url));
+  const { app } = await createApp({
+    home,
+    token,
+    instanceId,
+    webRoot,
+    devOrigin: process.env.SCENEDOCK_DEV_ORIGIN,
+    onShutdown: () => {
+      void shutdown();
+    },
+  });
+  async function shutdown() {
+    if (closing) return;
+    closing = true;
+    await app.close();
+    await Promise.all([
+      unlink(lock).catch(() => {}),
+      unlink(join(home, 'runtime.json')).catch(() => {}),
+    ]);
+  }
+  try {
+    const port = Number(process.env.SCENEDOCK_PORT ?? 43121);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('无效的端口。');
+    await app.listen({ host: '127.0.0.1', port });
+    const address = app.server.address();
+    if (!address || typeof address === 'string') throw new Error('无法读取服务地址。');
+    await writeFile(
+      join(home, 'runtime.json'),
+      JSON.stringify({ pid: process.pid, port: address.port, token, instanceId }),
+      { mode: 0o600 },
+    );
+    console.log(`SceneDock http://127.0.0.1:${address.port}`);
+    process.on('SIGTERM', () => {
+      void shutdown();
+    });
+    process.on('SIGINT', () => {
+      void shutdown();
+    });
+  } catch (error) {
+    await shutdown();
+    throw error;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runServer().catch((error) => {
+    console.error(error instanceof Error ? error.message : '服务启动失败。');
+    process.exitCode = 1;
+  });
+}

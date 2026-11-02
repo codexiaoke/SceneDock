@@ -8,3 +8,6 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+release/
+test-results/
+playwright-report/

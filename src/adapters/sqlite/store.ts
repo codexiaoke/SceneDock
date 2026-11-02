@@ -1,0 +1,196 @@
+import { backup, DatabaseSync } from 'node:sqlite';
+import { chmod } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import {
+  Adoption,
+  Canvas,
+  CanvasNode,
+  Change,
+  HistoryEntry,
+  Media,
+  Selection,
+} from '../../contracts/workspace.js';
+import type {
+  AdoptionRecord,
+  CanvasRecord,
+  ChangeRecord,
+  HistoryRecord,
+  MediaRecord,
+  NodeRecord,
+  SelectionRecord,
+} from '../../contracts/workspace.js';
+import type { WorkspaceStore } from '../../core/ports.js';
+
+export class SqliteStore implements WorkspaceStore {
+  private db: DatabaseSync;
+  constructor(path: string) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    this.db = new DatabaseSync(path);
+    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+    const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number })
+      .user_version;
+    if (version > 1) {
+      this.db.close();
+      throw new Error('数据库来自较新版本，请使用相应版本的 SceneDock。');
+    }
+    if (version === 0)
+      this.transaction(() => {
+        this.db.exec(`
+        CREATE TABLE canvases (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+        CREATE TABLE nodes (id TEXT PRIMARY KEY, canvas_id TEXT NOT NULL REFERENCES canvases(id), record TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX nodes_canvas ON nodes(canvas_id, deleted);
+        CREATE TABLE versions (node_id TEXT NOT NULL REFERENCES nodes(id), revision INTEGER NOT NULL, record TEXT NOT NULL, PRIMARY KEY(node_id, revision));
+        CREATE TABLE media (id TEXT PRIMARY KEY, sha256 TEXT UNIQUE NOT NULL, record TEXT NOT NULL);
+        CREATE TABLE selections (id TEXT PRIMARY KEY, canvas_id TEXT NOT NULL REFERENCES canvases(id), record TEXT NOT NULL);
+        CREATE TABLE adoptions (family_id TEXT PRIMARY KEY, canvas_id TEXT NOT NULL REFERENCES canvases(id), record TEXT NOT NULL);
+        CREATE TABLE mutations (id TEXT PRIMARY KEY, hash TEXT NOT NULL, result TEXT NOT NULL);
+        CREATE TABLE changes (sequence INTEGER PRIMARY KEY AUTOINCREMENT, canvas_id TEXT NOT NULL REFERENCES canvases(id), record TEXT NOT NULL);
+        CREATE INDEX changes_canvas ON changes(canvas_id, sequence);
+        PRAGMA user_version=1;
+      `);
+      });
+  }
+  transaction<T>(work: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  private one(sql: string, ...args: string[]): unknown {
+    const row = this.db.prepare(sql).get(...args) as { record: string } | undefined;
+    return row ? JSON.parse(row.record) : undefined;
+  }
+  private all(sql: string, ...args: (string | number)[]): unknown[] {
+    return (this.db.prepare(sql).all(...args) as { record: string }[]).map((row) =>
+      JSON.parse(row.record),
+    );
+  }
+  canvases() {
+    return this.all('SELECT record FROM canvases ORDER BY rowid DESC').map((x) => Canvas.parse(x));
+  }
+  canvas(id: string) {
+    const row = this.one('SELECT record FROM canvases WHERE id=?', id);
+    return row ? Canvas.parse(row) : undefined;
+  }
+  saveCanvas(value: CanvasRecord) {
+    this.db
+      .prepare(
+        'INSERT INTO canvases(id,record) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record',
+      )
+      .run(value.id, JSON.stringify(Canvas.parse(value)));
+  }
+  nodes(canvasId: string) {
+    return this.all(
+      'SELECT record FROM nodes WHERE canvas_id=? AND deleted=0 ORDER BY rowid',
+      canvasId,
+    ).map((x) => CanvasNode.parse(x));
+  }
+  node(id: string) {
+    const row = this.one('SELECT record FROM nodes WHERE id=? AND deleted=0', id);
+    return row ? CanvasNode.parse(row) : undefined;
+  }
+  saveNode(value: NodeRecord) {
+    this.db
+      .prepare(
+        'INSERT INTO nodes(id,canvas_id,record) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record',
+      )
+      .run(value.id, value.canvasId, JSON.stringify(CanvasNode.parse(value)));
+  }
+  removeNode(id: string) {
+    this.db.prepare('UPDATE nodes SET deleted=1 WHERE id=?').run(id);
+  }
+  saveVersion(value: HistoryRecord) {
+    this.db
+      .prepare('INSERT INTO versions(node_id,revision,record) VALUES(?,?,?)')
+      .run(value.nodeId, value.revision, JSON.stringify(HistoryEntry.parse(value)));
+  }
+  history(nodeId: string, limit: number) {
+    return this.all(
+      'SELECT record FROM versions WHERE node_id=? ORDER BY revision DESC LIMIT ?',
+      nodeId,
+      limit,
+    ).map((x) => HistoryEntry.parse(x));
+  }
+  media(id: string) {
+    const row = this.one('SELECT record FROM media WHERE id=?', id);
+    return row ? Media.parse(row) : undefined;
+  }
+  mediaByHash(hash: string) {
+    const row = this.one('SELECT record FROM media WHERE sha256=?', hash);
+    return row ? Media.parse(row) : undefined;
+  }
+  saveMedia(value: MediaRecord) {
+    this.db
+      .prepare('INSERT INTO media(id,sha256,record) VALUES(?,?,?)')
+      .run(value.id, value.sha256, JSON.stringify(Media.parse(value)));
+  }
+  selection(id: string) {
+    const row = this.one('SELECT record FROM selections WHERE id=?', id);
+    return row ? Selection.parse(row) : undefined;
+  }
+  saveSelection(value: SelectionRecord) {
+    this.db
+      .prepare('INSERT INTO selections(id,canvas_id,record) VALUES(?,?,?)')
+      .run(value.id, value.canvasId, JSON.stringify(Selection.parse(value)));
+  }
+  adoptions(canvasId: string) {
+    return this.all('SELECT record FROM adoptions WHERE canvas_id=?', canvasId).map((x) =>
+      Adoption.parse(x),
+    );
+  }
+  saveAdoption(value: AdoptionRecord) {
+    this.db
+      .prepare(
+        'INSERT INTO adoptions(family_id,canvas_id,record) VALUES(?,?,?) ON CONFLICT(family_id) DO UPDATE SET record=excluded.record',
+      )
+      .run(value.familyId, value.canvasId, JSON.stringify(Adoption.parse(value)));
+  }
+  mutation(id: string) {
+    const row = this.db.prepare('SELECT hash,result FROM mutations WHERE id=?').get(id) as
+      { hash: string; result: string } | undefined;
+    return row && { hash: row.hash, result: JSON.parse(row.result) };
+  }
+  saveMutation(id: string, hash: string, result: unknown) {
+    this.db
+      .prepare('INSERT INTO mutations(id,hash,result) VALUES(?,?,?)')
+      .run(id, hash, JSON.stringify(result));
+  }
+  sequence() {
+    return Number(
+      (
+        this.db.prepare('SELECT COALESCE(MAX(sequence),0) AS value FROM changes').get() as {
+          value: number;
+        }
+      ).value,
+    );
+  }
+  appendChange(value: Omit<ChangeRecord, 'sequence'>) {
+    const result = this.db
+      .prepare('INSERT INTO changes(canvas_id,record) VALUES(?,?)')
+      .run(value.canvasId, JSON.stringify(value));
+    return Change.parse({ ...value, sequence: Number(result.lastInsertRowid) });
+  }
+  changes(canvasId: string, after: number) {
+    return (
+      this.db
+        .prepare(
+          'SELECT sequence,record FROM changes WHERE canvas_id=? AND sequence>? ORDER BY sequence LIMIT 200',
+        )
+        .all(canvasId, after) as { sequence: number; record: string }[]
+    ).map((row) => Change.parse({ ...JSON.parse(row.record), sequence: row.sequence }));
+  }
+  async backup(path: string) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    await backup(this.db, path);
+    await chmod(path, 0o600);
+  }
+  close() {
+    this.db.close();
+  }
+}
