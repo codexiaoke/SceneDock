@@ -1,3 +1,5 @@
+import { Select, SelectOption } from '../components/Select.js';
+import { Checkbox, FileInput, Form } from '../components/Inputs.js';
 import { useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -65,11 +67,10 @@ export function Home({
           </button>
         </div>
       </header>
-      <input
+      <FileInput
         hidden
         ref={upload}
         aria-label="选择作品包"
-        type="file"
         accept="application/json,.json"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -232,7 +233,7 @@ export function ProjectEditor({
       dirty={draft.dirty}
       onClose={onClose}
     >
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -300,8 +301,7 @@ export function ProjectEditor({
             .filter((c) => !taken.has(c.id))
             .map((canvas) => (
               <label key={canvas.id}>
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={draft.value.canvasIds.includes(canvas.id)}
                   disabled={action.busy}
                   onChange={(e) =>
@@ -329,7 +329,7 @@ export function ProjectEditor({
             保存作品
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }
@@ -368,21 +368,21 @@ export function Notebook({
   return (
     <Modal title={`${project.data.title} · 创作资料`} onClose={onClose} wide>
       <div className="notebook-toolbar">
-        <select
+        <Select
           aria-label="创作资料范围"
           value={scopeEpisode}
           onChange={(e) => setScopeEpisode(e.target.value)}
         >
-          <option value="all">整个 IP 的资料</option>
+          <SelectOption value="all">整个 IP 的资料</SelectOption>
           {scopeEpisode !== 'all' && !episodes.items.some((e) => e.id === scopeEpisode) && (
-            <option value={scopeEpisode}>当前分集</option>
+            <SelectOption value={scopeEpisode}>当前分集</SelectOption>
           )}
           {episodes.items.map((e) => (
-            <option value={e.id} key={e.id}>
+            <SelectOption value={e.id} key={e.id}>
               {e.data.title}
-            </option>
+            </SelectOption>
           ))}
-        </select>
+        </Select>
         <p className="studio-help">手写或让外部客户端整理，普通编辑不调用语言模型。</p>
         <button className="primary" onClick={() => setEditing('new')}>
           <Plus size={14} />
@@ -488,7 +488,7 @@ function DocumentEditor({
       onClose={onClose}
       wide
     >
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -533,7 +533,7 @@ function DocumentEditor({
             />
           </Field>
           <Field label="类别">
-            <select
+            <Select
               value={draft.value.category}
               onChange={(e) =>
                 draft.setValue({
@@ -543,31 +543,31 @@ function DocumentEditor({
               }
               disabled={action.busy}
             >
-              <option value="idea">方向与灵感</option>
-              <option value="plot">剧情</option>
-              <option value="script">剧本</option>
-              <option value="direction">导演说明</option>
-              <option value="research">资料研究</option>
-              <option value="decision">创作决定</option>
-              <option value="source">原文</option>
-            </select>
+              <SelectOption value="idea">方向与灵感</SelectOption>
+              <SelectOption value="plot">剧情</SelectOption>
+              <SelectOption value="script">剧本</SelectOption>
+              <SelectOption value="direction">导演说明</SelectOption>
+              <SelectOption value="research">资料研究</SelectOption>
+              <SelectOption value="decision">创作决定</SelectOption>
+              <SelectOption value="source">原文</SelectOption>
+            </Select>
           </Field>
         </div>
         <Field label="关联分集">
-          <select
+          <Select
             value={draft.value.episodeId ?? ''}
             onChange={(e) => draft.setValue({ ...draft.value, episodeId: e.target.value || null })}
           >
-            <option value="">IP 共享资料</option>
+            <SelectOption value="">IP 共享资料</SelectOption>
             {draft.value.episodeId && !episodes.some((e) => e.id === draft.value.episodeId) && (
-              <option value={draft.value.episodeId}>已关联分集</option>
+              <SelectOption value={draft.value.episodeId}>已关联分集</SelectOption>
             )}
             {episodes.map((e) => (
-              <option value={e.id} key={e.id}>
+              <SelectOption value={e.id} key={e.id}>
                 {e.data.title}
-              </option>
+              </SelectOption>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="正文">
           <textarea
@@ -599,7 +599,7 @@ function DocumentEditor({
             保存记录
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }

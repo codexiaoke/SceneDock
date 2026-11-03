@@ -1,3 +1,5 @@
+import { Select, SelectOption } from '../components/Select.js';
+import { NumberInput, Form } from '../components/Inputs.js';
 import { useRef, useState } from 'react';
 import { KeyRound, Plus, Server, Check, Pause } from 'lucide-react';
 import { AUTODL } from '../../contracts/production.js';
@@ -98,7 +100,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
         </section>
         <section className="connection-editor">
           {editing ? (
-            <form
+            <Form
               onSubmit={(e) => {
                 e.preventDefault();
                 void action.run(async () => {
@@ -161,7 +163,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 </div>
               )}
               <Field label="渠道类型">
-                <select
+                <Select
                   value={kind}
                   disabled={!!record || action.busy}
                   onChange={(e) => {
@@ -170,9 +172,9 @@ export function Settings({ onClose }: { onClose: () => void }) {
                     setTitle(k === 'autodl' ? 'AutoDL' : 'ComfyUI');
                   }}
                 >
-                  <option value="autodl">AutoDL · Seedance</option>
-                  <option value="comfy">原始 ComfyUI</option>
-                </select>
+                  <SelectOption value="autodl">AutoDL · Seedance</SelectOption>
+                  <SelectOption value="comfy">原始 ComfyUI</SelectOption>
+                </Select>
               </Field>
               <Field label="连接名称">
                 <input
@@ -218,8 +220,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 />
               </Field>
               <Field label="同时执行的任务数">
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   max={8}
                   required
@@ -303,7 +304,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 <KeyRound size={13} />
                 保存凭证表示已配置连接，不代表模型已完成出片验证。
               </p>
-            </form>
+            </Form>
           ) : (
             <div className="settings-intro">
               <Server size={28} />

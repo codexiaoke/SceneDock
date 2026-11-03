@@ -5,8 +5,10 @@ import { MotionConfig } from 'motion/react';
 import '@xyflow/react/dist/style.css';
 import './styles/app.css';
 import './styles/studio.css';
+import './styles/controls.css';
 import { App } from './App.js';
 import { StudioProvider } from './studio/state.js';
+import { TooltipLayer } from './components/TooltipLayer.js';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -14,6 +16,7 @@ createRoot(document.getElementById('root')!).render(
       <ReactFlowProvider>
         <StudioProvider>
           <App />
+          <TooltipLayer />
         </StudioProvider>
       </ReactFlowProvider>
     </MotionConfig>

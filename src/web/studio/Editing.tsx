@@ -1,3 +1,7 @@
+import { Select, SelectOption } from '../components/Select.js';
+import { Checkbox, NumberInput, FileInput } from '../components/Inputs.js';
+import { Disclosure, DisclosureTitle } from '../components/Disclosure.js';
+import { VideoPlayer, AudioPlayer } from '../components/MediaPlayer.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -394,9 +398,8 @@ function SequenceEditor({
               </div>
               <div className="clip-fields">
                 <Field label="入点">
-                  <input
+                  <NumberInput
                     aria-label={`片段 ${i + 1} 入点`}
-                    type="number"
                     min={0}
                     step="0.01"
                     value={clip.in}
@@ -404,9 +407,8 @@ function SequenceEditor({
                   />
                 </Field>
                 <Field label="出点">
-                  <input
+                  <NumberInput
                     aria-label={`片段 ${i + 1} 出点`}
-                    type="number"
                     min={0}
                     step="0.01"
                     value={clip.out}
@@ -414,9 +416,8 @@ function SequenceEditor({
                   />
                 </Field>
                 <Field label="原声增益">
-                  <input
+                  <NumberInput
                     aria-label={`片段 ${i + 1} 原声增益`}
-                    type="number"
                     min={0}
                     max={4}
                     step="0.1"
@@ -453,7 +454,7 @@ function SequenceEditor({
         <div className="section-title">
           <h3>加入候选</h3>
           <label className="subtle check-inline">
-            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+            <Checkbox checked={all} onChange={(e) => setAll(e.target.checked)} />
             包含未采用候选
           </label>
         </div>
@@ -472,16 +473,15 @@ function SequenceEditor({
             <p className="studio-help">先在画布采用一个候选，或勾选“包含未采用候选”明确选择。</p>
           )}
         </div>
-        <details className="editing-section" open={s.captions.length > 0}>
-          <summary>
+        <Disclosure className="editing-section" open={s.captions.length > 0}>
+          <DisclosureTitle>
             <Subtitles size={16} />
             字幕<span>{s.captions.length}</span>
-          </summary>
+          </DisclosureTitle>
           {s.captions.map((caption, i) => (
             <div className="caption-row" key={i}>
-              <input
+              <NumberInput
                 aria-label={`字幕 ${i + 1} 开始`}
-                type="number"
                 step="0.01"
                 min={0}
                 value={caption.start}
@@ -495,9 +495,8 @@ function SequenceEditor({
                 }
               />
               <span>→</span>
-              <input
+              <NumberInput
                 aria-label={`字幕 ${i + 1} 结束`}
-                type="number"
                 step="0.01"
                 min={0}
                 value={caption.end}
@@ -547,23 +546,22 @@ function SequenceEditor({
             <Plus size={14} />
             新增字幕
           </button>
-        </details>
-        <details className="editing-section" open={s.audio.length > 0}>
-          <summary>
+        </Disclosure>
+        <Disclosure className="editing-section" open={s.audio.length > 0}>
+          <DisclosureTitle>
             <Music size={16} />
             附加音轨<span>{s.audio.length}</span>
-          </summary>
+          </DisclosureTitle>
           <p className="studio-help">使用真实音频。原片声音默认保留，可在片段增益中明确调整。</p>
           {s.audio.map((track, i) => (
             <div className="audio-track-row" key={`${track.mediaId}-${i}`}>
               <strong>
                 {audioRecords.value?.find((a) => a.id === track.mediaId)?.name ?? `音轨 ${i + 1}`}
               </strong>
-              <audio controls src={`/media/${track.mediaId}`} />
+              <AudioPlayer src={`/media/${track.mediaId}`} />
               <div className="field-pair">
                 <Field label="在编排中的开始时间">
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
                     step="0.01"
                     value={track.at}
@@ -578,8 +576,7 @@ function SequenceEditor({
                   />
                 </Field>
                 <Field label="原音频入点">
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
                     step="0.01"
                     value={track.in}
@@ -594,8 +591,7 @@ function SequenceEditor({
                   />
                 </Field>
                 <Field label="使用时长">
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0.01}
                     step="0.01"
                     value={track.duration}
@@ -610,8 +606,7 @@ function SequenceEditor({
                   />
                 </Field>
                 <Field label="增益">
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
                     max={4}
                     step="0.1"
@@ -643,11 +638,10 @@ function SequenceEditor({
             <Plus size={14} />
             导入音频
           </button>
-          <input
+          <FileInput
             hidden
             ref={audioInput}
             aria-label="选择附加音频"
-            type="file"
             accept="audio/wav,audio/mpeg,.wav,.mp3"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -674,12 +668,12 @@ function SequenceEditor({
               e.target.value = '';
             }}
           />
-        </details>
-        <details className="editing-section" open={s.overlays.length > 0}>
-          <summary>
+        </Disclosure>
+        <Disclosure className="editing-section" open={s.overlays.length > 0}>
+          <DisclosureTitle>
             <ImagePlus size={16} />
             叠加图片<span>{s.overlays.length}</span>
-          </summary>
+          </DisclosureTitle>
           {s.overlays.map((o, i) => (
             <div className="overlay-row" key={i}>
               <img src={`/media/${o.mediaId}`} alt={`叠加图片 ${i + 1}`} />
@@ -693,8 +687,7 @@ function SequenceEditor({
                       ]
                     }
                   >
-                    <input
-                      type="number"
+                    <NumberInput
                       step={key === 'start' || key === 'end' ? 0.01 : 1}
                       min={0}
                       value={o[key]}
@@ -729,11 +722,10 @@ function SequenceEditor({
             <Plus size={14} />
             导入叠加图片
           </button>
-          <input
+          <FileInput
             hidden
             ref={overlayInput}
             aria-label="选择叠加图片"
-            type="file"
             accept="image/png,image/jpeg,image/webp"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -759,10 +751,10 @@ function SequenceEditor({
               e.target.value = '';
             }}
           />
-        </details>
+        </Disclosure>
         <div className="export-settings">
           <Field label="画面尺寸">
-            <select
+            <Select
               value={`${s.width}x${s.height}`}
               onChange={(e) => {
                 const [width, height] = e.target.value.split('x').map(Number);
@@ -772,26 +764,26 @@ function SequenceEditor({
               {!['1280x720', '720x1280', '1920x1080', '1080x1920', '1024x1024'].includes(
                 `${s.width}x${s.height}`,
               ) && (
-                <option>
+                <SelectOption>
                   {s.width}x{s.height}
-                </option>
+                </SelectOption>
               )}
-              <option value="1280x720">1280 × 720 · 横屏</option>
-              <option value="720x1280">720 × 1280 · 竖屏</option>
-              <option value="1920x1080">1920 × 1080 · 横屏</option>
-              <option value="1080x1920">1080 × 1920 · 竖屏</option>
-              <option value="1024x1024">1024 × 1024 · 方形</option>
-            </select>
+              <SelectOption value="1280x720">1280 × 720 · 横屏</SelectOption>
+              <SelectOption value="720x1280">720 × 1280 · 竖屏</SelectOption>
+              <SelectOption value="1920x1080">1920 × 1080 · 横屏</SelectOption>
+              <SelectOption value="1080x1920">1080 × 1920 · 竖屏</SelectOption>
+              <SelectOption value="1024x1024">1024 × 1024 · 方形</SelectOption>
+            </Select>
           </Field>
           <Field label="帧率">
-            <select
+            <Select
               value={s.fps}
               onChange={(e) => draft.setValue({ ...s, fps: e.target.value as Sequence['fps'] })}
             >
-              <option>24</option>
-              <option>25</option>
-              <option>30</option>
-            </select>
+              <SelectOption>24</SelectOption>
+              <SelectOption>25</SelectOption>
+              <SelectOption>30</SelectOption>
+            </Select>
           </Field>
         </div>
       </fieldset>
@@ -857,7 +849,7 @@ function SequenceEditor({
       </footer>
       {preview && (
         <Modal title="原片预览" onClose={() => setPreview(undefined)} wide>
-          <video className="full-video" src={`/media/${preview}`} controls autoPlay />
+          <VideoPlayer className="full-video" src={`/media/${preview}`} autoPlay />
         </Modal>
       )}
       {history && record && <RecordHistory record={record} onClose={() => setHistory(false)} />}

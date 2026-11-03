@@ -1,3 +1,4 @@
+import { VideoPlayer } from '../components/MediaPlayer.js';
 import { useEffect, useReducer, useRef } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import {
@@ -283,9 +284,8 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
           <Handle type="target" position={Position.Left} />
           <div className="candidate-picture nodrag nowheel">
             {media && (
-              <video
+              <VideoPlayer
                 src={`/media/${media.id}`}
-                controls
                 preload="metadata"
                 aria-label={content.title}
               />

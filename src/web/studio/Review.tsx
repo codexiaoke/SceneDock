@@ -1,3 +1,7 @@
+import { Select, SelectOption } from '../components/Select.js';
+import { NumberInput, Form } from '../components/Inputs.js';
+import { Disclosure, DisclosureTitle } from '../components/Disclosure.js';
+import { VideoPlayer, AudioPlayer } from '../components/MediaPlayer.js';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Camera, Check, Copy, Film, Plus, Volume2 } from 'lucide-react';
 import type { NodeRecord, SnapshotRecord } from '../../contracts/workspace.js';
@@ -40,21 +44,21 @@ export function Review({
     <>
       <div className="section-title">
         <span>准确候选</span>
-        <select
+        <Select
           aria-label="选择审片候选"
           value={node?.id ?? ''}
           disabled={dirty}
           onChange={(e) => setSelected(e.target.value)}
         >
-          <option value="" disabled>
+          <SelectOption value="" disabled>
             选择准确候选
-          </option>
+          </SelectOption>
           {candidates.map((n, index) => (
-            <option key={n.id} value={n.id}>
+            <SelectOption key={n.id} value={n.id}>
               {index + 1} · {n.content.title} · {sourceTitle(n)}
-            </option>
+            </SelectOption>
           ))}
-        </select>
+        </Select>
       </div>
       {node?.content.kind === 'candidate' ? (
         <CandidateReview
@@ -218,11 +222,10 @@ function CandidateReview({
   }
   return (
     <div className="review-workbench">
-      <video
+      <VideoPlayer
         ref={video}
         className="review-video"
         src={`/media/${mediaId}`}
-        controls
         preload="metadata"
         onTimeUpdate={() => setTime(video.current?.currentTime ?? 0)}
       />
@@ -244,8 +247,8 @@ function CandidateReview({
         </button>
       </div>
       <ErrorMessage message={media.error || info.error} />
-      <details className="source-details">
-        <summary>来源与本次输入</summary>
+      <Disclosure className="source-details">
+        <DisclosureTitle>来源与本次输入</DisclosureTitle>
         <p>
           {provenance.value?.origin === 'task'
             ? '来自已保存的生成任务。'
@@ -270,7 +273,7 @@ function CandidateReview({
           <Copy size={13} />
           复制准确候选引用
         </button>
-      </details>
+      </Disclosure>
       <div className="section-title">
         <h4>检查画面与原声</h4>
       </div>
@@ -328,8 +331,8 @@ function CandidateReview({
           </button>
         </div>
       )}
-      {audio && <audio className="review-audio" controls src={`/media/${audio}`} />}
-      <form
+      {audio && <AudioPlayer className="review-audio" src={`/media/${audio}`} />}
+      <Form
         className="issue-form"
         onSubmit={(e) => {
           e.preventDefault();
@@ -367,22 +370,21 @@ function CandidateReview({
         </div>
         <div className="field-pair">
           <Field label="问题类别">
-            <select
+            <Select
               value={category}
               onChange={(e) => setCategory(e.target.value as typeof category)}
             >
-              <option value="action">动作与表演</option>
-              <option value="identity">人物一致性</option>
-              <option value="space">空间关系</option>
-              <option value="camera">摄影与构图</option>
-              <option value="sound">声音</option>
-              <option value="timing">节奏</option>
-              <option value="other">其他</option>
-            </select>
+              <SelectOption value="action">动作与表演</SelectOption>
+              <SelectOption value="identity">人物一致性</SelectOption>
+              <SelectOption value="space">空间关系</SelectOption>
+              <SelectOption value="camera">摄影与构图</SelectOption>
+              <SelectOption value="sound">声音</SelectOption>
+              <SelectOption value="timing">节奏</SelectOption>
+              <SelectOption value="other">其他</SelectOption>
+            </Select>
           </Field>
           <Field label="时间点（秒）">
-            <input
-              type="number"
+            <NumberInput
               required
               step="0.01"
               min={0}
@@ -408,7 +410,7 @@ function CandidateReview({
         >
           保存问题{evidence.length > 0 && ` · ${evidence.length} 张证据`}
         </button>
-      </form>
+      </Form>
       <div className="section-title">
         <h4>这条候选的问题</h4>
         <small>{ownIssues.length}</small>
@@ -456,20 +458,20 @@ function CandidateReview({
           <div className="section-title">
             <h4>对照旧问题复查这一版</h4>
           </div>
-          <select
+          <Select
             aria-label="选择待复查问题"
             value={reviewing?.id ?? ''}
             onChange={(e) => setReviewing(otherIssues.find((i) => i.id === e.target.value))}
           >
-            <option value="">选择此前候选的问题</option>
+            <SelectOption value="">选择此前候选的问题</SelectOption>
             {otherIssues.map((i) => (
-              <option key={i.id} value={i.id}>
+              <SelectOption key={i.id} value={i.id}>
                 {i.data.title}
-              </option>
+              </SelectOption>
             ))}
-          </select>
+          </Select>
           {reviewing && (
-            <form
+            <Form
               onSubmit={(e) => {
                 e.preventDefault();
                 void action.run(async () => {
@@ -498,15 +500,15 @@ function CandidateReview({
             >
               <p>{reviewing.data.observation}</p>
               <Field label="复查结论">
-                <select
+                <Select
                   value={finding}
                   onChange={(e) => setFinding(e.target.value as typeof finding)}
                 >
-                  <option value="not_checked">未检查</option>
-                  <option value="resolved">已解决</option>
-                  <option value="persists">仍存在</option>
-                  <option value="uncertain">不确定</option>
-                </select>
+                  <SelectOption value="not_checked">未检查</SelectOption>
+                  <SelectOption value="resolved">已解决</SelectOption>
+                  <SelectOption value="persists">仍存在</SelectOption>
+                  <SelectOption value="uncertain">不确定</SelectOption>
+                </Select>
               </Field>
               <Field label="本版观察">
                 <textarea
@@ -519,7 +521,7 @@ function CandidateReview({
               <button className="primary" disabled={action.busy}>
                 保存复查
               </button>
-            </form>
+            </Form>
           )}
           {findings.items
             .filter((f) => f.data.candidateId === node.id)

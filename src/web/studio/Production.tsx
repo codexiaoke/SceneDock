@@ -1,3 +1,5 @@
+import { Select, SelectOption } from '../components/Select.js';
+import { Checkbox, NumberInput, FileInput, Form } from '../components/Inputs.js';
 import { useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -300,400 +302,409 @@ function PlanEditor({
   );
   return (
     <>
-      <div className="production-intro">
-        <span className="eyebrow">FROM IDEA TO MOTION</span>
-        <h3>把这一版，准备好。</h3>
-        <p>保存不生成。提交前会展示本次准确输入。</p>
-      </div>
-      {deleted && (
-        <div className="studio-error" role="alert">
-          <span>方案已在别处删除。此处仅保留草稿，复制后可关闭面板。</span>
-          <button
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(JSON.stringify(p, null, 2))
-                .then(() => notify('方案草稿已复制。'))
-            }
-          >
-            复制完整草稿
-          </button>
-        </div>
-      )}
-      {draft.conflict && (
-        <div className="studio-error">
-          <span>方案已在别处修改，你的草稿仍保留。</span>
-          <button onClick={draft.reset}>使用当前版本</button>
-          <button
-            onClick={() =>
-              void navigator.clipboard.writeText(p.prompt).then(() => notify('提示草稿已复制。'))
-            }
-          >
-            复制我的草稿
-          </button>
-        </div>
-      )}
-      <ErrorMessage message={providers.error || assets.error} />
-      <fieldset disabled={action.busy} className="production-fields">
-        <Field label="方案名称">
-          <input
-            required
-            maxLength={120}
-            value={p.title}
-            onChange={(e) => change({ title: e.target.value })}
-          />
-        </Field>
-        <Field label="画面、动作与声音">
-          <textarea
-            className="production-prompt"
-            rows={8}
-            maxLength={20000}
-            value={p.prompt}
-            onChange={(e) => change({ prompt: e.target.value })}
-            placeholder="写下这次的画面、人物行动、调度、镜头和声音。"
-          />
-        </Field>
-        <div className="section-title">
-          <h4>独立参考</h4>
-          {provider?.kind === 'comfy' ? (
-            <small>按工作流输入顺序</small>
-          ) : (
-            <button
-              className="text-button"
-              type="button"
-              onClick={() => {
-                setImagePort(undefined);
-                setPicker(true);
-              }}
-            >
-              <Plus size={14} />
-              选择素材
-            </button>
-          )}
-        </div>
-        <div className="reference-editor">
-          {references.map((ref, i) => {
-            const asset = assets.value?.find((a) => a.id === ref.id);
-            return (
-              <div className="reference-tile" key={ref.id}>
-                {asset && <img src={`/media/${asset.data.mediaId}`} alt={asset.data.title} />}
-                <div>
-                  <strong>{asset?.data.title ?? '正在读取参考…'}</strong>
-                  <small>
-                    参考 {i + 1} · v{ref.revision}
-                  </small>
-                </div>
-                <div className="reference-controls">
-                  <button
-                    aria-label={`上移参考 ${i + 1}`}
-                    disabled={provider?.kind === 'comfy' || i === 0}
-                    onClick={() => {
-                      const next = [...references];
-                      [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
-                      change({ libraryReferences: next });
-                    }}
-                  >
-                    <ArrowUp size={13} />
-                  </button>
-                  <button
-                    aria-label={`下移参考 ${i + 1}`}
-                    disabled={provider?.kind === 'comfy' || i === references.length - 1}
-                    onClick={() => {
-                      const next = [...references];
-                      [next[i + 1], next[i]] = [next[i]!, next[i + 1]!];
-                      change({ libraryReferences: next });
-                    }}
-                  >
-                    <ArrowDown size={13} />
-                  </button>
-                  <button
-                    aria-label={`移除参考 ${i + 1}`}
-                    onClick={() => change(withoutLibraryReference(p, ref.id, snapshot.nodes))}
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-          {!references.length &&
-            (provider?.kind === 'comfy' ? (
-              <p className="studio-help">在下方工作流输入中选择独立图片。</p>
-            ) : (
-              <button className="reference-add" onClick={() => setPicker(true)}>
-                <ImagePlus size={20} />
-                <span>
-                  人物设定板、无人场景或独立道具<small>也可以不加图片，直接进行独立试验</small>
-                </span>
-              </button>
-            ))}
-        </div>
-        {legacy.map((n) => (
-          <div className="legacy-reference" key={n.id}>
-            <span>{n.content.title} · 尚未登记身份与用途</span>
-            <button onClick={() => setRegister(n)}>登记素材</button>
+      <div className="production-workbench">
+        <div className="production-scroll">
+          <div className="production-intro">
+            <span className="eyebrow">FROM IDEA TO MOTION</span>
+            <h3>把这一版，准备好。</h3>
+            <p>保存不生成。提交前会展示本次准确输入。</p>
           </div>
-        ))}
-        <p className="studio-help">
-          参考顺序会保存到方案。动作、调度和摄影写入文字，不使用分镜或视频抽帧凑参考。
-        </p>
-        <div className="section-title">
-          <h4>生成设置</h4>
-          <button className="text-button" onClick={onSettings}>
-            <Settings2 size={13} />
-            渠道设置
-          </button>
-        </div>
-        <Field label="生成渠道">
-          <select
-            value={generation.providerId ?? ''}
-            onChange={(e) => configure({ providerId: e.target.value || null })}
-          >
-            <option value="">选择生成渠道</option>
-            {providers.value?.map((provider) => (
-              <option key={provider.id} value={provider.id}>
-                {provider.title}
-                {!provider.enabled ? ' · 已暂停' : ''}
-              </option>
+          {deleted && (
+            <div className="studio-error" role="alert">
+              <span>方案已在别处删除。此处仅保留草稿，复制后可关闭面板。</span>
+              <button
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(JSON.stringify(p, null, 2))
+                    .then(() => notify('方案草稿已复制。'))
+                }
+              >
+                复制完整草稿
+              </button>
+            </div>
+          )}
+          {draft.conflict && (
+            <div className="studio-error">
+              <span>方案已在别处修改，你的草稿仍保留。</span>
+              <button onClick={draft.reset}>使用当前版本</button>
+              <button
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(p.prompt)
+                    .then(() => notify('提示草稿已复制。'))
+                }
+              >
+                复制我的草稿
+              </button>
+            </div>
+          )}
+          <ErrorMessage message={providers.error || assets.error} />
+          <fieldset disabled={action.busy} className="production-fields">
+            <Field label="方案名称">
+              <input
+                required
+                maxLength={120}
+                value={p.title}
+                onChange={(e) => change({ title: e.target.value })}
+              />
+            </Field>
+            <Field label="画面、动作与声音">
+              <textarea
+                className="production-prompt"
+                rows={8}
+                maxLength={20000}
+                value={p.prompt}
+                onChange={(e) => change({ prompt: e.target.value })}
+                placeholder="写下这次的画面、人物行动、调度、镜头和声音。"
+              />
+            </Field>
+            <div className="section-title">
+              <h4>独立参考</h4>
+              {provider?.kind === 'comfy' ? (
+                <small>按工作流输入顺序</small>
+              ) : (
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => {
+                    setImagePort(undefined);
+                    setPicker(true);
+                  }}
+                >
+                  <Plus size={14} />
+                  选择素材
+                </button>
+              )}
+            </div>
+            <div className="reference-editor">
+              {references.map((ref, i) => {
+                const asset = assets.value?.find((a) => a.id === ref.id);
+                return (
+                  <div className="reference-tile" key={ref.id}>
+                    {asset && <img src={`/media/${asset.data.mediaId}`} alt={asset.data.title} />}
+                    <div>
+                      <strong>{asset?.data.title ?? '正在读取参考…'}</strong>
+                      <small>
+                        参考 {i + 1} · v{ref.revision}
+                      </small>
+                    </div>
+                    <div className="reference-controls">
+                      <button
+                        aria-label={`上移参考 ${i + 1}`}
+                        disabled={provider?.kind === 'comfy' || i === 0}
+                        onClick={() => {
+                          const next = [...references];
+                          [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
+                          change({ libraryReferences: next });
+                        }}
+                      >
+                        <ArrowUp size={13} />
+                      </button>
+                      <button
+                        aria-label={`下移参考 ${i + 1}`}
+                        disabled={provider?.kind === 'comfy' || i === references.length - 1}
+                        onClick={() => {
+                          const next = [...references];
+                          [next[i + 1], next[i]] = [next[i]!, next[i + 1]!];
+                          change({ libraryReferences: next });
+                        }}
+                      >
+                        <ArrowDown size={13} />
+                      </button>
+                      <button
+                        aria-label={`移除参考 ${i + 1}`}
+                        onClick={() => change(withoutLibraryReference(p, ref.id, snapshot.nodes))}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {!references.length &&
+                (provider?.kind === 'comfy' ? (
+                  <p className="studio-help">在下方工作流输入中选择独立图片。</p>
+                ) : (
+                  <button className="reference-add" onClick={() => setPicker(true)}>
+                    <ImagePlus size={20} />
+                    <span>
+                      人物设定板、无人场景或独立道具<small>也可以不加图片，直接进行独立试验</small>
+                    </span>
+                  </button>
+                ))}
+            </div>
+            {legacy.map((n) => (
+              <div className="legacy-reference" key={n.id}>
+                <span>{n.content.title} · 尚未登记身份与用途</span>
+                <button onClick={() => setRegister(n)}>登记素材</button>
+              </div>
             ))}
-          </select>
-        </Field>
-        {!providers.value?.length && (
-          <button className="secondary" onClick={onSettings}>
-            <Plus size={14} />
-            添加 AutoDL 或 ComfyUI
-          </button>
-        )}
-        {provider?.kind === 'comfy' ? (
-          <>
-            <Field label="原始工作流">
-              <select
-                value={generation.workflow?.id ?? ''}
-                onChange={(e) => {
-                  const w = workflows.items.find((w) => w.id === e.target.value);
-                  configure({
-                    workflow: w ? { id: w.id, revision: w.revision } : null,
-                    comfyValues: [],
-                  });
-                }}
+            <p className="studio-help">
+              参考顺序会保存到方案。动作、调度和摄影写入文字，不使用分镜或视频抽帧凑参考。
+            </p>
+            <div className="section-title">
+              <h4>生成设置</h4>
+              <button className="text-button" onClick={onSettings}>
+                <Settings2 size={13} />
+                渠道设置
+              </button>
+            </div>
+            <Field label="生成渠道">
+              <Select
+                value={generation.providerId ?? ''}
+                onChange={(e) => configure({ providerId: e.target.value || null })}
               >
-                <option value="">选择原始 API 图</option>
-                {workflows.items.map((w) => (
-                  <option value={w.id} key={w.id}>
-                    {w.data.title}
-                  </option>
+                <SelectOption value="">选择生成渠道</SelectOption>
+                {providers.value?.map((provider) => (
+                  <SelectOption key={provider.id} value={provider.id}>
+                    {provider.title}
+                    {!provider.enabled ? ' · 已暂停' : ''}
+                  </SelectOption>
                 ))}
-              </select>
+              </Select>
             </Field>
-            {workflow && (
-              <p className="studio-help">
-                使用“{workflow.data.title}”的 v{workflow.revision}，输入绑定按这个准确版本保存。
-              </p>
+            {!providers.value?.length && (
+              <button className="secondary" onClick={onSettings}>
+                <Plus size={14} />
+                添加 AutoDL 或 ComfyUI
+              </button>
             )}
-            <button className="text-button" onClick={() => setWorkflowImport(true)}>
-              <Plus size={13} />
-              导入原始 API 图
-            </button>
-            {workflow?.data.inputs.map((input) => {
-              const value = generation.comfyValues.find((v) => v.name === input.name);
-              const update = (v: pGeneration['comfyValues'][number]) => {
-                const values = generation.comfyValues.filter((x) => x.name !== input.name);
-                values.push(v);
-                configure({
-                  comfyValues: workflow.data.inputs.flatMap(
-                    (b) => values.find((v) => v.name === b.name) ?? [],
-                  ),
-                });
-              };
-              return (
-                <Field label={input.name} key={input.name}>
-                  {input.type === 'image' ? (
-                    <button
-                      className="secondary"
-                      onClick={() => {
-                        setImagePort(input.name);
-                        setPicker(true);
-                      }}
-                    >
-                      {value?.type === 'image' ? '更换独立图片参考' : '选择独立图片'}
-                    </button>
-                  ) : input.type === 'number' ? (
-                    <input
-                      type="number"
-                      step="any"
-                      value={value?.type === 'number' ? value.value : ''}
-                      onChange={(e) =>
-                        e.target.value === ''
-                          ? configure({
-                              comfyValues: generation.comfyValues.filter(
-                                (v) => v.name !== input.name,
-                              ),
-                            })
-                          : update({
-                              name: input.name,
-                              type: 'number',
-                              value: Number(e.target.value),
-                            })
-                      }
-                    />
-                  ) : (
-                    <textarea
-                      rows={3}
-                      value={value?.type === 'text' ? value.value : ''}
-                      onChange={(e) =>
-                        update({ name: input.name, type: 'text', value: e.target.value })
-                      }
-                    />
-                  )}
+            {provider?.kind === 'comfy' ? (
+              <>
+                <Field label="原始工作流">
+                  <Select
+                    value={generation.workflow?.id ?? ''}
+                    onChange={(e) => {
+                      const w = workflows.items.find((w) => w.id === e.target.value);
+                      configure({
+                        workflow: w ? { id: w.id, revision: w.revision } : null,
+                        comfyValues: [],
+                      });
+                    }}
+                  >
+                    <SelectOption value="">选择原始 API 图</SelectOption>
+                    {workflows.items.map((w) => (
+                      <SelectOption value={w.id} key={w.id}>
+                        {w.data.title}
+                      </SelectOption>
+                    ))}
+                  </Select>
                 </Field>
-              );
-            })}
-          </>
-        ) : (
-          <>
-            <Field label="模型">
-              <select
-                value={p.model ?? ''}
-                onChange={(e) => {
-                  const m = MODEL_SPECS.find((m) => m.model === e.target.value)!;
-                  change({
-                    model: m.model,
-                    generation: {
-                      ...generation,
-                      modelId: m.modelIds[0],
-                      resolution: m.resolutions.some((r) => r === generation.resolution)
-                        ? generation.resolution
-                        : '720p',
-                    },
-                  });
-                }}
-              >
-                <option value="" disabled>
-                  选择模型
-                </option>
-                {MODEL_SPECS.map((m) => (
-                  <option key={m.model} value={m.model}>
-                    {m.model.replace('seedance-', 'Seedance ')}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <div className="field-pair">
-              <Field label="片长">
-                <select
-                  value={p.duration ?? ''}
-                  onChange={(e) =>
-                    change({ duration: e.target.value ? Number(e.target.value) : null })
-                  }
-                >
-                  <option value="">按动作选择</option>
-                  {Array.from({ length: 15 }, (_, i) => (
-                    <option key={i + 1} value={i + 1}>
-                      {i + 1} 秒{i + 1 < 4 ? '（草稿）' : ''}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="画幅">
-                <select
-                  value={p.aspectRatio}
-                  onChange={(e) => change({ aspectRatio: e.target.value as Plan['aspectRatio'] })}
-                >
-                  {Parameters.shape.ratio.options.map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <div className="field-pair">
-              <Field label="分辨率">
-                <select
-                  value={generation.resolution}
-                  onChange={(e) =>
-                    configure({ resolution: e.target.value as pGeneration['resolution'] })
-                  }
-                >
-                  {model.resolutions.map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="节奏">
-                <select
-                  value={generation.tempo}
-                  onChange={(e) => configure({ tempo: e.target.value as pGeneration['tempo'] })}
-                >
-                  <option value="1.5x">默认 1.5×</option>
-                  <option value="as-written">按提示原有要求</option>
-                </select>
-              </Field>
-            </div>
-            {model.modelIds.length > 1 && (
-              <Field label="渠道模型编号">
-                <select
-                  value={generation.modelId ?? model.modelIds[0]}
-                  onChange={(e) => configure({ modelId: e.target.value as pGeneration['modelId'] })}
-                >
-                  {model.modelIds.map((id) => (
-                    <option key={id}>{id}</option>
-                  ))}
-                </select>
-              </Field>
+                {workflow && (
+                  <p className="studio-help">
+                    使用“{workflow.data.title}”的 v{workflow.revision}，输入绑定按这个准确版本保存。
+                  </p>
+                )}
+                <button className="text-button" onClick={() => setWorkflowImport(true)}>
+                  <Plus size={13} />
+                  导入原始 API 图
+                </button>
+                {workflow?.data.inputs.map((input) => {
+                  const value = generation.comfyValues.find((v) => v.name === input.name);
+                  const update = (v: pGeneration['comfyValues'][number]) => {
+                    const values = generation.comfyValues.filter((x) => x.name !== input.name);
+                    values.push(v);
+                    configure({
+                      comfyValues: workflow.data.inputs.flatMap(
+                        (b) => values.find((v) => v.name === b.name) ?? [],
+                      ),
+                    });
+                  };
+                  return (
+                    <Field label={input.name} key={input.name}>
+                      {input.type === 'image' ? (
+                        <button
+                          className="secondary"
+                          onClick={() => {
+                            setImagePort(input.name);
+                            setPicker(true);
+                          }}
+                        >
+                          {value?.type === 'image' ? '更换独立图片参考' : '选择独立图片'}
+                        </button>
+                      ) : input.type === 'number' ? (
+                        <NumberInput
+                          step="any"
+                          value={value?.type === 'number' ? value.value : ''}
+                          onChange={(e) =>
+                            e.target.value === ''
+                              ? configure({
+                                  comfyValues: generation.comfyValues.filter(
+                                    (v) => v.name !== input.name,
+                                  ),
+                                })
+                              : update({
+                                  name: input.name,
+                                  type: 'number',
+                                  value: Number(e.target.value),
+                                })
+                          }
+                        />
+                      ) : (
+                        <textarea
+                          rows={3}
+                          value={value?.type === 'text' ? value.value : ''}
+                          onChange={(e) =>
+                            update({ name: input.name, type: 'text', value: e.target.value })
+                          }
+                        />
+                      )}
+                    </Field>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                <Field label="模型">
+                  <Select
+                    value={p.model ?? ''}
+                    onChange={(e) => {
+                      const m = MODEL_SPECS.find((m) => m.model === e.target.value)!;
+                      change({
+                        model: m.model,
+                        generation: {
+                          ...generation,
+                          modelId: m.modelIds[0],
+                          resolution: m.resolutions.some((r) => r === generation.resolution)
+                            ? generation.resolution
+                            : '720p',
+                        },
+                      });
+                    }}
+                  >
+                    <SelectOption value="" disabled>
+                      选择模型
+                    </SelectOption>
+                    {MODEL_SPECS.map((m) => (
+                      <SelectOption key={m.model} value={m.model}>
+                        {m.model.replace('seedance-', 'Seedance ')}
+                      </SelectOption>
+                    ))}
+                  </Select>
+                </Field>
+                <div className="field-pair">
+                  <Field label="片长">
+                    <Select
+                      value={p.duration ?? ''}
+                      onChange={(e) =>
+                        change({ duration: e.target.value ? Number(e.target.value) : null })
+                      }
+                    >
+                      <SelectOption value="">按动作选择</SelectOption>
+                      {Array.from({ length: 15 }, (_, i) => (
+                        <SelectOption key={i + 1} value={i + 1}>
+                          {i + 1} 秒{i + 1 < 4 ? '（草稿）' : ''}
+                        </SelectOption>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="画幅">
+                    <Select
+                      value={p.aspectRatio}
+                      onChange={(e) =>
+                        change({ aspectRatio: e.target.value as Plan['aspectRatio'] })
+                      }
+                    >
+                      {Parameters.shape.ratio.options.map((r) => (
+                        <SelectOption key={r}>{r}</SelectOption>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+                <div className="field-pair">
+                  <Field label="分辨率">
+                    <Select
+                      value={generation.resolution}
+                      onChange={(e) =>
+                        configure({ resolution: e.target.value as pGeneration['resolution'] })
+                      }
+                    >
+                      {model.resolutions.map((r) => (
+                        <SelectOption key={r}>{r}</SelectOption>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="节奏">
+                    <Select
+                      value={generation.tempo}
+                      onChange={(e) => configure({ tempo: e.target.value as pGeneration['tempo'] })}
+                    >
+                      <SelectOption value="1.5x">默认 1.5×</SelectOption>
+                      <SelectOption value="as-written">按提示原有要求</SelectOption>
+                    </Select>
+                  </Field>
+                </div>
+                {model.modelIds.length > 1 && (
+                  <Field label="渠道模型编号">
+                    <Select
+                      value={generation.modelId ?? model.modelIds[0]}
+                      onChange={(e) =>
+                        configure({ modelId: e.target.value as pGeneration['modelId'] })
+                      }
+                    >
+                      {model.modelIds.map((id) => (
+                        <SelectOption key={id}>{id}</SelectOption>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+                <div className="check-row">
+                  <label>
+                    <Checkbox
+                      checked={generation.audio}
+                      onChange={(e) => configure({ audio: e.target.checked })}
+                    />
+                    生成原生声音
+                  </label>
+                  <label>
+                    <Checkbox
+                      checked={generation.watermark}
+                      onChange={(e) => configure({ watermark: e.target.checked })}
+                    />
+                    水印
+                  </label>
+                </div>
+                {invalidDuration && p.duration !== null && (
+                  <p className="studio-help warning">
+                    方案可保存为草稿；当前渠道生成需要 4–15 秒。
+                  </p>
+                )}
+              </>
             )}
-            <div className="check-row">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={generation.audio}
-                  onChange={(e) => configure({ audio: e.target.checked })}
-                />
-                生成原生声音
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={generation.watermark}
-                  onChange={(e) => configure({ watermark: e.target.checked })}
-                />
-                水印
-              </label>
-            </div>
-            {invalidDuration && p.duration !== null && (
-              <p className="studio-help warning">方案可保存为草稿；当前渠道生成需要 4–15 秒。</p>
-            )}
-          </>
-        )}
-      </fieldset>
-      <footer className="production-footer">
-        <button
-          className="secondary"
-          disabled={action.busy || !online || draft.conflict || deleted}
-          onClick={() =>
-            void action.run(async () => {
-              await save();
-              notify('方案已保存。');
-            })
-          }
-        >
-          <Save size={14} />
-          保存方案
-        </button>
-        <button
-          className="primary"
-          disabled={
-            action.busy ||
-            !online ||
-            draft.conflict ||
-            deleted ||
-            !provider ||
-            !provider.enabled ||
-            (provider.kind !== 'comfy' && (!p.prompt.trim() || invalidDuration))
-          }
-          onClick={() => void action.run(prepare)}
-        >
-          {action.busy ? '正在准备…' : '保存并准备任务'}
-          <ArrowRight size={15} />
-        </button>
-      </footer>
+          </fieldset>
+        </div>
+        <footer className="production-footer">
+          <button
+            className="secondary"
+            disabled={action.busy || !online || draft.conflict || deleted}
+            onClick={() =>
+              void action.run(async () => {
+                await save();
+                notify('方案已保存。');
+              })
+            }
+          >
+            <Save size={14} />
+            保存方案
+          </button>
+          <button
+            className="primary"
+            disabled={
+              action.busy ||
+              !online ||
+              draft.conflict ||
+              deleted ||
+              !provider ||
+              !provider.enabled ||
+              (provider.kind !== 'comfy' && (!p.prompt.trim() || invalidDuration))
+            }
+            onClick={() => void action.run(prepare)}
+          >
+            {action.busy ? '正在准备…' : '保存并准备任务'}
+            <ArrowRight size={15} />
+          </button>
+        </footer>
+      </div>
       {picker && (
         <AssetPicker
           projectId={projectId}
@@ -777,7 +788,7 @@ function WorkflowImport({
       onClose={onClose}
       wide
     >
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -798,9 +809,8 @@ function WorkflowImport({
           <Plus size={24} />
           <strong>选择你导出的 API JSON 图</strong>
           <span>只绑定已有输入，不修改节点、连线或工作流</span>
-          <input
+          <FileInput
             aria-label="选择 API 图文件"
-            type="file"
             accept="application/json,.json"
             onChange={(e) =>
               void (async () => {
@@ -858,14 +868,14 @@ function WorkflowImport({
               />
             </Field>
             <Field label="视频结果所在的输出节点">
-              <select required value={output} onChange={(e) => setOutput(e.target.value)}>
-                <option value="">选择输出节点</option>
+              <Select required value={output} onChange={(e) => setOutput(e.target.value)}>
+                <SelectOption value="">选择输出节点</SelectOption>
                 {Object.entries(nodes).map(([id, node]) => (
-                  <option key={id} value={id}>
+                  <SelectOption key={id} value={id}>
                     {id} · {node.class_type}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
+              </Select>
             </Field>
             <h4>声明可编辑的输入</h4>
             <div className="workflow-port-list">
@@ -877,8 +887,7 @@ function WorkflowImport({
                     return (
                       <div key={`${id}.${input}`}>
                         <label>
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={!!binding}
                             onChange={(e) =>
                               setBindings((v) =>
@@ -915,7 +924,7 @@ function WorkflowImport({
                                 )
                               }
                             />
-                            <select
+                            <Select
                               aria-label={`${id}.${input} 输入类型`}
                               value={binding.type}
                               onChange={(e) =>
@@ -929,14 +938,14 @@ function WorkflowImport({
                               }
                             >
                               {typeof value === 'number' ? (
-                                <option value="number">数值</option>
+                                <SelectOption value="number">数值</SelectOption>
                               ) : (
                                 <>
-                                  <option value="text">文字</option>
-                                  <option value="image">独立图片</option>
+                                  <SelectOption value="text">文字</SelectOption>
+                                  <SelectOption value="image">独立图片</SelectOption>
                                 </>
                               )}
-                            </select>
+                            </Select>
                           </>
                         )}
                       </div>
@@ -951,7 +960,7 @@ function WorkflowImport({
             保存原图与输入绑定
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }

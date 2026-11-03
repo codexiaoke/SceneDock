@@ -1,3 +1,5 @@
+import { Select, SelectOption } from '../components/Select.js';
+import { NumberInput, Form } from '../components/Inputs.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -147,20 +149,20 @@ export function Series({
           <p>共享世界与人物，把每一季、每一集接着做下去。</p>
         </div>
         <div className="page-heading-actions">
-          <select
+          <Select
             aria-label="选择 IP 或作品"
             value={project?.id ?? ''}
             onChange={(e) => onSelectProject(e.target.value)}
           >
-            <option value="" disabled>
+            <SelectOption value="" disabled>
               选择 IP / 作品
-            </option>
+            </SelectOption>
             {projects.map((p) => (
-              <option key={p.id} value={p.id}>
+              <SelectOption key={p.id} value={p.id}>
                 {p.data.title}
-              </option>
+              </SelectOption>
             ))}
-          </select>
+          </Select>
           <button className="primary" onClick={() => setCreateIP(true)}>
             <FolderPlus size={16} />
             新建 IP
@@ -503,7 +505,7 @@ function IPCreate({
     action = useAction();
   return (
     <FormDialog title="新建 IP / 作品" dirty={draft.dirty} busy={action.busy} onClose={onClose}>
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -548,7 +550,7 @@ function IPCreate({
             建立 IP
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }
@@ -602,7 +604,7 @@ function StructureEditor({
       onClose={onClose}
       wide
     >
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -689,8 +691,7 @@ function StructureEditor({
         {kind !== 'series' && (
           <div className="field-pair">
             <Field label={kind === 'season' ? '季序号' : '集序号'}>
-              <input
-                type="number"
+              <NumberInput
                 required
                 min={1}
                 step={1}
@@ -702,19 +703,19 @@ function StructureEditor({
             </Field>
             {kind === 'episode' && (
               <Field label="所属季">
-                <select
+                <Select
                   value={draft.value.seasonId ?? ''}
                   onChange={(e) =>
                     draft.setValue({ ...draft.value, seasonId: e.target.value || null })
                   }
                 >
-                  <option value="">不分季</option>
+                  <SelectOption value="">不分季</SelectOption>
                   {seasons.map((s) => (
-                    <option value={s.id} key={s.id}>
+                    <SelectOption value={s.id} key={s.id}>
                       {s.data.title}
-                    </option>
+                    </SelectOption>
                   ))}
-                </select>
+                </Select>
               </Field>
             )}
           </div>
@@ -732,7 +733,7 @@ function StructureEditor({
             保存{labels[kind]}
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }

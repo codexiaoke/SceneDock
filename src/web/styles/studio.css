@@ -233,13 +233,13 @@ fieldset {
 }
 .studio-field input,
 .caption-row input,
-.notebook-toolbar select,
-.studio-field select,
+.notebook-toolbar .ui-select,
+.studio-field .ui-select,
 .studio-field textarea,
-.page-heading-actions select,
-.section-title select,
-.review-workbench > select,
-.recheck-section > select,
+.page-heading-actions .ui-select,
+.section-title .ui-select,
+.review-workbench > .ui-select,
+.recheck-section > .ui-select,
 .library-search input,
 .sequence-title-row > input {
   width: 100%;
@@ -257,12 +257,12 @@ fieldset {
 }
 .studio-field input:hover,
 .studio-field textarea:hover,
-.studio-field select:hover {
+.studio-field .ui-select:hover {
   border-color: #5a6250;
 }
 .studio-field input:focus,
 .studio-field textarea:focus,
-.studio-field select:focus,
+.studio-field .ui-select:focus,
 .library-search:focus-within,
 .sequence-title-row > input:focus {
   border-color: #a7bf6f;
@@ -1100,6 +1100,30 @@ input[type='checkbox'] {
   border-top: 1px solid #424b36;
   z-index: 1;
 }
+.drawer-body:has(> .production-workbench) {
+  padding: 0;
+  overflow: hidden;
+}
+.production-workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.production-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 22px 26px 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.production-workbench > .production-footer {
+  position: static;
+  flex: none;
+  padding: 18px 26px;
+  margin: 0;
+}
 .production-footer .primary {
   flex: 1;
 }
@@ -1361,8 +1385,8 @@ input[type='checkbox'] {
 .task-identity p {
   overflow-wrap: anywhere;
 }
-.task-identity summary,
-.source-details summary {
+.task-identity .disclosure-trigger,
+.source-details .disclosure-trigger {
   cursor: pointer;
 }
 .task-row {
@@ -1718,7 +1742,7 @@ input[type='checkbox'] {
 }
 .caption-row {
   display: grid;
-  grid-template-columns: 76px 76px minmax(0, 1fr) auto;
+  grid-template-columns: 76px 12px 76px minmax(0, 1fr) auto;
   gap: 9px;
   align-items: center;
   margin: 12px 0;
@@ -1806,7 +1830,7 @@ input[type='checkbox'] {
   color: var(--muted);
   align-self: center;
 }
-.editing-section > summary {
+.editing-section > .disclosure-trigger {
   list-style: none;
   cursor: pointer;
   display: flex;
@@ -1817,22 +1841,12 @@ input[type='checkbox'] {
   font-size: 12px;
   border-bottom: 1px solid #455536;
 }
-.editing-section > summary::-webkit-details-marker {
-  display: none;
-}
-.editing-section > summary > span {
+
+.editing-section > .disclosure-trigger > span {
   font-size: 10px;
   color: var(--muted);
 }
-.editing-section > summary:after {
-  content: '+';
-  margin-left: auto;
-  color: var(--accent);
-  font-size: 17px;
-}
-.editing-section[open] > summary:after {
-  content: '−';
-}
+
 .caption-row input {
   min-width: 0;
   width: 100%;
@@ -2131,7 +2145,7 @@ input[type='checkbox'] {
     gap: 8px;
     width: 100%;
   }
-  .page-heading-actions select {
+  .page-heading-actions .ui-select {
     flex: 1;
     max-width: 190px;
     font-size: 12px;
@@ -2180,6 +2194,12 @@ input[type='checkbox'] {
   }
   .production-footer {
     bottom: -38px;
+  }
+  .production-scroll {
+    padding: 20px 20px 24px;
+  }
+  .production-workbench > .production-footer {
+    padding: 16px 20px;
   }
   .asset-library-layout {
     grid-template-columns: 1fr;
@@ -2256,7 +2276,7 @@ input[type='checkbox'] {
   .settings-intro {
     padding: 25px 10px;
   }
-  .section-title select {
+  .section-title .ui-select {
     max-width: 210px;
     font-size: 12px;
   }
@@ -2276,8 +2296,16 @@ input[type='checkbox'] {
     justify-content: flex-end;
   }
   .caption-row {
-    grid-template-columns: 65px 65px minmax(0, 1fr) 25px;
+    grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr) 25px;
     gap: 6px;
+  }
+  .caption-row > input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .caption-row > button {
+    grid-column: 4;
+    grid-row: 1;
   }
   .caption-row input {
     padding: 8px 5px;
@@ -2616,7 +2644,7 @@ input[type='checkbox'] {
 .character-state-row .row-buttons button {
   font-size: 12px;
 }
-.notebook-toolbar select {
+.notebook-toolbar .ui-select {
   max-width: 230px;
 }
 @media (max-width: 1100px) {
@@ -2702,7 +2730,7 @@ input[type='checkbox'] {
   .episode-synopsis {
     padding: 18px;
   }
-  .notebook-toolbar select {
+  .notebook-toolbar .ui-select {
     max-width: 100%;
   }
 }

@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { AlertCircle, ArrowLeft, LoaderCircle, X } from 'lucide-react';
 import { Modal } from '../components/Modal.js';
@@ -12,10 +20,26 @@ export function Field({
   children: ReactNode;
   hint?: string;
 }) {
+  const id = useId();
+  const control = isValidElement<{
+    id?: string;
+    'aria-labelledby'?: string;
+    'aria-label'?: string;
+  }>(children)
+    ? cloneElement(children, {
+        id: children.props.id ?? id,
+        'aria-labelledby':
+          children.props['aria-labelledby'] ??
+          (children.props['aria-label'] ? undefined : `${id}-label`),
+      })
+    : children;
   return (
-    <label className="studio-field">
-      <span>{label}</span>
-      {children}
+    <label
+      className="studio-field"
+      htmlFor={isValidElement<{ id?: string }>(control) ? control.props.id : undefined}
+    >
+      <span id={`${id}-label`}>{label}</span>
+      {control}
       {hint && <small>{hint}</small>}
     </label>
   );

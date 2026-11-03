@@ -1,3 +1,6 @@
+import { Select, SelectOption } from './components/Select.js';
+import { FileInput, Form } from './components/Inputs.js';
+import { VideoPlayer } from './components/MediaPlayer.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
@@ -946,7 +949,7 @@ export function App() {
           <button
             className={`home-button icon-button ${view === 'home' ? 'active' : ''}`}
             aria-label="作品首页"
-            title="作品首页"
+            data-tooltip="作品首页"
             disabled={busyEditing}
             onClick={() => navigate('home')}
           >
@@ -1044,7 +1047,7 @@ export function App() {
             )}
             <button
               className="icon-button"
-              title="生成渠道"
+              data-tooltip="生成渠道"
               aria-label="生成渠道"
               onClick={() => setSettings(true)}
             >
@@ -1179,7 +1182,7 @@ export function App() {
             <Panel position="top-right" className="canvas-top-actions">
               <button
                 aria-label="撤销画布操作"
-                title="撤销"
+                data-tooltip="撤销"
                 disabled={busyEditing}
                 onClick={() => void journal(false)}
               >
@@ -1187,7 +1190,7 @@ export function App() {
               </button>
               <button
                 aria-label="重做画布操作"
-                title="重做"
+                data-tooltip="重做"
                 disabled={busyEditing}
                 onClick={() => void journal(true)}
               >
@@ -1265,7 +1268,7 @@ export function App() {
             <button
               className={tool === 'select' ? 'active' : ''}
               aria-label="选择工具"
-              title="选择与框选"
+              data-tooltip="选择与框选"
               onClick={() => setTool('select')}
             >
               <MousePointer2 size={20} />
@@ -1273,21 +1276,21 @@ export function App() {
             <button
               className={tool === 'hand' ? 'active' : ''}
               aria-label="平移工具"
-              title="平移画布"
+              data-tooltip="平移画布"
               onClick={() => setTool('hand')}
             >
               <Hand size={20} />
             </button>
             <span />
-            <button aria-label="新建方案" title="新建生成方案" onClick={addPlan}>
+            <button aria-label="新建方案" data-tooltip="新建生成方案" onClick={addPlan}>
               <Plus size={22} />
             </button>
-            <button aria-label="新建文字" title="添加文字" onClick={() => addNote()}>
+            <button aria-label="新建文字" data-tooltip="添加文字" onClick={() => addNote()}>
               <FileText size={19} />
             </button>
             <button
               aria-label="导入素材"
-              title="导入独立参考素材"
+              data-tooltip="导入独立参考素材"
               onClick={() => openImport('image')}
             >
               <ImagePlus size={20} />
@@ -1432,7 +1435,7 @@ export function App() {
         {settings && <Settings onClose={() => setSettings(false)} />}
         {newCanvas && (
           <Modal title="新建画布" onClose={() => setNewCanvas(false)}>
-            <form
+            <Form
               onSubmit={async (event) => {
                 event.preventDefault();
                 try {
@@ -1485,7 +1488,7 @@ export function App() {
                   创建画布
                 </button>
               </footer>
-            </form>
+            </Form>
           </Modal>
         )}
         {importing && (
@@ -1495,7 +1498,7 @@ export function App() {
               if (!pending) setImporting(null);
             }}
           >
-            <form
+            <Form
               onSubmit={async (event) => {
                 event.preventDefault();
                 if (!file) return;
@@ -1544,8 +1547,7 @@ export function App() {
                     ? 'PNG / JPEG / WebP · 最大 20 MB'
                     : 'MP4 / WebM · 最大 150 MB'}
                 </span>
-                <input
-                  type="file"
+                <FileInput
                   aria-label="选择媒体文件"
                   accept={
                     importing === 'image'
@@ -1559,14 +1561,14 @@ export function App() {
                 <>
                   <label className="form-field">
                     素材用途
-                    <select
+                    <Select
                       value={role}
                       onChange={(event) => setRole(event.target.value as typeof role)}
                     >
-                      <option value="character">人物设定</option>
-                      <option value="scene">无人场景</option>
-                      <option value="prop">独立道具</option>
-                    </select>
+                      <SelectOption value="character">人物设定</SelectOption>
+                      <SelectOption value="scene">无人场景</SelectOption>
+                      <SelectOption value="prop">独立道具</SelectOption>
+                    </Select>
                   </label>
                   <p className="form-help">
                     人物使用脸部特写与正侧背全身设定板；场景使用同一地点的无人空间四宫格。动作与摄影写入提示词。
@@ -1575,18 +1577,18 @@ export function App() {
               ) : (
                 <label className="form-field">
                   关联方案
-                  <select
+                  <Select
                     required
                     value={targetPlan}
                     onChange={(event) => setTargetPlan(event.target.value)}
                   >
-                    <option value="">选择来源方案</option>
+                    <SelectOption value="">选择来源方案</SelectOption>
                     {plans.map((p) => (
-                      <option value={p.id} key={p.id}>
+                      <SelectOption value={p.id} key={p.id}>
                         {p.content.title}
-                      </option>
+                      </SelectOption>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               )}
               <footer className="modal-footer">
@@ -1605,7 +1607,7 @@ export function App() {
                   {pending > 0 ? '正在保存…' : '放入画布'}
                 </button>
               </footer>
-            </form>
+            </Form>
           </Modal>
         )}
         {history && (
@@ -1658,7 +1660,7 @@ export function App() {
                           </span>
                         )}
                       </header>
-                      <video src={`/media/${node.content.mediaId}`} controls preload="metadata" />
+                      <VideoPlayer src={`/media/${node.content.mediaId}`} preload="metadata" />
                       <footer>
                         <span>
                           {

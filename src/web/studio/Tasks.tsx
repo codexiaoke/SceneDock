@@ -1,3 +1,6 @@
+import { Checkbox, Form } from '../components/Inputs.js';
+import { Disclosure, DisclosureTitle } from '../components/Disclosure.js';
+import { VideoPlayer } from '../components/MediaPlayer.js';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -223,10 +226,9 @@ export function TaskDetails({
         </>
       )}
       {task.outputMediaId && (
-        <video
+        <VideoPlayer
           className="task-video"
           src={`/media/${task.outputMediaId}`}
-          controls
           preload="metadata"
         />
       )}
@@ -346,7 +348,7 @@ export function TaskDetails({
         )}
       </div>
       {(reconcile || abandon) && task.state === 'reconciling' && (
-        <form
+        <Form
           className="reconcile-form"
           onSubmit={(e) => {
             e.preventDefault();
@@ -393,10 +395,10 @@ export function TaskDetails({
           <button className="secondary" disabled={action.busy}>
             {abandon ? '记录并停止监控' : '核对并关联'}
           </button>
-        </form>
+        </Form>
       )}
-      <details className="task-identity">
-        <summary>任务记录</summary>
+      <Disclosure className="task-identity">
+        <DisclosureTitle>任务记录</DisclosureTitle>
         <p>创建于 {new Date(task.createdAt).toLocaleString('zh-CN')}</p>
         <button
           className="text-button"
@@ -412,7 +414,7 @@ export function TaskDetails({
           <p>此远端编号由人工核对关联，远端实际输入仍需自行确认。</p>
         )}
         <p>输入摘要：{task.snapshotHash.slice(0, 16)}</p>
-      </details>
+      </Disclosure>
     </div>
   );
 }
@@ -497,8 +499,7 @@ export function Tasks({
       {items.map((t) => (
         <article className="task-row" key={t.id}>
           {t.state === 'prepared' && (
-            <input
-              type="checkbox"
+            <Checkbox
               aria-label={`选择任务 ${t.id.slice(0, 8)}`}
               checked={checked.includes(t.id)}
               onChange={(e) =>

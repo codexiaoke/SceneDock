@@ -1,3 +1,5 @@
+import { Select, SelectOption } from '../components/Select.js';
+import { Checkbox, Form } from '../components/Inputs.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -412,7 +414,7 @@ export function EpisodeDetail({
           busy={action.busy}
           onClose={() => setCanvasForm(undefined)}
         >
-          <form
+          <Form
             onSubmit={(e) => {
               e.preventDefault();
               void action.run(async () => {
@@ -440,7 +442,7 @@ export function EpisodeDetail({
             <button className="primary" disabled={action.busy}>
               创建并关联
             </button>
-          </form>
+          </Form>
         </FormDialog>
       )}
       {canvasForm === 'link' && (
@@ -618,7 +620,7 @@ function StageEditor({
     action = useAction();
   return (
     <FormDialog title="人物本集状态" dirty={draft.dirty} busy={action.busy} onClose={onClose}>
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -644,21 +646,21 @@ function StageEditor({
           </button>
         )}
         <Field label="人物">
-          <select
+          <Select
             required
             value={draft.value.subjectId}
             onChange={(e) => draft.setValue({ ...draft.value, subjectId: e.target.value })}
           >
-            <option value="">选择人物</option>
+            <SelectOption value="">选择人物</SelectOption>
             {subjects.items
               .filter((s) => s.data.role === 'character')
               .map((s) => (
-                <option value={s.id} key={s.id}>
+                <SelectOption value={s.id} key={s.id}>
                   {s.data.title}
                   {s.projectId ? '' : ' · 全局'}
-                </option>
+                </SelectOption>
               ))}
-          </select>
+          </Select>
         </Field>
         <LoadMore show={subjects.more} onClick={subjects.loadMore} />
         <Field label="在本集的状态">
@@ -675,7 +677,7 @@ function StageEditor({
         <button className="primary" disabled={action.busy || draft.conflict}>
           保存人物状态
         </button>
-      </form>
+      </Form>
     </FormDialog>
   );
 }
@@ -712,8 +714,7 @@ function CanvasLinks({
           .filter((c) => project.data.canvasIds.includes(c.id))
           .map((c) => (
             <label key={c.id}>
-              <input
-                type="checkbox"
+              <Checkbox
                 disabled={used.has(c.id)}
                 checked={draft.value.canvasIds?.includes(c.id) ?? false}
                 onChange={(e) =>
@@ -779,8 +780,7 @@ function SequenceLinks({
       <div className="canvas-assignment">
         {rows.items.map((r) => (
           <label key={r.id}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={draft.value.sequenceIds?.includes(r.id) ?? false}
               onChange={(e) =>
                 draft.setValue({

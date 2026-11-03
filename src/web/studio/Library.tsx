@@ -1,3 +1,5 @@
+import { Select, SelectOption } from '../components/Select.js';
+import { Checkbox, FileInput, Form } from '../components/Inputs.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -83,7 +85,7 @@ export function AssetImport({
       }
       onClose={onClose}
     >
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -143,9 +145,8 @@ export function AssetImport({
             <ImagePlus size={24} />
             <strong>{file?.name ?? '选择独立图片'}</strong>
             <span>PNG / JPEG / WebP · 20 MB 以内</span>
-            <input
+            <FileInput
               aria-label="选择素材图片"
-              type="file"
               accept="image/png,image/jpeg,image/webp"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -174,17 +175,17 @@ export function AssetImport({
         {!subject && (
           <>
             <Field label="素材类型">
-              <select
+              <Select
                 value={role}
                 onChange={(e) => {
                   setRole(e.target.value as typeof role);
                   setEligible(false);
                 }}
               >
-                <option value="character">人物</option>
-                <option value="scene">场景</option>
-                <option value="prop">道具</option>
-              </select>
+                <SelectOption value="character">人物</SelectOption>
+                <SelectOption value="scene">场景</SelectOption>
+                <SelectOption value="prop">道具</SelectOption>
+              </Select>
             </Field>
             <Field label="身份说明（可留空）">
               <textarea
@@ -207,11 +208,7 @@ export function AssetImport({
           </Field>
         )}
         <label className="check-field">
-          <input
-            type="checkbox"
-            checked={eligible}
-            onChange={(e) => setEligible(e.target.checked)}
-          />
+          <Checkbox checked={eligible} onChange={(e) => setEligible(e.target.checked)} />
           <span>
             作为视频的独立参考图片
             <small>{formats[role]}。分镜、合成、首尾帧和视频抽帧不能用于此用途。</small>
@@ -228,7 +225,7 @@ export function AssetImport({
             {action.busy ? '正在保存…' : '保存素材'}
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }
@@ -573,7 +570,7 @@ export function Library({
           <p>身份、造型与候选分开保存，让每一次试验都有准确依据。</p>
         </div>
         <div className="page-heading-actions">
-          <select
+          <Select
             aria-label="素材范围"
             value={scope}
             onChange={(e) => {
@@ -582,9 +579,9 @@ export function Library({
               setLookId(undefined);
             }}
           >
-            <option value="global">全局素材</option>
-            {project && <option value="project">{project.data.title}</option>}
-          </select>
+            <SelectOption value="global">全局素材</SelectOption>
+            {project && <SelectOption value="project">{project.data.title}</SelectOption>}
+          </Select>
           <button
             className="primary"
             onClick={() => (tab === 'style' ? setStyleForm('new') : setSubjectForm('new'))}
@@ -1026,7 +1023,7 @@ function IdentityEditor({
             : ''
         }
       />
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -1069,7 +1066,7 @@ function IdentityEditor({
             保存身份
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }
@@ -1105,7 +1102,7 @@ function LookEditor({
             : ''
         }
       />
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -1157,7 +1154,7 @@ function LookEditor({
             保存造型 / 状态
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }
@@ -1193,7 +1190,7 @@ function StyleEditor({
             : ''
         }
       />
-      <form
+      <Form
         onSubmit={(e) => {
           e.preventDefault();
           void action.run(async () => {
@@ -1223,12 +1220,12 @@ function StyleEditor({
           />
         </Field>
         <Field label="类别">
-          <select value={category} onChange={(e) => setCategory(e.target.value as typeof category)}>
-            <option value="visual">画面风格</option>
-            <option value="creative">创作方法</option>
-            <option value="camera">摄影预设</option>
-            <option value="prompt">提示预设</option>
-          </select>
+          <Select value={category} onChange={(e) => setCategory(e.target.value as typeof category)}>
+            <SelectOption value="visual">画面风格</SelectOption>
+            <SelectOption value="creative">创作方法</SelectOption>
+            <SelectOption value="camera">摄影预设</SelectOption>
+            <SelectOption value="prompt">提示预设</SelectOption>
+          </Select>
         </Field>
         <Field label="内容">
           <textarea
@@ -1243,7 +1240,7 @@ function StyleEditor({
             保存风格
           </button>
         </footer>
-      </form>
+      </Form>
     </FormDialog>
   );
 }
