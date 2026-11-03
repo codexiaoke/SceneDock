@@ -70,13 +70,24 @@ export function Drawer({
   const reduced = useReducedMotion(),
     ref = useRef<HTMLElement>(null),
     [discard, setDiscard] = useState(false),
+    [narrow, setNarrow] = useState(() => matchMedia('(max-width:760px)').matches),
     close = () => (dirty ? setDiscard(true) : onClose()),
     callback = useRef(close);
   callback.current = close;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    const media = matchMedia('(max-width:760px)');
+    const focusPanel = () => {
+      if (media.matches) ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    };
+    const frame = requestAnimationFrame(focusPanel);
+    const changed = () => {
+      setNarrow(media.matches);
+      focusPanel();
+    };
+    media.addEventListener('change', changed);
     const key = (e: KeyboardEvent) => {
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('dialog[open]') || document.fullscreenElement) return;
       if (e.key === 'Escape' && !e.isComposing) {
         e.preventDefault();
         callback.current();
@@ -89,7 +100,10 @@ export function Drawer({
         ).filter((e) => e.getClientRects().length);
         const first = fields[0],
           last = fields.at(-1);
-        if (e.shiftKey && document.activeElement === first) {
+        if (!ref.current?.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        } else if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last?.focus();
         } else if (!e.shiftKey && document.activeElement === last) {
@@ -101,6 +115,8 @@ export function Drawer({
     document.addEventListener('keydown', key);
     return () => {
       document.removeEventListener('keydown', key);
+      cancelAnimationFrame(frame);
+      media.removeEventListener('change', changed);
       if (previous?.isConnected) previous.focus();
     };
   }, []);
@@ -111,6 +127,8 @@ export function Drawer({
         ref={ref}
         className="studio-drawer"
         aria-label={title}
+        role="dialog"
+        aria-modal={narrow || undefined}
         initial={{ opacity: 0, x: reduced ? 0 : 24 }}
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, x: reduced ? 0 : 24 }}
