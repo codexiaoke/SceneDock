@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, Model, Position, CanvasNode, Media } from './workspace.js';
+import { Id, Model, Position, CanvasNode, Media, Snapshot } from './workspace.js';
 
 import { Revision, Ref } from './common.js';
 export { Revision, Ref } from './common.js';
@@ -94,6 +94,11 @@ export const EpisodeData = z
     seasonId: Id.nullable(),
     order: z.number().int().nonnegative(),
     synopsis: ShortText,
+    seriesId: Id.nullable().optional(),
+    canvasIds: z.array(Id).max(100).optional(),
+    lookVersions: z.array(Ref).max(50).optional(),
+    assetVersions: z.array(Ref).max(50).optional(),
+    sequenceIds: z.array(Id).max(30).optional(),
   })
   .strict();
 export const CharacterStateData = z
@@ -323,6 +328,19 @@ function saveInput<K extends KindName>(kind: K) {
     .strict();
 }
 export const studioInputs = {
+  ip_create: z
+    .object({
+      ...Mutation,
+      projectId: Id,
+      seriesId: Id,
+      title: Title,
+      description: ShortText,
+      premise: ShortText,
+    })
+    .strict(),
+  episode_canvas_create: z
+    .object({ ...Mutation, episode: Ref, project: Ref, title: Title })
+    .strict(),
   project_save: saveInput('project'),
   document_save: saveInput('document'),
   subject_save: saveInput('subject'),
@@ -353,6 +371,11 @@ export const studioInputs = {
       after: Id.optional(),
       limit: z.number().int().min(1).max(100).default(30),
       includeDeleted: z.boolean().default(false),
+      relation: z
+        .object({ kind: z.enum(['series', 'season', 'episode']), id: Id })
+        .strict()
+        .optional(),
+      canvasId: Id.optional(),
     })
     .strict(),
   record_history: z
@@ -475,6 +498,10 @@ export const RecordSummary = z
   })
   .strict();
 export const studioOutputs = {
+  ip_create: z.object({ project: records.project, series: records.series }).strict(),
+  episode_canvas_create: z
+    .object({ snapshot: Snapshot, project: records.project, episode: records.episode })
+    .strict(),
   project_save: records.project,
   document_save: records.document,
   subject_save: records.subject,

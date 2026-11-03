@@ -194,9 +194,10 @@ export function useRecords<K extends KindName>(
   projectId?: string | null,
   query = '',
   includeGlobal = false,
+  relation?: Input<'library_search'>['relation'],
 ) {
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [kind, projectId, query]);
+  useEffect(() => setPage(1), [kind, projectId, query, JSON.stringify(relation)]);
   const resource = useResource(
     async (signal) => {
       const scopes = includeGlobal && projectId ? [projectId, null] : [projectId];
@@ -208,7 +209,7 @@ export function useRecords<K extends KindName>(
           for (let n = 0; n < page; n++) {
             const result = await api.call(
               'library_search',
-              { kind, projectId, query, limit: 30, after },
+              { kind, projectId, query, limit: 30, after, relation },
               signal,
             );
             items.push(...result.items);
@@ -226,7 +227,7 @@ export function useRecords<K extends KindName>(
         more: summaries.some((s) => s.next !== null),
       };
     },
-    [kind, projectId, query, includeGlobal, page],
+    [kind, projectId, query, includeGlobal, page, JSON.stringify(relation)],
   );
   return {
     ...resource,

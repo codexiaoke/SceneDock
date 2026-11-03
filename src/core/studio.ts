@@ -82,6 +82,12 @@ export class Studio {
         break;
       case 'episode':
         if (row.data.seasonId) result.push({ id: row.data.seasonId });
+        if (row.data.seriesId) result.push({ id: row.data.seriesId });
+        result.push(
+          ...(row.data.lookVersions ?? []),
+          ...(row.data.assetVersions ?? []),
+          ...(row.data.sequenceIds ?? []).map((id) => ({ id })),
+        );
         break;
       case 'character_state':
         result.push({ id: row.data.subjectId }, row.data.episode);
@@ -98,6 +104,31 @@ export class Studio {
         break;
     }
     return result;
+  }
+  private matchesRelation(
+    row: StudioRecord,
+    relation: { kind: 'series' | 'season' | 'episode'; id: string },
+  ): boolean {
+    if (relation.kind === 'series') {
+      if (row.kind === 'season') return row.data.seriesId === relation.id;
+      if (row.kind === 'episode')
+        return (
+          row.data.seriesId === relation.id ||
+          (!!row.data.seasonId &&
+            this.store.record(row.data.seasonId)?.kind === 'season' &&
+            (this.store.record(row.data.seasonId) as RecordOf<'season'>).data.seriesId ===
+              relation.id)
+        );
+    }
+    if (relation.kind === 'season')
+      return row.kind === 'episode' && row.data.seasonId === relation.id;
+    if (relation.kind === 'episode')
+      return row.kind === 'document' || row.kind === 'scene'
+        ? row.data.episodeId === relation.id
+        : row.kind === 'character_state'
+          ? row.data.episode.id === relation.id
+          : row.kind === 'binding' && row.data.targetId === relation.id;
+    return false;
   }
   mediaIds(row: StudioRecord): string[] {
     switch (row.kind) {
@@ -130,6 +161,8 @@ export class Studio {
   }
   private canvasLinks(row: StudioRecord): string[] {
     switch (row.kind) {
+      case 'episode':
+        return row.data.canvasIds ?? [];
       case 'group':
         return [row.data.canvasId];
       case 'shot':
@@ -279,9 +312,40 @@ export class Studio {
       case 'season':
         check(row.data.seriesId, 'series');
         break;
-      case 'episode':
-        if (row.data.seasonId) check(row.data.seasonId, 'season');
+      case 'episode': {
+        if (row.data.seasonId) {
+          const season = this.require(row.data.seasonId, p, 'season') as RecordOf<'season'>;
+          if (row.data.seriesId && season.data.seriesId !== row.data.seriesId)
+            fail('SERIES_MISMATCH', '分集的季与 IP 系列不一致。');
+        }
+        if (row.data.seriesId) check(row.data.seriesId, 'series');
+        for (const key of ['canvasIds', 'sequenceIds', 'lookVersions', 'assetVersions'] as const) {
+          const values = (row.data[key] ?? []).map((v) => (typeof v === 'string' ? v : v.id));
+          if (new Set(values).size !== values.length)
+            fail('DUPLICATE_REFERENCE', '本集关联不能重复。');
+        }
+        for (const id of row.data.canvasIds ?? []) {
+          this.checkCanvas(p, id);
+          if (
+            this.store
+              .records()
+              .some(
+                (r) =>
+                  !r.deleted &&
+                  r.kind === 'episode' &&
+                  r.id !== row.id &&
+                  r.data.canvasIds?.includes(id),
+              )
+          )
+            fail('EPISODE_CANVAS_IN_USE', '画布已属于其他分集，请先解除原关联。', 409);
+        }
+        for (const ref of row.data.lookVersions ?? [])
+          this.require(ref.id, p, 'look', ref.revision);
+        for (const ref of row.data.assetVersions ?? [])
+          this.require(ref.id, p, 'asset', ref.revision);
+        for (const id of row.data.sequenceIds ?? []) check(id, 'sequence');
         break;
+      }
       case 'character_state':
         if (this.get(row.data.subjectId, 'subject').data.role !== 'character')
           fail('CHARACTER_REQUIRED', '阶段状态需要人物身份。');
@@ -486,6 +550,74 @@ export class Studio {
       return this.save(kind, i, actor);
     }
     switch (name) {
+      case 'ip_create': {
+        const i = studioInputs.ip_create.parse(raw);
+        const project = this.save(
+          'project',
+          {
+            id: i.projectId,
+            projectId: null,
+            expectedRevision: 0,
+            data: {
+              title: i.title,
+              description: i.description,
+              canvasIds: [],
+              styleVersions: [],
+              tags: [],
+              references: [],
+            },
+          },
+          actor,
+        );
+        const series = this.save(
+          'series',
+          {
+            id: i.seriesId,
+            projectId: project.id,
+            expectedRevision: 0,
+            data: { title: '主线', premise: i.premise, tags: [], references: [] },
+          },
+          actor,
+        );
+        return { project, series };
+      }
+      case 'episode_canvas_create': {
+        const i = studioInputs.episode_canvas_create.parse(raw),
+          episode = this.get(i.episode.id, 'episode'),
+          project = this.get(i.project.id, 'project');
+        if (episode.revision !== i.episode.revision || project.revision !== i.project.revision)
+          fail('REVISION_CONFLICT', '分集或 IP 已更新，请读取当前版本后重试。', 409);
+        if (episode.projectId !== project.id) fail('REFERENCE_SCOPE', '分集不属于此 IP。');
+        const snapshot = this.workspace.execute(
+          'canvas_create',
+          { mutationId: randomUUID(), title: i.title },
+          actor,
+        );
+        const nextProject = this.save(
+          'project',
+          {
+            id: project.id,
+            projectId: null,
+            expectedRevision: project.revision,
+            data: { ...project.data, canvasIds: [...project.data.canvasIds, snapshot.canvas.id] },
+          },
+          actor,
+        );
+        const nextEpisode = this.save(
+          'episode',
+          {
+            id: episode.id,
+            projectId: project.id,
+            expectedRevision: episode.revision,
+            data: {
+              ...episode.data,
+              canvasIds: [...(episode.data.canvasIds ?? []), snapshot.canvas.id],
+            },
+          },
+          actor,
+        );
+        return { snapshot, project: nextProject, episode: nextEpisode };
+      }
       case 'record_read': {
         const i = studioInputs.record_read.parse(raw),
           row = this.store.record(i.id, i.revision);
@@ -501,6 +633,10 @@ export class Studio {
               (i.includeDeleted || !r.deleted) &&
               (!i.kind || r.kind === i.kind) &&
               (i.projectId === undefined || r.projectId === i.projectId || r.id === i.projectId) &&
+              (!i.canvasId ||
+                (r.kind === 'episode' && !!r.data.canvasIds?.includes(i.canvasId)) ||
+                (r.kind === 'project' && r.data.canvasIds.includes(i.canvasId))) &&
+              (!i.relation || this.matchesRelation(r, i.relation)) &&
               (!i.after || r.id > i.after) &&
               i.tags.every((t) => r.data.tags.includes(t)) &&
               (!i.query ||

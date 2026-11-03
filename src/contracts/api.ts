@@ -52,6 +52,9 @@ export type Input<K extends Operation> = z.input<(typeof inputs)[K]>;
 export type Output<K extends Operation> = z.infer<(typeof outputs)[K]>;
 const descriptions: Partial<Record<Operation, string>> = {
   ...workspaceDescriptions,
+  ip_create: '原子创建 IP 工作区与主线系列设定，允许空白简介；不创建画布或提交生成。',
+  episode_canvas_create:
+    '核对 IP 与分集准确版本，原子创建并关联本集画布，失败不留部分数据，不提交生成。',
   task_prepare:
     '检查并冻结方案、参数、有序独立参考及准确版本，准备可审阅任务，不提交生成。tempo=as-written 表示按用户已写节奏执行。',
   task_submit:
