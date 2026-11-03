@@ -1,6 +1,6 @@
-# 0.3 后端与接入约定
+# 0.4 后端与接入约定
 
-2026-11-03。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 79 项 Schema 明确的业务操作，78 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
+2026-11-03。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 81 项 Schema 明确的业务操作，80 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
 
 ## 业务范围
 
@@ -20,6 +20,16 @@
 `common.ts` 与 `generation.ts` 共享 ID、版本、模型参数和方案执行草稿。方案中的 `libraryReferences` 保存有序素材版本，`generation` 保存渠道、参数、节奏或原始工作流输入；准备时服务核对这些保存值。旧节点未包含新字段时仍可读取和编辑。`media_read` 只返回已保存的媒体元数据；交付清单由共享 `DeliveryManifest` Schema 校验。
 
 HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功统一返回 `{result}`，失败使用真实 4xx/5xx 与 `{code,message,current?}`；不是重新设计一套资源型 REST。旧 `/api/<operation>` 入口继续兼容，网页改用共享客户端。
+
+## IP、季集与正式关联
+
+作品记录作为 IP 工作区，系列设定（主线或其他系列）、季和集仍分别保存。`ip_create` 原子创建作品与主线设定，不创建画布、不提交生成。旧作品可单独补系列，旧的未归系列分集继续有效。
+
+`episode_save` 新增可选的 `seriesId`、`canvasIds`、`lookVersions`、`assetVersions`、`sequenceIds`。不强制归季；归季时显式系列必须与季一致。造型、图片固定准确版本，编排关联使用稳定 ID。资料的 `episodeId` 和人物阶段状态的准确分集版本沿用既有契约。
+
+服务检查 IP 范围、重复引用、真实画布、造型/素材/编排类型和版本。同一画布只归属一个分集；已被分集或制作资料使用的画布不能直接转移 IP。`episode_canvas_create` 同时核对作品与分集版本，事务创建画布并追加两端归属，容量或版本失败不留下部分画布，幂等重试返回原结果。更换季的系列不能破坏现有分集关系。
+
+`library_search` 的可选 `relation={kind:series|season|episode,id}` 查询正式子记录；`seasonId` / `seriesId` 可筛选分集，`null` 分别表示未分季、未归系列。`canvasId` 查询画布所属作品或分集。筛选均先于分页，默认行为保持不变。分集的素材版本、编排与画布关联参与统一影响、删除及归档检查。新字段是可选项，无需改写旧记录。
 
 ## 生成状态与授权
 
