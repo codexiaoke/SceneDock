@@ -236,7 +236,20 @@ export class Workspace {
       case 'canvas_list':
         return this.store
           .canvases()
+          .filter((canvas) => inputs.canvas_list.parse(raw).includeArchived || !canvas.archived)
           .map((canvas) => ({ ...canvas, nodeCount: this.store.nodes(canvas.id).length }));
+      case 'canvas_update': {
+        const i = inputs.canvas_update.parse(raw),
+          canvas = this.canvas(i.canvasId);
+        if (canvas.revision !== i.expectedRevision)
+          throw new DomainError('CANVAS_CONFLICT', '画布已被修改，请读取当前版本后重试。', 409);
+        this.store.saveCanvas({
+          ...canvas,
+          ...(i.title !== undefined ? { title: i.title } : {}),
+          ...(i.archived !== undefined ? { archived: i.archived } : {}),
+        });
+        return this.changed(canvas.id);
+      }
       case 'canvas_create': {
         const i = inputs.canvas_create.parse(raw);
         if (this.store.canvases().length >= 200)

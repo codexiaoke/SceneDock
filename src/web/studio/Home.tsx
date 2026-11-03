@@ -100,7 +100,7 @@ export function Home({
                   <ArrowUpRight className="project-arrow" size={19} />
                 </div>
                 <span className="record-meta">
-                  {project.data.canvasIds.length} 张画布 ·{' '}
+                  {canvases.filter((c) => project.data.canvasIds.includes(c.id)).length} 张画布 ·{' '}
                   {new Date(project.updatedAt).toLocaleDateString('zh-CN')}
                 </span>
                 <h3>{project.data.title}</h3>

@@ -60,6 +60,7 @@ import { call, importFile } from './client/api.js';
 import { Modal } from './components/Modal.js';
 import { Actions, type CanvasActions } from './canvas/context.js';
 import { WorkspaceNode, type FlowNode } from './canvas/WorkspaceNode.js';
+import { SceneSections } from './canvas/SceneSections.js';
 
 import type { Output } from '../contracts/api.js';
 import type { RecordOf } from '../contracts/studio.js';
@@ -1250,10 +1251,19 @@ export function App() {
             }}
           >
             <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#343636" />
+            {view === 'canvas' && (
+              <SceneSections
+                canvasId={snapshot.canvas.id}
+                projectId={project?.id ?? null}
+                nodes={snapshot.nodes}
+                disabled={busyEditing}
+                onMove={() => onMoveEnd(true, flow.getViewport())}
+              />
+            )}
             <Panel position="top-left" className="canvas-caption">
               <span>
                 {snapshot.nodes.length
-                  ? `${snapshot.nodes.length} 个节点 · ${plans.length} 个方案`
+                  ? `${snapshot.nodes.length} 个节点 · ${plans.length} 个生成节点`
                   : '空白画布'}
               </span>
             </Panel>
@@ -1360,7 +1370,7 @@ export function App() {
               <Hand size={20} />
             </button>
             <span />
-            <button aria-label="新建方案" data-tooltip="新建生成方案" onClick={() => addPlan()}>
+            <button aria-label="新建视频生成" data-tooltip="新建视频生成" onClick={() => addPlan()}>
               <Plus size={22} />
             </button>
             <button aria-label="新建文字" data-tooltip="添加文字" onClick={() => addNote()}>
@@ -1387,7 +1397,7 @@ export function App() {
               <div className="empty-actions">
                 <button className="primary" onClick={() => addPlan()}>
                   <Plus size={16} />
-                  新建方案
+                  新建视频生成
                 </button>
                 <button className="secondary" onClick={() => openImport('image')}>
                   <ImagePlus size={16} />
@@ -1410,7 +1420,7 @@ export function App() {
                   onSelect: () => addFromMenu('note'),
                 },
                 {
-                  label: '新建生成方案',
+                  label: '新建视频生成',
                   icon: <Clapperboard size={16} />,
                   disabled: busyEditing || !online,
                   onSelect: () => addFromMenu('plan'),

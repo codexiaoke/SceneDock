@@ -17,7 +17,7 @@ import {
 import type { NodeData, NodeRecord } from '../../contracts/workspace.js';
 import { useActions } from './context.js';
 import { ApiError } from '../client/api.js';
-import { withoutNodeReference } from './references.js';
+import { withoutNodeReference, withoutLibraryReference } from './references.js';
 
 export type FlowNode = Node<{ record: NodeRecord; deleted?: boolean }, 'workspace'>;
 
@@ -169,7 +169,9 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
             void draft.save();
           }}
         />
-        {content.kind === 'plan' && <span className="tag">{node.source ? '试验' : '草稿'}</span>}
+        {content.kind === 'plan' && (
+          <span className="tag">{node.source ? '生成试验' : '视频生成'}</span>
+        )}
         {adopted && (
           <span className="tag adopted">
             <Check size={11} />
@@ -235,6 +237,36 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                         aria-label={`移除引用${ref?.content.title}`}
                         onClick={() => {
                           draft.change(withoutNodeReference(content, id, actions.snapshot.nodes));
+                          void draft.save();
+                        }}
+                      >
+                        <X size={11} />
+                      </button>
+                    </span>
+                  );
+                })
+              ) : content.libraryReferences?.length ? (
+                content.libraryReferences.map((r, i) => {
+                  const asset = actions.snapshot.nodes.find(
+                    (n) =>
+                      n.content.kind === 'asset' &&
+                      n.content.libraryAsset?.id === r.id &&
+                      n.content.libraryAsset.revision === r.revision,
+                  );
+                  const picture =
+                    asset?.content.kind === 'asset'
+                      ? actions.media.get(asset.content.mediaId)
+                      : undefined;
+                  return (
+                    <span className="reference-chip" key={r.id}>
+                      {picture ? <img src={`/media/${picture.id}`} alt="" /> : <Image size={13} />}
+                      <span>{asset?.content.title ?? `素材参考 ${i + 1}`}</span>
+                      <button
+                        aria-label={`移除引用${asset?.content.title ?? `素材参考 ${i + 1}`}`}
+                        onClick={() => {
+                          draft.change(
+                            withoutLibraryReference(content, r.id, actions.snapshot.nodes),
+                          );
                           void draft.save();
                         }}
                       >

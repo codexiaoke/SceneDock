@@ -78,6 +78,7 @@ export const Canvas = z
     revision: Revision,
     viewport: Viewport,
     viewportRevision: Revision,
+    archived: z.boolean().optional(),
     updatedAt: z.string(),
   })
   .strict();
@@ -150,8 +151,18 @@ export const Failure = z
 
 const Mutation = { mutationId: Id };
 export const inputs = {
-  canvas_list: z.object({}).strict(),
+  canvas_list: z.object({ includeArchived: z.boolean().default(false) }).strict(),
   canvas_create: z.object({ ...Mutation, title: Title }).strict(),
+  canvas_update: z
+    .object({
+      ...Mutation,
+      canvasId: Id,
+      expectedRevision: Revision,
+      title: Title.optional(),
+      archived: z.boolean().optional(),
+    })
+    .strict()
+    .refine((v) => v.title !== undefined || v.archived !== undefined, '需要指定名称或归档状态。'),
   canvas_read: z.object({ canvasId: Id }).strict(),
   canvas_inspect: z.object({ canvasId: Id }).strict(),
   node_read: z.object({ canvasId: Id, nodeId: Id }).strict(),
@@ -219,6 +230,7 @@ export const inputs = {
 export const outputs = {
   canvas_list: z.array(Canvas.extend({ nodeCount: z.number().int() })),
   canvas_create: Snapshot,
+  canvas_update: Canvas,
   canvas_read: Snapshot,
   canvas_inspect: z
     .object({
@@ -272,8 +284,10 @@ export type LayoutRecord = z.infer<typeof NodeLayout>;
 export type Actor = HistoryRecord['actor'];
 
 export const toolDescriptions: Partial<Record<Operation, string>> = {
-  canvas_list: '列出本机画布摘要，不读取正文。',
+  canvas_list: '列出本机画布摘要，默认不含归档画布；includeArchived=true 可读取归档目录。',
   canvas_create: '创建空白画布，不调用模型。mutationId 是本次操作的幂等键。',
+  canvas_update:
+    '按准确版本更新画布名称或归档状态；归档仅隐藏普通目录，保留节点、历史、来源及作品归属，可恢复。',
   canvas_inspect: '读取画布和前100个节点目录，不包含提示正文或媒体字节。',
   node_read: '读取指定节点当前内容及独立的内容、布局版本。',
   node_create: '创建文字、独立参考素材、生成草稿或已导入的视频候选，不提交生成。',

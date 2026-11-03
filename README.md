@@ -4,7 +4,7 @@
 
 在画布上组织文字、参考素材、提示词与视频候选，通过 MCP 让 Codex、WorkBuddy 等客户端读取选区、局部修改和建立试验分支。普通手动操作不调用语言模型；视频生成作为独立、明确的付费动作。
 
-当前版本：0.4.4，IP、分季分集、共享人物与素材、制作、审片和编排已接入网页，和 MCP / CLI 共用正式数据。暂定名 SceneDock（映台）。
+当前版本：0.4.5，IP、分季分集、共享人物与素材、制作、审片和编排已接入网页，和 MCP / CLI 共用正式数据。暂定名 SceneDock（映台）。
 
 ## 一条命令安装
 
@@ -32,7 +32,7 @@ sh scripts/install.sh
 
 ```sh
 npm run package
-sh scripts/install.sh --bundle /absolute/path/scenedock-0.4.4-darwin-arm64.tar.gz
+sh scripts/install.sh --bundle /absolute/path/scenedock-0.4.5-darwin-arm64.tar.gz
 ```
 
 发行包必须附带同名 `.sha256` 校验文件。`update --bundle /absolute/path/package.tar.gz` 可升级到已下载的发行包。支持 `--prefix`、`--data-dir`、`--no-open`、`--no-start`，便于隔离安装和测试。Windows 提供 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1` 入口；本轮未在 Windows/Linux 真机上验收。

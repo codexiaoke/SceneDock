@@ -647,6 +647,7 @@ export class Studio {
               (!i.kind || r.kind === i.kind) &&
               (i.projectId === undefined || r.projectId === i.projectId || r.id === i.projectId) &&
               (!i.canvasId ||
+                (r.kind === 'group' && r.data.canvasId === i.canvasId) ||
                 (r.kind === 'episode' && !!r.data.canvasIds?.includes(i.canvasId)) ||
                 (r.kind === 'project' && r.data.canvasIds.includes(i.canvasId))) &&
               (i.seasonId === undefined ||

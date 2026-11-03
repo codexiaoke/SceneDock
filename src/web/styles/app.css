@@ -214,6 +214,62 @@ a {
   font-size: 11px;
   pointer-events: none;
 }
+.scene-region {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid;
+  border-radius: 24px;
+  background: #c6d8ab03;
+  opacity: 0.55;
+  z-index: -1;
+}
+.scene-region > strong {
+  position: absolute;
+  top: 25px;
+  left: 30px;
+  font-size: 22px;
+  font-weight: 550;
+}
+.canvas-scene-nav {
+  top: 56px !important;
+  left: 90px !important;
+  margin: 0 !important;
+  max-width: calc(100% - 120px);
+}
+.canvas-scene-nav nav {
+  display: flex;
+  gap: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 3px;
+  border-radius: 10px;
+  background: #171917ed;
+  border: 1px solid #34392f;
+}
+.canvas-scene-nav button {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  padding: 7px 11px;
+  font-size: 11px;
+  color: #c4cbb8;
+  background: transparent;
+}
+.canvas-scene-nav button:hover {
+  background: #343d2c;
+  color: #d4ed83;
+}
+.canvas-scene-nav button[aria-current='location'] {
+  background: #343d2c;
+  color: #d4ed83;
+}
+@media (max-width: 760px) {
+  .canvas-scene-nav {
+    top: 78px !important;
+    left: 70px !important;
+    max-width: calc(100% - 85px);
+  }
+}
 .record-meta {
   font-size: 9px;
   letter-spacing: 0;
