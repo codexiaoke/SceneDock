@@ -24,6 +24,7 @@ export function Home({
   onMore,
   onOpen,
   onNewCanvas,
+  onOpenProject,
 }: {
   canvases: Output<'canvas_list'>;
   projects: RecordOf<'project'>[];
@@ -31,6 +32,7 @@ export function Home({
   onMore: () => void;
   onOpen: (id: string) => void;
   onNewCanvas: (projectId?: string) => void;
+  onOpenProject: (id: string) => void;
 }) {
   const [editor, setEditor] = useState<RecordOf<'project'> | 'new'>(),
     [notebook, setNotebook] = useState<RecordOf<'project'>>(),
@@ -93,10 +95,7 @@ export function Home({
           const first = project.data.canvasIds.find((id) => canvases.some((c) => c.id === id));
           return (
             <article className="project-card" key={project.id}>
-              <button
-                className="project-card-open"
-                onClick={() => (first ? onOpen(first) : onNewCanvas(project.id))}
-              >
+              <button className="project-card-open" onClick={() => onOpenProject(project.id)}>
                 <div className="project-art">
                   <span className="project-art-line" />
                   <Folder size={28} />
@@ -114,6 +113,7 @@ export function Home({
                   <FileText size={13} />
                   创作资料
                 </button>
+                <button onClick={() => onOpenProject(project.id)}>分季分集</button>
                 <button onClick={() => setEditor(project)}>整理作品</button>
                 <button
                   aria-label={`导出${project.data.title}作品包`}
@@ -200,24 +200,27 @@ export function Home({
     </section>
   );
 }
-function ProjectEditor({
+export function ProjectEditor({
   record,
   projects,
   canvases,
   onClose,
   onNewCanvas,
+  onDirty,
 }: {
   record?: RecordOf<'project'>;
   projects: RecordOf<'project'>[];
   canvases: Output<'canvas_list'>;
   onClose: () => void;
-  onNewCanvas: (id?: string) => void;
+  onNewCanvas?: (id?: string) => void;
+  onDirty?: (dirty: boolean) => void;
 }) {
   const id = useRef(record?.id ?? uuid()),
     draft = useDraft(
       id.current,
       record?.data ?? { ...common, title: '', description: '', canvasIds: [], styleVersions: [] },
       record?.revision ?? 0,
+      onDirty,
     ),
     action = useAction();
   const taken = new Set(
@@ -277,7 +280,7 @@ function ProjectEditor({
         </Field>
         <div className="section-title">
           <h4>归入作品的画布</h4>
-          {record && (
+          {record && onNewCanvas && (
             <button
               className="text-button"
               type="button"
@@ -331,8 +334,26 @@ function ProjectEditor({
     </FormDialog>
   );
 }
-function Notebook({ project, onClose }: { project: RecordOf<'project'>; onClose: () => void }) {
-  const records = useRecords('document', project.id),
+export function Notebook({
+  project,
+  episodeId,
+  onClose,
+  onDirty,
+}: {
+  project: RecordOf<'project'>;
+  episodeId?: string;
+  onClose: () => void;
+  onDirty?: (v: boolean) => void;
+}) {
+  const [scopeEpisode, setScopeEpisode] = useState(episodeId ?? 'all');
+  const episodes = useRecords('episode', project.id);
+  const records = useRecords(
+      'document',
+      project.id,
+      '',
+      false,
+      scopeEpisode === 'all' ? undefined : { kind: 'episode', id: scopeEpisode },
+    ),
     [editing, setEditing] = useState<RecordOf<'document'> | 'new'>(),
     [history, setHistory] = useState<RecordOf<'document'>>(),
     [remove, setRemove] = useState<RecordOf<'document'>>();
@@ -348,12 +369,28 @@ function Notebook({ project, onClose }: { project: RecordOf<'project'>; onClose:
   return (
     <Modal title={`${project.data.title} · 创作资料`} onClose={onClose} wide>
       <div className="notebook-toolbar">
+        <select
+          aria-label="创作资料范围"
+          value={scopeEpisode}
+          onChange={(e) => setScopeEpisode(e.target.value)}
+        >
+          <option value="all">整个 IP 的资料</option>
+          {scopeEpisode !== 'all' && !episodes.items.some((e) => e.id === scopeEpisode) && (
+            <option value={scopeEpisode}>当前分集</option>
+          )}
+          {episodes.items.map((e) => (
+            <option value={e.id} key={e.id}>
+              {e.data.title}
+            </option>
+          ))}
+        </select>
         <p className="studio-help">手写或让外部客户端整理，普通编辑不调用语言模型。</p>
         <button className="primary" onClick={() => setEditing('new')}>
           <Plus size={14} />
           新建记录
         </button>
       </div>
+      <LoadMore show={episodes.more} onClick={episodes.loadMore} />
       <ErrorMessage message={records.error} />
       <div className="document-list">
         {records.items.map((record) => (
@@ -402,6 +439,9 @@ function Notebook({ project, onClose }: { project: RecordOf<'project'>; onClose:
               : (records.items.find((r) => r.id === editing.id) ?? editing)
           }
           projectId={project.id}
+          episodes={episodes.items}
+          initialEpisodeId={scopeEpisode === 'all' ? null : scopeEpisode}
+          onDirty={onDirty}
           onClose={() => setEditing(undefined)}
         />
       )}{' '}
@@ -413,9 +453,15 @@ function Notebook({ project, onClose }: { project: RecordOf<'project'>; onClose:
 function DocumentEditor({
   record,
   projectId,
+  episodes,
+  initialEpisodeId,
+  onDirty,
   onClose,
 }: {
   record?: RecordOf<'document'>;
+  episodes: RecordOf<'episode'>[];
+  initialEpisodeId: string | null;
+  onDirty?: (v: boolean) => void;
   projectId: string;
   onClose: () => void;
 }) {
@@ -427,10 +473,11 @@ function DocumentEditor({
         title: '',
         category: 'idea' as const,
         body: '',
-        episodeId: null,
+        episodeId: initialEpisodeId,
         sourceUrl: null,
       },
       record?.revision ?? 0,
+      onDirty,
     ),
     action = useAction(),
     { notify } = useStudio();
@@ -507,6 +554,22 @@ function DocumentEditor({
             </select>
           </Field>
         </div>
+        <Field label="关联分集">
+          <select
+            value={draft.value.episodeId ?? ''}
+            onChange={(e) => draft.setValue({ ...draft.value, episodeId: e.target.value || null })}
+          >
+            <option value="">IP 共享资料</option>
+            {draft.value.episodeId && !episodes.some((e) => e.id === draft.value.episodeId) && (
+              <option value={draft.value.episodeId}>已关联分集</option>
+            )}
+            {episodes.map((e) => (
+              <option value={e.id} key={e.id}>
+                {e.data.title}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="正文">
           <textarea
             className="document-body"

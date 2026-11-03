@@ -33,6 +33,7 @@ type Sequence = RecordOf<'sequence'>['data'];
 export function Editing({
   snapshot,
   projectId,
+  initialId,
   pendingCandidate,
   onConsumed,
   onTask,
@@ -40,6 +41,7 @@ export function Editing({
 }: {
   snapshot: SnapshotRecord;
   projectId: string | null;
+  initialId?: string;
   pendingCandidate?: NodeRecord;
   onConsumed: () => void;
   onTask: (id: string) => void;
@@ -51,6 +53,9 @@ export function Editing({
     [dirty, setDirty] = useState(false),
     [target, setTarget] = useState<NodeRecord>(),
     [append, setAppend] = useState<NodeRecord>();
+  useEffect(() => {
+    if (initialId) setSelected(initialId);
+  }, [initialId]);
   useEffect(() => {
     if (pendingCandidate) setTarget(pendingCandidate);
   }, [pendingCandidate?.id]);

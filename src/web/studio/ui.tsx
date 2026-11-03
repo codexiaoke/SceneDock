@@ -204,7 +204,7 @@ export function FormDialog({
 }
 export function LoadMore({ show, onClick }: { show: boolean; onClick: () => void }) {
   return show ? (
-    <button className="load-more secondary" onClick={onClick}>
+    <button type="button" className="load-more secondary" onClick={onClick}>
       加载更多
     </button>
   ) : null;

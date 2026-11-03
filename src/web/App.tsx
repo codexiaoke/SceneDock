@@ -38,6 +38,7 @@ import {
   Undo2,
   Redo2,
   PanelRightOpen,
+  BookOpen,
   LayoutGrid,
 } from 'lucide-react';
 import { Change, NodePatch } from '../contracts/workspace.js';
@@ -58,7 +59,15 @@ import { WorkspaceNode, type FlowNode } from './canvas/WorkspaceNode.js';
 
 import type { Output } from '../contracts/api.js';
 import type { RecordOf } from '../contracts/studio.js';
-import { api, useStudio, useRecords, useTasks, activeStates, errorText } from './studio/state.js';
+import {
+  api,
+  useStudio,
+  useRecords,
+  useTasks,
+  useRecord,
+  activeStates,
+  errorText,
+} from './studio/state.js';
 import { Home } from './studio/Home.js';
 import { Library } from './studio/Library.js';
 import { Production } from './studio/Production.js';
@@ -66,6 +75,7 @@ import { Tasks } from './studio/Tasks.js';
 import { Review } from './studio/Review.js';
 import { Editing } from './studio/Editing.js';
 import { Settings } from './studio/Settings.js';
+import { Series } from './studio/Series.js';
 import { Recycle } from './studio/Recycle.js';
 import { Drawer, ErrorMessage } from './studio/ui.js';
 type SidePanel = { kind: 'production' | 'review' | 'tasks' | 'recycle'; id?: string };
@@ -117,10 +127,10 @@ export function App() {
   useEffect(() => {
     if (projects.more && !projects.loading && !projects.error) projects.loadMore();
   }, [projects.more, projects.items.length, projects.loading]);
-  const [view, setView] = useState<'home' | 'canvas' | 'library' | 'editing'>(() => {
+  const [view, setView] = useState<'home' | 'canvas' | 'library' | 'editing' | 'series'>(() => {
     const params = new URLSearchParams(location.search),
       requested = params.get('view');
-    return requested === 'library' || requested === 'editing'
+    return requested === 'library' || requested === 'editing' || requested === 'series'
       ? requested
       : params.has('canvas')
         ? 'canvas'
@@ -132,7 +142,24 @@ export function App() {
     [settings, setSettings] = useState(false),
     [newCanvasProject, setNewCanvasProject] = useState<string>(),
     [pendingCandidate, setPendingCandidate] = useState<NodeRecord>();
-  const project = projects.items.find((p) => p.data.canvasIds.includes(snapshot?.canvas.id ?? ''));
+  const [projectFocusId, setProjectFocusId] = useState<string | undefined>(
+      () => new URLSearchParams(location.search).get('project') ?? undefined,
+    ),
+    [episodeFocusId, setEpisodeFocusId] = useState<string | undefined>(
+      () => new URLSearchParams(location.search).get('episode') ?? undefined,
+    ),
+    [seriesDirty, setSeriesDirty] = useState(false),
+    [editingId, setEditingId] = useState<string>();
+  const episodeResource = useRecord(episodeFocusId, 'episode');
+  const project = projectFocusId
+    ? projects.items.find((p) => p.id === projectFocusId)
+    : projects.items.find((p) => p.data.canvasIds.includes(snapshot?.canvas.id ?? ''));
+  const focusedEpisode =
+    episodeResource.value &&
+    !episodeResource.value.deleted &&
+    episodeResource.value.projectId === project?.id
+      ? episodeResource.value
+      : undefined;
   const openPanel = (next: SidePanel) => {
     if (panelDirty) {
       toast('请先保存当前面板的修改，或关闭面板并放弃草稿。');
@@ -142,7 +169,7 @@ export function App() {
     setPanel(next);
   };
   const openCanvas = async (id: string) => {
-    if (dirtyIds.size || panelDirty || editingDirty || pending) {
+    if (dirtyIds.size || panelDirty || editingDirty || seriesDirty || pending) {
       toast('请先保存当前修改。');
       return;
     }
@@ -159,7 +186,7 @@ export function App() {
     }
   };
   const openPlan = async (canvas: string, id: string) => {
-    if (panelDirty || editingDirty || dirtyIds.size) {
+    if (panelDirty || editingDirty || seriesDirty || dirtyIds.size) {
       toast('请先保存当前修改。');
       return;
     }
@@ -171,7 +198,7 @@ export function App() {
     setPanel({ kind: 'production', id });
   };
   const openCandidate = async (id: string) => {
-    if (panelDirty || editingDirty || dirtyIds.size) {
+    if (panelDirty || editingDirty || seriesDirty || dirtyIds.size) {
       toast('请先保存当前修改。');
       return;
     }
@@ -199,14 +226,14 @@ export function App() {
   }, [epoch, !!snapshot]);
   useEffect(() => {
     const prevent = (e: BeforeUnloadEvent) => {
-      if (dirtyIds.size || panelDirty || editingDirty) {
+      if (dirtyIds.size || panelDirty || editingDirty || seriesDirty) {
         e.preventDefault();
         e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', prevent);
     return () => window.removeEventListener('beforeunload', prevent);
-  }, [dirtyIds.size, panelDirty, editingDirty]);
+  }, [dirtyIds.size, panelDirty, editingDirty, seriesDirty]);
   const report = useCallback((error: unknown) => toast(errorText(error)), [toast]);
   const applyNode = useCallback(
     (node: NodeRecord) =>
@@ -238,8 +265,16 @@ export function App() {
       ),
     [],
   );
-  const loadCanvas = useCallback(async (id: string) => {
+  const loadCanvas = useCallback(async (id: string, preserveContext = false) => {
     const next = await call('canvas_read', { canvasId: id });
+    if (!preserveContext) {
+      const [owners, episodes] = await Promise.all([
+        api.call('library_search', { kind: 'project', canvasId: id, limit: 1 }),
+        api.call('library_search', { kind: 'episode', canvasId: id, limit: 1 }),
+      ]);
+      setProjectFocusId(owners.items[0]?.id);
+      setEpisodeFocusId(episodes.items[0]?.id);
+    }
     setSnapshot(next);
     setSelectedIds([]);
     setDirtyIds(new Set());
@@ -259,7 +294,10 @@ export function App() {
       }
       setCanvases(list);
       const requested = new URLSearchParams(location.search).get('canvas');
-      await loadCanvas(list.find((c) => c.id === requested)?.id ?? list[0]!.id);
+      await loadCanvas(
+        list.find((c) => c.id === requested)?.id ?? list[0]!.id,
+        !!new URLSearchParams(location.search).get('project'),
+      );
     })().catch((error) => {
       setFatal(errorText(error));
     });
@@ -297,13 +335,14 @@ export function App() {
   );
   const canvasId = snapshot?.canvas.id;
   useEffect(() => {
-    if (canvasId)
-      window.history.replaceState(
-        null,
-        '',
-        view === 'home' ? '/' : `?canvas=${canvasId}${view === 'canvas' ? '' : `&view=${view}`}`,
-      );
-  }, [view, canvasId]);
+    if (canvasId) {
+      const params = new URLSearchParams({ canvas: canvasId });
+      if (view !== 'canvas') params.set('view', view);
+      if (project?.id) params.set('project', project.id);
+      if (focusedEpisode) params.set('episode', focusedEpisode.id);
+      window.history.replaceState(null, '', view === 'home' ? '/' : `?${params}`);
+    }
+  }, [view, canvasId, project?.id, focusedEpisode?.id]);
   useEffect(() => {
     if (!canvasId) return;
     let stream: EventSource | undefined,
@@ -813,7 +852,7 @@ export function App() {
         <p>正在打开本地画布…</p>
       </main>
     );
-  const busyEditing = dirtyIds.size > 0 || pending > 0 || panelDirty || editingDirty;
+  const busyEditing = dirtyIds.size > 0 || pending > 0 || panelDirty || editingDirty || seriesDirty;
   const placeAsset = async (asset: RecordOf<'asset'>) => {
     let role: 'character' | 'scene' | 'prop' = 'prop';
     if (asset.data.lookId) {
@@ -866,6 +905,15 @@ export function App() {
   const navigate = (next: typeof view) => {
     if (busyEditing) return;
     setPanel(undefined);
+    if (next === 'canvas' && project && !project.data.canvasIds.includes(snapshot.canvas.id)) {
+      const id = focusedEpisode?.data.canvasIds?.[0] ?? project.data.canvasIds[0];
+      if (id) {
+        void openCanvas(id);
+        return;
+      }
+      toast('这个 IP 还没有画布，可在分集中新建，或在首页整理作品时关联已有画布。');
+      return;
+    }
     setView(next);
   };
   return (
@@ -891,8 +939,15 @@ export function App() {
               }}
             >
               <span>
-                {project?.data.title && <small>{project.data.title} / </small>}
-                {snapshot.canvas.title}
+                {project?.data.title && (
+                  <small>
+                    {project.data.title} /{' '}
+                    {focusedEpisode && view === 'canvas' ? `${focusedEpisode.data.title} / ` : ''}
+                  </small>
+                )}
+                {project && !project.data.canvasIds.includes(snapshot.canvas.id)
+                  ? 'IP 工作区'
+                  : snapshot.canvas.title}
               </span>
               <ChevronDown size={13} />
             </button>
@@ -925,6 +980,14 @@ export function App() {
             )}
           </div>
           <nav className="workspace-tabs" aria-label="工作区">
+            <button
+              disabled={busyEditing}
+              className={view === 'series' ? 'active' : ''}
+              onClick={() => navigate('series')}
+            >
+              <BookOpen size={15} />
+              IP 与分集
+            </button>
             <button
               disabled={busyEditing}
               className={view === 'canvas' ? 'active' : ''}
@@ -993,6 +1056,11 @@ export function App() {
             <ErrorMessage message={projects.error} />
             <Home
               canvases={canvases}
+              onOpenProject={(id) => {
+                setProjectFocusId(id);
+                setEpisodeFocusId(undefined);
+                setView('series');
+              }}
               projects={projects.items}
               more={projects.more}
               onMore={projects.loadMore}
@@ -1005,6 +1073,26 @@ export function App() {
             />
           </>
         )}
+        {view === 'series' && (
+          <Series
+            projects={projects.items}
+            projectId={project?.id}
+            episodeId={episodeFocusId}
+            canvases={canvases}
+            onSelectProject={(id) => {
+              setProjectFocusId(id);
+              setEpisodeFocusId(undefined);
+            }}
+            onSelectEpisode={setEpisodeFocusId}
+            onOpenCanvas={(id) => void openCanvas(id)}
+            onLibrary={() => navigate('library')}
+            onEditing={(id) => {
+              setEditingId(id);
+              navigate('editing');
+            }}
+            onDirty={setSeriesDirty}
+          />
+        )}
         {view === 'library' && (
           <Library key={project?.id ?? 'global'} project={project} onPlace={placeAsset} />
         )}
@@ -1012,6 +1100,7 @@ export function App() {
           <Editing
             key={project?.id ?? 'global'}
             snapshot={snapshot}
+            initialId={editingId}
             projectId={project?.id ?? null}
             pendingCandidate={pendingCandidate}
             onConsumed={() => setPendingCandidate(undefined)}
