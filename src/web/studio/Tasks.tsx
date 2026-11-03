@@ -509,17 +509,61 @@ export function Tasks({
         >
           <div className="batch-review">
             {review.map((t) => (
-              <div key={t.id}>
-                <TaskBadge state={t.state} />
-                <span>
-                  {t.snapshot.kind === 'export'
-                    ? t.snapshot.sequence.data.title
-                    : t.snapshot.kind === 'video'
-                      ? `${t.snapshot.parameters.model} · ${t.snapshot.parameters.duration} 秒`
-                      : 'ComfyUI'}{' '}
-                  · {t.id.slice(0, 8)}
-                </span>
-              </div>
+              <article className="batch-input" key={t.id}>
+                <div>
+                  <TaskBadge state={t.state} />
+                  <span>
+                    {t.snapshot.kind === 'export'
+                      ? t.snapshot.sequence.data.title
+                      : t.snapshot.kind === 'video'
+                        ? `${t.snapshot.parameters.model} · ${t.snapshot.parameters.duration} 秒`
+                        : 'ComfyUI'}{' '}
+                    · {t.id.slice(0, 8)}
+                  </span>
+                </div>
+                {t.snapshot.kind === 'video' ? (
+                  <>
+                    <div className="parameter-strip">
+                      <span>{t.snapshot.parameters.ratio}</span>
+                      <span>{t.snapshot.parameters.resolution}</span>
+                      <span>{t.snapshot.parameters.audio ? '生成声音' : '无原生声音'}</span>
+                      <span>方案 v{t.snapshot.plan.revision}</span>
+                    </div>
+                    <pre>{t.snapshot.prompt}</pre>
+                    <div className="frozen-references">
+                      {t.snapshot.references.map((r, i) => (
+                        <figure key={r.asset.id}>
+                          <img
+                            src={`/media/${r.mediaId}`}
+                            loading="lazy"
+                            alt={`任务 ${t.id.slice(0, 8)} 第 ${i + 1} 张独立参考`}
+                          />
+                          <figcaption>
+                            {i + 1} · 素材 v{r.asset.revision}
+                          </figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                  </>
+                ) : t.snapshot.kind === 'comfy' ? (
+                  <>
+                    <p className="studio-help">原始工作流 v{t.snapshot.workflow.revision}</p>
+                    <pre>
+                      {t.snapshot.values
+                        .map(
+                          (v) =>
+                            `${v.name}：${v.type === 'image' ? `独立素材 ${v.asset.id} v${v.asset.revision}` : v.value}`,
+                        )
+                        .join('\n')}
+                    </pre>
+                  </>
+                ) : (
+                  <p className="studio-help">
+                    编排 v{t.snapshot.sequence.revision} · {t.snapshot.sequence.data.clips.length}{' '}
+                    个片段 · {t.snapshot.sequence.data.width} × {t.snapshot.sequence.data.height}
+                  </p>
+                )}
+              </article>
             ))}
             <p>
               仅提交以上 {review.length}{' '}

@@ -1395,6 +1395,29 @@ input[type='checkbox'] {
   margin: 18px 0;
   font-size: 12px;
 }
+.batch-input {
+  border: 1px solid #495637;
+  border-radius: 9px;
+  padding: 15px;
+  margin: 15px 0;
+  background: #1c2416;
+}
+.batch-input > div:first-child {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+}
+.batch-input pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.9;
+  color: #cad7b8;
+  max-height: 250px;
+  overflow: auto;
+}
 .batch-review p {
   color: #b3bfa2;
   font-size: 12px;

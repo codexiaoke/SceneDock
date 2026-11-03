@@ -450,6 +450,11 @@ function PlanEditor({
                 ))}
               </select>
             </Field>
+            {workflow && (
+              <p className="studio-help">
+                使用“{workflow.data.title}”的 v{workflow.revision}，输入绑定按这个准确版本保存。
+              </p>
+            )}
             <button className="text-button" onClick={() => setWorkflowImport(true)}>
               <Plus size={13} />
               导入原始 API 图
