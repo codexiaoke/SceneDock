@@ -1,6 +1,7 @@
 import { Select, SelectOption } from './components/Select.js';
 import { FileInput, Form } from './components/Inputs.js';
 import { VideoPlayer } from './components/MediaPlayer.js';
+import { CanvasMenu } from './components/CanvasMenu.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
@@ -85,7 +86,9 @@ type SidePanel = { kind: 'production' | 'review' | 'tasks' | 'recycle'; id?: str
 
 const nodeTypes = { workspace: WorkspaceNode };
 const panButtons = [1, 2];
+const handPanButtons = [0, 1, 2];
 const mutationId = () => crypto.randomUUID();
+type CanvasPoint = { x: number; y: number };
 function mergeNode(old: NodeRecord | undefined, next: NodeRecord): NodeRecord {
   if (!old) return next;
   return {
@@ -109,11 +112,18 @@ export function App() {
     [newCanvas, setNewCanvas] = useState(false),
     [canvasTitle, setCanvasTitle] = useState('');
   const [importing, setImporting] = useState<'image' | 'video' | null>(null),
+    [importPosition, setImportPosition] = useState<CanvasPoint>(),
     [file, setFile] = useState<File>(),
     [role, setRole] = useState<'character' | 'scene' | 'prop'>('character'),
     [targetPlan, setTargetPlan] = useState('');
   const [history, setHistory] = useState<{ node: NodeRecord; entries: HistoryRecord[] }>(),
     [compare, setCompare] = useState(false);
+  const canvasElement = useRef<HTMLElement>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    screen: CanvasPoint;
+    position: CanvasPoint;
+    canvasId: string;
+  }>();
   const state = useRef(snapshot),
     dirty = useRef(dirtyIds),
     dragging = useRef(new Map<string, number>()),
@@ -347,6 +357,10 @@ export function App() {
     [],
   );
   const canvasId = snapshot?.canvas.id;
+  useEffect(
+    () => setContextMenu(undefined),
+    [canvasId, view, panel, settings, importing, picker, newCanvas],
+  );
   useEffect(() => {
     if (canvasId) {
       const params = new URLSearchParams({ canvas: canvasId });
@@ -500,6 +514,12 @@ export function App() {
       if (![viewport.x, viewport.y, viewport.zoom].every(Number.isFinite)) return;
       const s = state.current;
       if (!s) return;
+      if (
+        viewport.x === s.canvas.viewport.x &&
+        viewport.y === s.canvas.viewport.y &&
+        viewport.zoom === s.canvas.viewport.zoom
+      )
+        return;
       void busy(() =>
         call('layout_update', {
           mutationId: mutationId(),
@@ -553,28 +573,32 @@ export function App() {
     revealNode(node);
     return node;
   };
-  const addPlan = () => {
-    void createNode({
-      kind: 'plan',
-      title: '新方案',
-      prompt: '',
-      model: 'seedance-2.5',
-      duration: null,
-      aspectRatio: '16:9',
-      referenceNodeIds: [],
-      libraryReferences: [],
-    })
+  const addPlan = (position?: CanvasPoint) => {
+    void createNode(
+      {
+        kind: 'plan',
+        title: '新方案',
+        prompt: '',
+        model: 'seedance-2.5',
+        duration: null,
+        aspectRatio: '16:9',
+        referenceNodeIds: [],
+        libraryReferences: [],
+      },
+      position,
+    )
       .then((node) => {
         if (node) openPanel({ kind: 'production', id: node.id });
       })
       .catch(report);
   };
-  const addNote = (body = '') => {
-    void createNode({ kind: 'note', title: '片段想法', body }).catch(report);
+  const addNote = (body = '', position?: CanvasPoint) => {
+    void createNode({ kind: 'note', title: '片段想法', body }, position).catch(report);
   };
   const plans = snapshot?.nodes.filter((n) => n.content.kind === 'plan') ?? [],
     candidates = snapshot?.nodes.filter((n) => n.content.kind === 'candidate') ?? [];
-  const openImport = (kind: 'image' | 'video') => {
+  const openImport = (kind: 'image' | 'video', position?: CanvasPoint) => {
+    setImportPosition(position);
     setImporting(kind);
     setFile(undefined);
     setTargetPlan(selectedIds.find((id) => plans.some((n) => n.id === id)) ?? plans[0]?.id ?? '');
@@ -591,6 +615,7 @@ export function App() {
       if (media) {
         event.preventDefault();
         setFile(media);
+        setImportPosition(undefined);
         setImporting(media.type.startsWith('video/') ? 'video' : 'image');
         setTargetPlan(plans[0]?.id ?? '');
         return;
@@ -866,6 +891,21 @@ export function App() {
       </main>
     );
   const busyEditing = dirtyIds.size > 0 || pending > 0 || panelDirty || editingDirty || seriesDirty;
+  const showCanvasMenu = (point: CanvasPoint) => {
+    if (!state.current || view !== 'canvas') return;
+    setContextMenu({
+      screen: point,
+      position: flow.screenToFlowPosition(point),
+      canvasId: state.current.canvas.id,
+    });
+  };
+  const addFromMenu = (kind: 'note' | 'plan' | 'image' | 'video') => {
+    if (!contextMenu || contextMenu.canvasId !== state.current?.canvas.id || busyEditing || !online)
+      return;
+    if (kind === 'note') addNote('', contextMenu.position);
+    else if (kind === 'plan') addPlan(contextMenu.position);
+    else openImport(kind, contextMenu.position);
+  };
   const placeAsset = async (asset: RecordOf<'asset'>) => {
     if (project && !project.data.canvasIds.includes(snapshot.canvas.id))
       throw Error('请先打开这个 IP 的制作画布，再放入素材。');
@@ -1135,8 +1175,19 @@ export function App() {
           />
         </div>
         <main
+          ref={canvasElement}
+          tabIndex={0}
+          aria-label="自由画布"
           className="canvas-shell"
           style={view === 'canvas' ? undefined : { display: 'none' }}
+          onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+              event.preventDefault();
+              const rect = event.currentTarget.getBoundingClientRect();
+              showCanvasMenu({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+            }
+          }}
           onDragOver={(event) => {
             if (event.dataTransfer.types.includes('Files')) event.preventDefault();
           }}
@@ -1145,6 +1196,7 @@ export function App() {
             if (dropped) {
               event.preventDefault();
               setFile(dropped);
+              setImportPosition(flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
               setImporting(dropped.type.startsWith('video/') ? 'video' : 'image');
               setTargetPlan(plans[0]?.id ?? '');
             }
@@ -1159,7 +1211,7 @@ export function App() {
             maxZoom={VIEWPORT_ZOOM.max}
             deleteKeyCode={null}
             selectionOnDrag={tool === 'select'}
-            panOnDrag={tool === 'hand' ? true : panButtons}
+            panOnDrag={tool === 'hand' ? handPanButtons : panButtons}
             selectionKeyCode="Shift"
             multiSelectionKeyCode="Shift"
             zoomOnDoubleClick={false}
@@ -1169,6 +1221,19 @@ export function App() {
             onNodeDragStart={onNodeDragStart}
             onNodeDragStop={onNodeDragStop}
             onMoveEnd={onMoveEnd}
+            onMoveStart={() => setContextMenu(undefined)}
+            onPaneClick={() => setContextMenu(undefined)}
+            onPaneContextMenu={(event) => {
+              if (
+                event.target instanceof Element &&
+                event.target.closest(
+                  '.react-flow__node,.react-flow__edge,.react-flow__panel,input,textarea,button,video,[contenteditable]',
+                )
+              )
+                return;
+              event.preventDefault();
+              showCanvasMenu({ x: event.clientX, y: event.clientY });
+            }}
           >
             <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#343636" />
             <Panel position="top-left" className="canvas-caption">
@@ -1282,7 +1347,7 @@ export function App() {
               <Hand size={20} />
             </button>
             <span />
-            <button aria-label="新建方案" data-tooltip="新建生成方案" onClick={addPlan}>
+            <button aria-label="新建方案" data-tooltip="新建生成方案" onClick={() => addPlan()}>
               <Plus size={22} />
             </button>
             <button aria-label="新建文字" data-tooltip="添加文字" onClick={() => addNote()}>
@@ -1307,7 +1372,7 @@ export function App() {
               <h1>把想法，放到画布上。</h1>
               <p>整理文字与参考素材，写下方案，留住每一次试验。</p>
               <div className="empty-actions">
-                <button className="primary" onClick={addPlan}>
+                <button className="primary" onClick={() => addPlan()}>
                   <Plus size={16} />
                   新建方案
                 </button>
@@ -1318,6 +1383,41 @@ export function App() {
               </div>
               <small>手动创作，直接保存。与外部客户端共用同一张画布。</small>
             </div>
+          )}
+          {contextMenu && view === 'canvas' && contextMenu.canvasId === canvasId && (
+            <CanvasMenu
+              x={contextMenu.screen.x}
+              y={contextMenu.screen.y}
+              onClose={() => setContextMenu(undefined)}
+              restoreFocus={() => canvasElement.current?.focus({ preventScroll: true })}
+              items={[
+                {
+                  label: '新建文字',
+                  icon: <FileText size={16} />,
+                  disabled: busyEditing || !online,
+                  onSelect: () => addFromMenu('note'),
+                },
+                {
+                  label: '新建生成方案',
+                  icon: <Clapperboard size={16} />,
+                  disabled: busyEditing || !online,
+                  onSelect: () => addFromMenu('plan'),
+                },
+                {
+                  label: '导入参考图片',
+                  icon: <ImagePlus size={16} />,
+                  disabled: busyEditing || !online,
+                  onSelect: () => addFromMenu('image'),
+                },
+                {
+                  label: '导入视频候选',
+                  icon: <Film size={16} />,
+                  disabled: busyEditing || !online || !plans.length,
+                  hint: plans.length ? undefined : '先建立一个生成方案',
+                  onSelect: () => addFromMenu('video'),
+                },
+              ]}
+            />
           )}
           <AnimatePresence>
             {selectedIds.length > 0 && (
@@ -1521,6 +1621,7 @@ export function App() {
                             mediaId: media.id,
                             planNodeId: targetPlan,
                           },
+                      importPosition,
                     );
                     if (node)
                       setSnapshot(

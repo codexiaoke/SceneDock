@@ -409,6 +409,60 @@ input.ui-checkbox:disabled {
     translate: 0 0;
   }
 }
+.canvas-context-menu {
+  position: fixed;
+  z-index: 1000;
+  width: min(236px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid #4a5142;
+  border-radius: 12px;
+  background: #252824;
+  box-shadow:
+    0 16px 44px #0008,
+    0 2px 8px #0004;
+  outline: none;
+  animation: control-enter 0.12s ease-out;
+}
+.canvas-menu-heading {
+  padding: 8px 10px 9px;
+  font-size: 10px;
+  color: #929b86;
+  letter-spacing: 0.08em;
+}
+.canvas-context-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 40px;
+  padding: 10px;
+  gap: 11px;
+  text-align: left;
+  border-radius: 7px;
+  font-size: 13px;
+  color: #d8ddcf;
+}
+.canvas-context-menu button > svg {
+  flex: none;
+  color: #a7b895;
+}
+.canvas-context-menu button[data-active='true'] {
+  color: var(--accent);
+  background: #cde98a15;
+}
+.canvas-context-menu button span {
+  line-height: 1.5;
+}
+.canvas-context-menu button small {
+  display: block;
+  color: #9da78f;
+  margin-top: 3px;
+  font-size: 10px;
+}
+.canvas-shell:focus-visible {
+  outline: 1px solid #9fb775;
+  outline-offset: -1px;
+}
 @media (max-width: 760px) {
   .ui-media-toolbar {
     gap: 3px;
@@ -425,6 +479,9 @@ input.ui-checkbox:disabled {
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-select-menu {
+    animation: none;
+  }
+  .canvas-context-menu {
     animation: none;
   }
   .ui-select > svg,
