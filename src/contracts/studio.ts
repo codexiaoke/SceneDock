@@ -376,6 +376,8 @@ export const studioInputs = {
         .strict()
         .optional(),
       canvasId: Id.optional(),
+      seasonId: Id.nullable().optional(),
+      seriesId: Id.nullable().optional(),
     })
     .strict(),
   record_history: z

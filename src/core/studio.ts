@@ -311,6 +311,19 @@ export class Studio {
         break;
       case 'season':
         check(row.data.seriesId, 'series');
+        if (
+          this.store
+            .records()
+            .some(
+              (r) =>
+                !r.deleted &&
+                r.kind === 'episode' &&
+                r.data.seasonId === row.id &&
+                r.data.seriesId &&
+                r.data.seriesId !== row.data.seriesId,
+            )
+        )
+          fail('SERIES_IN_USE', '季仍有属于原系列的分集，不能直接更换系列。', 409);
         break;
       case 'episode': {
         if (row.data.seasonId) {
@@ -636,6 +649,15 @@ export class Studio {
               (!i.canvasId ||
                 (r.kind === 'episode' && !!r.data.canvasIds?.includes(i.canvasId)) ||
                 (r.kind === 'project' && r.data.canvasIds.includes(i.canvasId))) &&
+              (i.seasonId === undefined ||
+                (r.kind === 'episode' && r.data.seasonId === i.seasonId)) &&
+              (i.seriesId === undefined ||
+                (r.kind === 'episode' &&
+                  (r.data.seriesId ??
+                    (r.data.seasonId
+                      ? (this.store.record(r.data.seasonId) as RecordOf<'season'> | undefined)?.data
+                          .seriesId
+                      : null)) === i.seriesId)) &&
               (!i.relation || this.matchesRelation(r, i.relation)) &&
               (!i.after || r.id > i.after) &&
               i.tags.every((t) => r.data.tags.includes(t)) &&

@@ -338,3 +338,107 @@ test('分集固定造型版本、人物阶段状态与编排关联；引用阻�
     '旧造型',
   );
 });
+
+test('分季筛选兼容未归系列草稿，季迁移与创建画布失败均不破坏现有关联', async (t) => {
+  const f = await setup(t),
+    b = f.current.backend;
+  const ip = await b.execute('ip_create', {
+    mutationId: uuid(),
+    projectId: uuid(),
+    seriesId: uuid(),
+    title: '约束IP',
+    description: '',
+    premise: '',
+  });
+  const base = { ...common, title: '草稿', seasonId: null, order: 0, synopsis: '' };
+  const orphan = await b.execute('episode_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: ip.project.id,
+    expectedRevision: 0,
+    data: base,
+  });
+  const loose = await b.execute('episode_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: ip.project.id,
+    expectedRevision: 0,
+    data: { ...base, seriesId: ip.series.id },
+  });
+  assert.deepEqual(
+    (
+      await b.execute('library_search', {
+        kind: 'episode',
+        projectId: ip.project.id,
+        seasonId: null,
+        seriesId: null,
+      })
+    ).items.map((r) => r.id),
+    [orphan.id],
+  );
+  assert.deepEqual(
+    (
+      await b.execute('library_search', {
+        kind: 'episode',
+        projectId: ip.project.id,
+        seasonId: null,
+        seriesId: ip.series.id,
+      })
+    ).items.map((r) => r.id),
+    [loose.id],
+  );
+  const season = await b.execute('season_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: ip.project.id,
+    expectedRevision: 0,
+    data: { ...common, title: '季', seriesId: ip.series.id, order: 0, arc: '' },
+  });
+  await b.execute('episode_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: ip.project.id,
+    expectedRevision: 0,
+    data: { ...base, seasonId: season.id, seriesId: ip.series.id },
+  });
+  const branch = await b.execute('series_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: ip.project.id,
+    expectedRevision: 0,
+    data: { ...common, title: '支线', premise: '' },
+  });
+  await assert.rejects(
+    b.execute('season_save', {
+      mutationId: uuid(),
+      id: season.id,
+      projectId: ip.project.id,
+      expectedRevision: season.revision,
+      data: { ...season.data, seriesId: branch.id },
+    }),
+    { code: 'SERIES_IN_USE' },
+  );
+  const ids: string[] = [];
+  for (let n = 0; n < 100; n++)
+    ids.push(
+      (await b.execute('canvas_create', { mutationId: uuid(), title: '已有关联' })).canvas.id,
+    );
+  const project = await b.execute('project_save', {
+    mutationId: uuid(),
+    id: ip.project.id,
+    projectId: null,
+    expectedRevision: ip.project.revision,
+    data: { ...ip.project.data, canvasIds: ids },
+  });
+  await assert.rejects(
+    b.execute('episode_canvas_create', {
+      mutationId: uuid(),
+      project: { id: project.id, revision: project.revision },
+      episode: { id: loose.id, revision: loose.revision },
+      title: '超出容量的画布',
+    }),
+  );
+  assert.equal((await b.execute('canvas_list', {})).length, 100);
+  assert.deepEqual(await b.execute('record_read', { id: project.id }), project);
+  assert.deepEqual(await b.execute('record_read', { id: loose.id }), loose);
+});
