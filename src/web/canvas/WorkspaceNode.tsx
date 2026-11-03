@@ -16,6 +16,7 @@ import {
 import type { NodeData, NodeRecord } from '../../contracts/workspace.js';
 import { useActions } from './context.js';
 import { ApiError } from '../client/api.js';
+import { withoutNodeReference } from './references.js';
 
 export type FlowNode = Node<{ record: NodeRecord }, 'workspace'>;
 
@@ -226,10 +227,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                       <button
                         aria-label={`移除引用${ref?.content.title}`}
                         onClick={() => {
-                          draft.change({
-                            ...content,
-                            referenceNodeIds: content.referenceNodeIds.filter((x) => x !== id),
-                          });
+                          draft.change(withoutNodeReference(content, id, actions.snapshot.nodes));
                           void draft.save();
                         }}
                       >

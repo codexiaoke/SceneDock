@@ -36,6 +36,7 @@ import { Busy, Empty, ErrorMessage, Field, FormDialog } from './ui.js';
 import { AssetPicker, AssetImport } from './Library.js';
 import { TaskDetails } from './Tasks.js';
 import { Modal } from '../components/Modal.js';
+import { withoutLibraryReference } from '../canvas/references.js';
 
 type Plan = Extract<NodeData, { kind: 'plan' }>;
 export function Production({
@@ -193,7 +194,7 @@ function PlanEditor({
       return;
     }
     if (references.some((r) => r.id === asset.id))
-      change({ libraryReferences: references.filter((r) => r.id !== asset.id) });
+      change(withoutLibraryReference(p, asset.id, snapshot.nodes));
     else {
       if (assets.value?.some((a) => a.data.mediaId === asset.data.mediaId)) {
         notify('同一张图片只需引用一次。');
@@ -382,15 +383,7 @@ function PlanEditor({
                   </button>
                   <button
                     aria-label={`移除参考 ${i + 1}`}
-                    onClick={() =>
-                      provider?.kind === 'comfy'
-                        ? configure({
-                            comfyValues: generation.comfyValues.filter(
-                              (v) => v.type !== 'image' || v.asset.id !== ref.id,
-                            ),
-                          })
-                        : change({ libraryReferences: references.filter((r) => r.id !== ref.id) })
-                    }
+                    onClick={() => change(withoutLibraryReference(p, ref.id, snapshot.nodes))}
                   >
                     <X size={13} />
                   </button>
