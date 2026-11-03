@@ -442,6 +442,13 @@ export class Studio {
     )
       fail('ASSET_IMMUTABLE', '图片候选的文件与来源不可替换。');
     this.store.saveRecord(row as StudioRecord);
+    if (row.kind === 'project') {
+      const ids = [
+        ...row.data.canvasIds,
+        ...(previous?.kind === 'project' ? previous.data.canvasIds : []),
+      ];
+      for (const canvasId of new Set(ids)) this.workspace.validateCanvas(canvasId);
+    }
     return row;
   }
   execute<K extends StudioOperation>(
@@ -587,6 +594,26 @@ export class Studio {
           if (used.some((id) => ids.has(id)))
             fail('TASK_IN_USE', '活动或未知提交仍引用这些资料，请先处理任务状态。', 409);
         }
+        for (const canvas of this.store.canvases())
+          for (const node of this.store.nodes(canvas.id)) {
+            const c = node.content,
+              refs =
+                c.kind === 'asset'
+                  ? c.libraryAsset
+                    ? [c.libraryAsset]
+                    : []
+                  : c.kind === 'plan'
+                    ? [
+                        ...(c.libraryReferences ?? []),
+                        ...(c.generation?.workflow ? [c.generation.workflow] : []),
+                        ...(c.generation?.comfyValues.flatMap((v) =>
+                          v.type === 'image' ? [v.asset] : [],
+                        ) ?? []),
+                      ]
+                    : [];
+            if (refs.some((r) => ids.has(r.id)))
+              fail('IN_USE', '资料仍被画布方案或素材引用，请先解除使用关系。', 409);
+          }
         const rows = i.targets.map((t) => {
           const r = this.store.record(t.id);
           if (!r || r.deleted || r.revision !== t.revision)

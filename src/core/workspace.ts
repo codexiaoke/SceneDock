@@ -94,6 +94,22 @@ export class Workspace {
       );
   }
   private validateContent(canvasId: string, content: NodeData, existing?: NodeRecord) {
+    const owner = this.store
+      .records()
+      .find((r) => !r.deleted && r.kind === 'project' && r.data.canvasIds.includes(canvasId));
+    const requireRecord = (id: string, revision: number, kind: string) => {
+      const ref = this.store.record(id, revision);
+      if (!ref || ref.deleted || ref.kind !== kind)
+        throw new DomainError('REFERENCE_NOT_FOUND', '素材库引用版本不存在。');
+      if (ref.projectId !== null && ref.projectId !== owner?.id)
+        throw new DomainError('REFERENCE_SCOPE', '引用属于其他作品。');
+      return ref;
+    };
+    if (content.kind === 'asset' && content.libraryAsset) {
+      const ref = requireRecord(content.libraryAsset.id, content.libraryAsset.revision, 'asset');
+      if (ref.kind !== 'asset' || ref.data.mediaId !== content.mediaId)
+        throw new DomainError('MEDIA_MISMATCH', '画布图片与素材库文件不一致。');
+    }
     if (existing && content.kind !== existing.content.kind)
       throw new DomainError('NODE_TYPE', '节点类型不能通过编辑改变。');
     if (content.kind === 'asset' || content.kind === 'candidate') {
@@ -103,6 +119,22 @@ export class Workspace {
         throw new DomainError('MEDIA_TYPE', '参考素材须为独立图片，视频只能作为候选。');
     }
     if (content.kind === 'plan') {
+      if (content.libraryReferences) {
+        if (
+          new Set(content.libraryReferences.map((r) => r.id)).size !==
+          content.libraryReferences.length
+        )
+          throw new DomainError('DUPLICATE_REFERENCE', '素材库参考不能重复。');
+        for (const r of content.libraryReferences) requireRecord(r.id, r.revision, 'asset');
+      }
+      if (content.generation) {
+        const g = content.generation;
+        if (g.providerId && !this.store.providerRecord(g.providerId))
+          throw new DomainError('PROVIDER_NOT_FOUND', '渠道不存在。');
+        if (g.workflow) requireRecord(g.workflow.id, g.workflow.revision, 'workflow');
+        for (const v of g.comfyValues)
+          if (v.type === 'image') requireRecord(v.asset.id, v.asset.revision, 'asset');
+      }
       if (new Set(content.referenceNodeIds).size !== content.referenceNodeIds.length)
         throw new DomainError('DUPLICATE_REFERENCE', '参考节点不能重复。');
       for (const id of content.referenceNodeIds) {
@@ -135,6 +167,9 @@ export class Workspace {
       actor,
       createdAt: node.updatedAt,
     });
+  }
+  validateCanvas(canvasId: string) {
+    for (const node of this.store.nodes(canvasId)) this.validateContent(canvasId, node.content);
   }
   private changed(
     canvasId: string,

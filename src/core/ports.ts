@@ -9,6 +9,11 @@ import type {
 } from '../contracts/workspace.js';
 
 export interface WorkspaceStore {
+  record(id: string, revision?: number): import('../contracts/studio.js').StudioRecord | undefined;
+  records(): import('../contracts/studio.js').StudioRecord[];
+  providerRecord(
+    id: string,
+  ): import('zod').infer<typeof import('../contracts/production.js').Provider> | undefined;
   transaction<T>(work: () => T): T;
   canvases(): CanvasRecord[];
   canvas(id: string): CanvasRecord | undefined;

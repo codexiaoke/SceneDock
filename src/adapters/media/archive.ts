@@ -126,6 +126,29 @@ export class ProjectArchive {
         'ARCHIVE_HISTORICAL_SCOPE',
         '历史版本含已移出作品的画布，请使用完整工作区备份保存这些历史。',
       );
+    for (const canvas of canvases)
+      for (const node of canvas.nodes)
+        for (const content of [node.node.content, ...node.history.map((h) => h.content)]) {
+          const refs =
+            content.kind === 'asset'
+              ? content.libraryAsset
+                ? [content.libraryAsset]
+                : []
+              : content.kind === 'plan'
+                ? [
+                    ...(content.libraryReferences ?? []),
+                    ...(content.generation?.workflow ? [content.generation.workflow] : []),
+                    ...(content.generation?.comfyValues.flatMap((v) =>
+                      v.type === 'image' ? [v.asset] : [],
+                    ) ?? []),
+                  ]
+                : [];
+          for (const ref of refs) {
+            const r = this.store.record(ref.id);
+            if (!r) fail('ARCHIVE_REFERENCE', '画布引用资料缺失。');
+            chosen.set(r.id, r);
+          }
+        }
     // 全局风格/素材依赖随作品包冻结保存；不会携带其他作品。
     let added = true;
     while (added) {
@@ -204,6 +227,11 @@ export class ProjectArchive {
       tasks.flatMap((t) => (t.snapshot.kind === 'export' ? [] : [t.snapshot.providerId])),
     );
     const artifactIds = new Set(tasks.flatMap((t) => (t.artifactId ? [t.artifactId] : [])));
+    for (const c of canvases)
+      for (const n of c.nodes)
+        for (const data of [n.node.content, ...n.history.map((h) => h.content)])
+          if (data.kind === 'plan' && data.generation?.providerId)
+            providerIds.add(data.generation.providerId);
     const artifacts = [];
     for (const id of artifactIds) {
       const record = Artifact.parse(this.store.durable('artifact', id)),
@@ -429,6 +457,16 @@ export class ProjectArchive {
             fail('ARCHIVE_EVIDENCE', '审片来源摘要不匹配。');
         this.store.saveDurable('evidence', e.id, { sources: e.sources });
       }
+      for (const p of bundle.providers) {
+        const existing = this.store.durable('provider', p.id);
+        if (!existing)
+          this.store.saveDurable('provider', p.id, { ...p, enabled: false, hasCredential: false });
+        else if (
+          Provider.parse(existing).baseUrl !== p.baseUrl ||
+          Provider.parse(existing).kind !== p.kind
+        )
+          fail('ARCHIVE_PROVIDER_CONFLICT', '渠道标识属于其他连接配置。', 409);
+      }
       for (const row of this.store.records().filter((r) => recordIds.has(r.id) && !r.deleted))
         this.studio.validate(row);
       for (const c of bundle.canvases)
@@ -455,16 +493,7 @@ export class ProjectArchive {
           )
             fail('ARCHIVE_REFERENCE', '媒体或方案引用无效。');
         }
-      for (const p of bundle.providers) {
-        const existing = this.store.durable('provider', p.id);
-        if (!existing)
-          this.store.saveDurable('provider', p.id, { ...p, enabled: false, hasCredential: false });
-        else if (
-          Provider.parse(existing).baseUrl !== p.baseUrl ||
-          Provider.parse(existing).kind !== p.kind
-        )
-          fail('ARCHIVE_PROVIDER_CONFLICT', '渠道标识属于其他连接配置。', 409);
-      }
+      for (const c of bundle.canvases) this.studio.workspace.validateCanvas(c.canvas.id);
       for (const task of bundle.tasks) {
         if (this.store.durable('task', task.id)) fail('ARCHIVE_CONFLICT', '任务标识已存在。', 409);
         if (hashSnapshot(task.snapshot) !== task.snapshotHash)

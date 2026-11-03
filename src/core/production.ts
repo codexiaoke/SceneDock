@@ -63,7 +63,41 @@ export class Production {
     this.store.saveDurable('task', next.id, next);
     return next;
   }
+  private checkDraft(snapshot: TaskRecord['snapshot']) {
+    if (snapshot.kind === 'export') return;
+    const version = this.store.nodeVersion(snapshot.plan.id, snapshot.plan.revision);
+    if (version?.content.kind !== 'plan') fail('PLAN_REQUIRED', '方案版本不存在。');
+    const plan = version.content;
+    if (
+      plan.libraryReferences &&
+      hash(plan.libraryReferences) !== hash(snapshot.references.map((r) => r.asset))
+    )
+      fail('PLAN_REFERENCE_CONFLICT', '生成参考与保存的方案不一致，请先保存修改。', 409);
+    const g = plan.generation;
+    if (!g) return;
+    if (g.providerId !== snapshot.providerId)
+      fail('PLAN_PARAMETER_CONFLICT', '生成渠道与保存方案不一致。', 409);
+    if (snapshot.kind === 'video') {
+      const p = snapshot.parameters;
+      if (
+        plan.model !== p.model ||
+        plan.duration !== p.duration ||
+        plan.aspectRatio !== p.ratio ||
+        g.modelId !== p.modelId ||
+        g.resolution !== p.resolution ||
+        g.audio !== p.audio ||
+        g.watermark !== p.watermark ||
+        g.tempo !== snapshot.tempo
+      )
+        fail('PLAN_PARAMETER_CONFLICT', '执行参数与保存方案不一致，请先保存修改。', 409);
+    } else if (
+      hash(g.workflow) !== hash(snapshot.workflow) ||
+      hash(g.comfyValues) !== hash(snapshot.values)
+    )
+      fail('PLAN_PARAMETER_CONFLICT', '原图输入与保存方案不一致。', 409);
+  }
   private create(snapshot: TaskRecord['snapshot']) {
+    this.checkDraft(snapshot);
     const task = Task.parse({
       id: randomUUID(),
       revision: 1,
@@ -83,6 +117,7 @@ export class Production {
     return task;
   }
   private async validateSnapshot(task: TaskRecord) {
+    this.checkDraft(task.snapshot);
     const s = task.snapshot;
     if (hash(s) !== task.snapshotHash) fail('SNAPSHOT_HASH', '任务快照摘要不匹配。');
     if (s.kind === 'export') {

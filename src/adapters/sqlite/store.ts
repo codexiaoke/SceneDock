@@ -1,3 +1,4 @@
+import { Provider } from '../../contracts/production.js';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { chmod } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
@@ -75,6 +76,10 @@ export class SqliteStore implements WorkspaceStore {
           'CREATE TABLE activity (sequence INTEGER PRIMARY KEY AUTOINCREMENT, record TEXT NOT NULL); PRAGMA user_version=3;',
         ),
       );
+  }
+  providerRecord(id: string) {
+    const raw = this.durable('provider', id);
+    return raw ? Provider.parse(raw) : undefined;
   }
   transaction<T>(work: () => T): T {
     const level = this.depth;

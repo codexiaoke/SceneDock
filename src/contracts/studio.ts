@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { Id, Model, Position, CanvasNode, Media } from './workspace.js';
 
-export const Revision = z.number().int().nonnegative();
+import { Revision, Ref } from './common.js';
+export { Revision, Ref } from './common.js';
 const Title = z.string().trim().min(1).max(120);
 const Text = z.string().max(100000);
 const ShortText = z.string().max(20000);
-export const Ref = z.object({ id: Id, revision: Revision }).strict();
 const Tags = z.array(z.string().trim().min(1).max(40)).max(40);
 const Common = {
   title: Title,

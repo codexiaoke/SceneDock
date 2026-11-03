@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-export const Id = z.string().uuid();
-const Revision = z.number().int().nonnegative();
+import { Id, Revision, Ref } from './common.js';
+import { Model, GenerationDraft, Parameters } from './generation.js';
+export { Id, Ref } from './common.js';
+export { Model } from './generation.js';
 const Title = z.string().trim().min(1).max(120);
-export const Model = z.enum(['seedance-2.0', 'seedance-fast', 'seedance-mini', 'seedance-2.5']);
 export const Position = z
   .object({
     x: z.number().finite().min(-100000).max(100000),
@@ -20,6 +21,7 @@ export const AssetContent = z
     title: Title,
     mediaId: Id,
     role: z.enum(['character', 'scene', 'prop']),
+    libraryAsset: Ref.optional(),
   })
   .strict();
 export const PlanContent = z
@@ -29,8 +31,10 @@ export const PlanContent = z
     prompt: z.string().max(20000),
     model: Model.nullable(),
     duration: z.number().int().min(1).max(15).nullable(),
-    aspectRatio: z.enum(['16:9', '9:16', '1:1']),
+    aspectRatio: Parameters.shape.ratio,
     referenceNodeIds: z.array(Id).max(16),
+    libraryReferences: z.array(Ref).max(30).optional(),
+    generation: GenerationDraft.optional(),
   })
   .strict();
 export const CandidateContent = z
@@ -44,7 +48,9 @@ export const NodeContent = z.discriminatedUnion('kind', [
 ]);
 export const NodePatch = z.discriminatedUnion('kind', [
   NoteContent.partial().required({ kind: true }),
-  AssetContent.pick({ kind: true, title: true }).partial().required({ kind: true }),
+  AssetContent.pick({ kind: true, title: true, libraryAsset: true })
+    .partial()
+    .required({ kind: true }),
   PlanContent.partial().required({ kind: true }),
   CandidateContent.pick({ kind: true, title: true }).partial().required({ kind: true }),
 ]);
