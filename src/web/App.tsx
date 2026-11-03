@@ -371,20 +371,24 @@ export function App() {
     }
   }, [view, canvasId, project?.id, focusedEpisode?.id]);
   useEffect(() => {
-    if (!canvasId) return;
+    if (!canvasId || view !== 'canvas') return;
     let stream: EventSource | undefined,
       disposed = false,
-      connectionLost = false;
+      connectionLost = false,
+      attempt = 0;
     const notifyConnectionLost = () => {
       if (disposed || connectionLost) return;
       connectionLost = true;
       toast('同步连接已中断，正在重连。');
     };
     const connect = async () => {
+      if (disposed || document.hidden) return;
+      const ticket = ++attempt;
       try {
         const bootstrap = await fetch('/api/bootstrap');
         if (!bootstrap.ok) throw new Error('服务未就绪');
       } catch {
+        if (disposed || document.hidden || ticket !== attempt) return;
         notifyConnectionLost();
         if (!disposed)
           timer = setTimeout(() => {
@@ -392,7 +396,7 @@ export function App() {
           }, 1500);
         return;
       }
-      if (disposed) return;
+      if (disposed || document.hidden || ticket !== attempt) return;
       stream = new EventSource(
         `/api/events?canvasId=${canvasId}&after=${state.current?.sequence ?? 0}`,
       );
@@ -416,13 +420,22 @@ export function App() {
       };
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const onVisibility = () => {
+      attempt++;
+      clearTimeout(timer);
+      stream?.close();
+      if (!document.hidden) void connect();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     void connect();
     return () => {
       disposed = true;
+      attempt++;
+      document.removeEventListener('visibilitychange', onVisibility);
       clearTimeout(timer);
       stream?.close();
     };
-  }, [canvasId, applyChange, toast]);
+  }, [canvasId, view, applyChange, toast]);
   useEffect(() => {
     if (!snapshot) return;
     setFlowNodes((previous) => {

@@ -9,7 +9,8 @@ import {
 } from 'react';
 import { z } from 'zod';
 import { SceneDockClient } from '../../client/client.js';
-import { Activity, type KindName, type RecordOf } from '../../contracts/studio.js';
+import { type KindName, type RecordOf } from '../../contracts/studio.js';
+import { watchActivity } from '../client/activity.js';
 import type { TaskRecord } from '../../contracts/production.js';
 import { Provider, TaskSummary } from '../../contracts/production.js';
 import type { Input, Output } from '../../contracts/api.js';
@@ -89,57 +90,29 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   }, []);
   const refresh = useCallback(() => setEpoch((n) => n + 1), []);
   useEffect(() => {
-    let disposed = false,
-      stream: EventSource | undefined,
-      cursor = 0,
-      reconnect: ReturnType<typeof setTimeout> | undefined,
-      update: ReturnType<typeof setTimeout> | undefined;
-    const connect = async () => {
-      try {
-        const r = await fetch('/api/bootstrap');
-        if (!r.ok) throw new Error('本机服务未就绪');
-        if (disposed) return;
-        stream = new EventSource(`/api/activity?after=${cursor}`);
-        stream.onopen = () => {
-          setOnline(true);
-          refresh();
-        };
-        stream.onmessage = (e) => {
-          try {
-            const event = Activity.parse(JSON.parse(e.data));
-            if (event.sequence <= cursor) return;
-            cursor = event.sequence;
-            clearTimeout(update);
-            update = setTimeout(() => {
-              if (!disposed) refresh();
-            }, 160);
-          } catch {
-            notify('同步数据未通过校验，请重新连接。');
+    let ready = false;
+    const stop = watchActivity({
+      read: async (after, signal) => {
+        try {
+          if (!ready) {
+            const r = await fetch('/api/bootstrap', { signal });
+            if (!r.ok) throw new Error('本机服务未就绪');
+            ready = true;
           }
-        };
-        stream.onerror = () => {
-          stream?.close();
-          if (!disposed) {
-            setOnline(false);
-            reconnect = setTimeout(() => void connect(), 1500);
-          }
-        };
-      } catch {
-        if (!disposed) {
-          setOnline(false);
-          reconnect = setTimeout(() => void connect(), 1500);
+          return await api.call('activity_read', { after, limit: 200 }, signal);
+        } catch (error) {
+          ready = false;
+          throw error;
         }
-      }
-    };
-    void connect();
+      },
+      refresh,
+      online: setOnline,
+    });
     return () => {
-      disposed = true;
-      stream?.close();
-      clearTimeout(reconnect);
-      clearTimeout(update);
+      stop();
       clearTimeout(noticeTimer.current);
     };
-  }, [refresh, notify]);
+  }, [refresh]);
   return (
     <Context.Provider value={{ epoch, online, notify, refresh }}>
       {children}
