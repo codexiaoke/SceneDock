@@ -69,7 +69,7 @@ export function AssetImport({
   });
   const formats = {
     character: '左侧脸部大特写，右侧正、侧、背完整全身三视图',
-    scene: '同一地点、无人静态的 2×2 空间四宫格',
+    scene: '单幅无人空间全景，需要时补充独立角度',
     prop: '单独展示的道具，不混入人物或分镜',
   };
   return (

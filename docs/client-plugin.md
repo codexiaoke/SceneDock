@@ -1,6 +1,6 @@
 # 客户端插件与创作技能
 
-日期：2026-11-03；仓库/发行包与插件技能资源版本：0.5.3。
+日期：2026-11-03；仓库/发行包与插件技能资源版本：0.5.4。
 
 本轮只更新已启用的插件资源，正在运行的0.5.2主服务保持不重启；业务契约未改变，当前会话连接继续可用。
 
@@ -9,13 +9,13 @@
 已安装 SceneDock 后，一条命令导出独立本地市场目录：
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.3"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.4"
 ```
 
 使用当前支持本地市场的 Codex 客户端添加该目录，例如已核对当前本机 CLI 提供：
 
 ```sh
-codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.3"
+codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.4"
 codex plugin add scenedock@scenedock-local
 ```
 
@@ -38,6 +38,9 @@ codex plugin add scenedock@scenedock-local
       scenedock-visual-assets/
       scenedock-seedance-video/
       scenedock-video-review/
+      sd2-pe/                   官方2.0原文与本项目接入入口
+      sd25-pe/                  官方2.5原文与本项目接入入口
+      upstream.lock.json        来源、版本、安装器信息与字节摘要
       _shared/                  按需读取的规则、模型分支与媒体助手
 ```
 
@@ -55,18 +58,22 @@ codex plugin add scenedock@scenedock-local
 | [人物与场景素材](../skills/scenedock-visual-assets/SKILL.md) | 保存真实生图提示，客户端生成/编辑，查看原图，导入和绑定用途      |
 | [Seedance 视频](../skills/scenedock-seedance-video/SKILL.md) | 按2.0系列或2.5成文，稳定素材标签、显式参数、冻结方案与执行边界   |
 | [审片与剪辑](../skills/scenedock-video-review/SKILL.md)      | 实际视频和原声、准确候选问题、返修复查、采用与编排导出           |
+| [官方2.0接入](../skills/sd2-pe/SKILL.md)                     | 官方sd2-pe完整原文，简单/复杂路径与镜头序号；按项目输入约束适配  |
+| [官方2.5接入](../skills/sd25-pe/SKILL.md)                    | 官方sd25-pe完整原文，意图/素材职责/事件状态与干净正文；固定快照  |
 
 方法来自定向审阅 NarrativeOS 相关技能及2026-11-02的既有调研，再按 SceneDock 的真实契约独立编写；没有复制整套旧规则或旧工具。引用只涉及所需方法，不迁移作品、数据库、媒体和凭证。所有故事与声画判断仍由客户端完成，技能也不保证宿主有图像模型、播放器或本地文件执行能力。
 
 ## Seedance 与素材规范
 
-2026-11-03通过 ego-browser 重读[2.0官方指南](https://docs.volcengine.com/docs/ark/seedance-2-0-prompt-guide?lang=zh)、[2.5官方指南](https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide?lang=zh)，并核对[官方技能目录](https://docs.volcengine.com/docs/ark/ark-document-skills?lang=zh)的 sd2-pe / sd25-pe；未安装或宣称取得完整托管技能包。
+2026-11-03重读官方指南后，按[火山官方技能说明](https://docs.volcengine.com/docs/ark/ark-document-skills?lang=zh)的真实安装方式取得 `sd2-pe`、`sd25-pe`。在隔离临时目录使用固定 `skills@1.7.6` 安装，仅选这两项；原始文件逐字保存于各技能 `references/official-guide.md`，校验记录见[上游锁定文件](../skills/upstream.lock.json)。项目入口明确是本地适配，不冒充原版。官方2.5声明版本0.1.1；2.0无声明版本。未运行原文的会话自动latest升级，避免未经核对改动。
 
-- 2.0正文按镜头序号表达观看顺序，精确秒点不作为可靠控制。Fast/Mini暂以2.0方法起步，单独响应仍待实测。2.5按实际需要选择镜头顺序或整数秒区间，不固定所有任务15秒，也不强制每段逐秒切片。
-- 人物基准是同张板左侧大幅脸部特写、右侧正/侧/背完整全身三视图；场景基准是同一地点、同一时间/布置/光线的无人静态2×2，各格提供新的空间信息；道具独立。要求写进实际生图正文，并在出图后看原图核对。整板计一张图片，不裁板、拆格或重复凑数。
-- 这是项目素材规范，不能说成Seedance官方强制排版。2.0多视图风险、2.5多主体建议单独记录；官方主体多视图支持不证明无人场景四格已经专项验证，也不保证任意人数稳定。禁止自行换模型、改板式或改用人物场景合成、分镜、动作帧和视频抽帧。
-- 当前AutoDL只传文本或独立图片。官方的音视频参考、编辑/延长、首尾帧等不进入本轮适配。镜头、对白、调度、原生声音意图写成中文正文，API的时长/比例/清晰度/声音开关仍由参数传入，不套H3多字段/标签和英文模板。
-- 默认 `tempo=1.5x` 在准备时追加一次整体动作与对白节奏；正文已经有准确速度或用户另有要求时 `as-written` 保留所写要求。服务不做隐藏关键词改写，客户端检查最后的冻结正文，倍率不是效果保证或后期加速授权。
+- 2.0按事件/空间复杂度选一段或三部分结构，镜头用序号；Fast/Mini沿用方法但没有独立实测。2.5优先意图、素材职责、动作状态和结果，默认阶段，仅已有明确时间安排或用户要求卡点才使用整数秒，不由duration推导时间码。
+- 2.5不自动追加“高清、稳定、无水印、无字幕、无双胞胎”等包；2.0原文有自己的默认约束，两版分开。对白保留说话人、原句和声源，不用同音字替换；中文标签允许，不能误禁Seedance原生结构。
+- 人物保持左大脸、右正侧背完整全身；场景默认单幅无人空间全景，自然透视、主要布局与通道清楚。反打/局部独立补图并保持同一布局、光线和时点，不强制四宫格、不裁旧图或凑槽。道具按操作面独立展示。场景历史枚举 `empty-scene-2x2` 暂为协议兼容保留，不再作为新图排版要求。
+- 官方2.0拆人物板、合景及参考音视频建议不覆盖本项目约束。2.0多视图风险与2.5支持情况分别报告；当前AutoDL仍只有文本或独立图片。上游编辑/延长、关键帧、白模和全模态写法不等于接口已接入。
+- 只给真正上传的素材编号，未选本机库资产不为列排除项额外上传。参数单独保存，默认tempo=1.5x准备时只表达一次；具体节奏要求优先。保存/准备不提交付费生成。
+
+详细取舍见[官方技能适配](../skills/_shared/seedance-official.md)。本轮源码同时修正导入窗口与服务指导中的场景文字；运行中的0.5.2仍使用旧文案，本轮仅安装新版插件，不冒称网页已加载新构建。
 
 模型写法、素材要求、可用工具和证据分别有一份共享源，详见[素材规范](../skills/_shared/reference-assets.md)、[当前适配](../skills/_shared/seedance.md)、[核对记录](../skills/_shared/seedance-sources.md)。
 
@@ -99,6 +106,6 @@ scenedock media-export <媒体UUID> <新文件绝对路径>
 npm run test:codex-plugin -- /本机插件市场根目录
 ```
 
-需要本机已有 Codex CLI 且插件已安装启用。此检查启动独立的官方 app-server stdio 进程，调用 skills/list、plugin/read 和 mcpServerStatus/list，核对六项技能、MCP声明和实际工具目录；不创建聊天、启动模型回合或提交生成。它验证 Codex 加载器，SDK直连与源文件存在无法替代这项检查。它也不证明旧聊天本回合已热加载、桌面选择器已刷新或AI能自然选对技能。
+需要本机已有 Codex CLI 且插件已安装启用。此检查启动独立的官方 app-server stdio 进程，调用 skills/list、plugin/read 和 mcpServerStatus/list，核对六项创作技能、两项官方适配技能、MCP声明和实际工具目录；不创建聊天、启动模型回合或提交生成。它验证 Codex 加载器，SDK直连与源文件存在无法替代这项检查。它也不证明旧聊天本回合已热加载、桌面选择器已刷新或AI能自然选对技能。
 
 本轮视频提示与资产设计的补充依据见[调研报告](research/seedance-assets-2026-11-03.md)。新增人物、场景、道具按需设计参考和交付指导，明确声音标记、状态/空间可用性、输入规格校验缺口及肖像入口条件；没有自动改写既有方案或增加生成门槛。

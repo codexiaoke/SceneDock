@@ -61,6 +61,7 @@ export const AssetData = z
     lookId: Id.nullable(),
     source: ShortText,
     parentAssetId: Id.nullable(),
+    // empty-scene-2x2 保留旧协议标识，表示无人场景用途；新制作默认单幅全景。
     videoReference: z.enum(['character-board', 'empty-scene-2x2', 'prop', 'ineligible']),
     origin: LibraryOrigin.optional(),
   })

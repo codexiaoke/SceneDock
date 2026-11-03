@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "retrievedOn": "2026-11-03",
+  "catalogUrl": "https://docs.volcengine.com/docs/ark/ark-document-skills?lang=zh",
+  "installer": {
+    "package": "skills",
+    "version": "1.7.6",
+    "command": "npx --yes skills@1.7.6 add https://arkdocs.tos-cn-beijing.volces.com/skills/ --skill sd2-pe sd25-pe --agent codex --copy --yes"
+  },
+  "skills": {
+    "sd2-pe": {
+      "upstreamOwner": "seedance",
+      "declaredVersion": null,
+      "originalFileName": "SKILL.md",
+      "file": "sd2-pe/references/official-guide.md",
+      "sha256": "8836cdb2bc4f7d8a329c4ecd33cca19efdcfc71afdd927e8defe6e1f9a2e2b3c",
+      "bytes": 21854,
+      "installerLock": {
+        "source": "arkdocs.tos-cn-beijing.volces.com",
+        "sourceUrl": "https://arkdocs.tos-cn-beijing.volces.com/skills/",
+        "sourceType": "well-known",
+        "computedHash": "a9f0ff14f5f1c183fef3d7ecb55874a51c9177661a4f6c98250cf793bf74e7be",
+        "wellKnownDigest": "sha256:f396e27b0391ef789bfbdd0c630bcda201403b8d8482eea24df558ba21de8546"
+      }
+    },
+    "sd25-pe": {
+      "upstreamOwner": "seedance",
+      "declaredVersion": "0.1.1",
+      "originalFileName": "SKILL.md",
+      "file": "sd25-pe/references/official-guide.md",
+      "sha256": "ee04557ba9a1c9f5517b574e24fc73d0022b22254373074db4c11f3d0635ea57",
+      "bytes": 69727,
+      "installerLock": {
+        "source": "arkdocs.tos-cn-beijing.volces.com",
+        "sourceUrl": "https://arkdocs.tos-cn-beijing.volces.com/skills/",
+        "sourceType": "well-known",
+        "computedHash": "5754d8172aaf1e4c9f4ca5a27182fc6293db1dddd5b868b791dca5c93b2623ef",
+        "wellKnownDigest": "sha256:de823de6dc053ad463a3a5ccd2b1a59bf65f06515ebd5badc12a351d59269f85"
+      }
+    }
+  }
+}

@@ -64,8 +64,24 @@ try {
     pluginName: 'scenedock',
     marketplacePath: join(resolve(marketplace), '.agents/plugins/marketplace.json'),
   });
-  if (!plugin.summary.installed || !plugin.summary.enabled || enabled.length !== 6)
-    throw new Error('SceneDock 插件或六项技能未完整启用。');
+  const expected = [
+    'scenedock-workspace',
+    'scenedock-storycraft',
+    'scenedock-shot-planning',
+    'scenedock-visual-assets',
+    'scenedock-seedance-video',
+    'scenedock-video-review',
+    'sd2-pe',
+    'sd25-pe',
+  ];
+  const names = new Set(enabled.map((skill: any) => skill.name));
+  if (
+    !plugin.summary.installed ||
+    !plugin.summary.enabled ||
+    enabled.length !== expected.length ||
+    expected.some((name) => !names.has(`scenedock:${name}`))
+  )
+    throw new Error('SceneDock 插件、六项创作技能或两项官方适配入口未完整启用。');
   if (!plugin.mcpServers.includes('scenedock'))
     throw new Error('Codex 未识别 SceneDock 的 MCP 声明，不能用 SDK 直连结果代替。');
   const inventory = await rpc('mcpServerStatus/list', {

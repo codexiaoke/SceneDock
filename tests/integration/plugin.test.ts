@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, writeFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, basename } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { exportPlugin } from '../../src/cli/plugin.js';
 import { importLocalMedia, exportLocalMedia } from '../../src/cli/media.js';
 import { createApp } from '../../src/server/http/app.js';
@@ -35,6 +35,16 @@ test('导出插件在独立目录解析全部资源；连接不含凭证，不�
   assert.equal(resolve(target, market.plugins[0].source.path), result.plugin);
   const skills = join(result.plugin, 'skills');
   assert.equal((await readdir(skills)).filter((name) => name.startsWith('scenedock-')).length, 6);
+  const upstream = await json(join(skills, 'upstream.lock.json'));
+  assert.deepEqual(Object.keys(upstream.skills).sort(), ['sd2-pe', 'sd25-pe']);
+  for (const name of ['sd2-pe', 'sd25-pe']) {
+    await access(join(skills, name, 'SKILL.md'));
+    const entry = upstream.skills[name];
+    const original = await readFile(join(skills, entry.file));
+    assert.equal(original.length, entry.bytes);
+    assert.equal(createHash('sha256').update(original).digest('hex'), entry.sha256);
+    assert.deepEqual(original, await readFile(resolve('skills', entry.file)));
+  }
   async function inspect(directory: string) {
     for (const item of await readdir(directory, { withFileTypes: true })) {
       const path = join(directory, item.name);

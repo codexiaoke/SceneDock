@@ -45,6 +45,7 @@ export const Reference = z
     subject: Ref,
     mediaId: Id,
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    // 场景角色使用历史标识以兼容已冻结方案，不表示已验证2×2排版。
     role: z.enum(['character-board', 'empty-scene-2x2', 'prop']),
   })
   .strict();
