@@ -1,6 +1,6 @@
 # 0.3 后端与接入约定
 
-2026-11-03。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 78 项 Schema 明确的业务操作，77 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
+2026-11-03。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 79 项 Schema 明确的业务操作，78 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
 
 ## 业务范围
 
@@ -42,6 +42,8 @@ HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功
 HTTP 无认证为 401，非法本机地址/来源为 403，不存在为 404，版本或幂等冲突为 409，输入错误为 400，未知服务错误为 500，不用 HTTP 200 表达业务失败。MCP 按协议返回 `isError`。记录冲突先补读、比较，不能直接重复覆盖。
 
 `src/client/client.ts` 的 `SceneDockClient.call(name, input)` 同时校验输入和回包，网页可用同源 Cookie，CLI 使用本机 bearer。列表返回摘要和游标，准确正文用 `record_read` / `task_read` 获取。检索是本地文字与标签筛选，没有外部向量服务。
+
+`candidate_read` 按候选 ID 和准确媒体摘要读取完整节点，供跨画布编排与任务定位使用；不接受错误摘要。`task_list` 增加可选 `view=all|active|prepared|attention` 和 `order=id|recent`，先筛选再分页；省略时仍按原有 ID 顺序返回全部状态。近期游标允许上一页任务随后改变状态。`operation_history` 的可选 `nodeChangesOnly=true` 在限量前排除单纯视口变化，默认仍包含全部操作。网页撤销/重做使用节点历史，平移缩放单独保存。视口缩放统一接受 0.03–2，大画布概览可保存并跨重启恢复。
 
 - `GET /api/events?canvasId=…&after=…`：原画布增量。
 - `GET /api/activity?after=…`：资料、画布、任务、渠道、媒体及交付物的持久变更摘要；客户端按 ID 补读。两者支持 `Last-Event-ID`，重连后按游标去重。
