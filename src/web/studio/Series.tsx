@@ -295,20 +295,20 @@ export function Series({
                     未分季
                   </button>
                   <LoadMore show={seasons.more} onClick={seasons.loadMore} />
-                  <button
-                    className={`season-choice ${seasonId === 'orphans' ? 'active' : ''}`}
-                    onClick={() => {
-                      setSeasonId('orphans');
-                      onSelectEpisode(undefined);
-                    }}
-                  >
-                    未归系列草稿
-                  </button>
                 </>
               )}
+              <button
+                className={`season-choice ${seasonId === 'orphans' ? 'active' : ''}`}
+                onClick={() => {
+                  setSeasonId('orphans');
+                  onSelectEpisode(undefined);
+                }}
+              >
+                未归系列草稿
+              </button>
             </aside>
             <div className="episode-content">
-              {!active ? (
+              {!active && seasonId !== 'orphans' && !episode ? (
                 <Empty
                   title="为这个 IP 建立系列设定"
                   action={
