@@ -61,6 +61,13 @@ import { Modal } from './components/Modal.js';
 import { Actions, type CanvasActions } from './canvas/context.js';
 import { WorkspaceNode, type FlowNode } from './canvas/WorkspaceNode.js';
 import { SceneSections } from './canvas/SceneSections.js';
+import {
+  planReferenceNodes,
+  planLibraryReferences,
+  withNodeReference,
+  withoutNodeReference,
+} from './canvas/references.js';
+import { preparePlan } from './client/prepare-plan.js';
 
 import type { Output } from '../contracts/api.js';
 import type { RecordOf } from '../contracts/studio.js';
@@ -101,6 +108,7 @@ function mergeNode(old: NodeRecord | undefined, next: NodeRecord): NodeRecord {
 }
 
 export function App() {
+  const [referenceEdge, setReferenceEdge] = useState<{ source: string; target: string }>();
   const [snapshot, setSnapshot] = useState<SnapshotRecord>(),
     [canvases, setCanvases] = useState<Output<'canvas_list'>>([]);
   const [flowNodes, setFlowNodes] = useState<FlowNode[]>([]),
@@ -669,12 +677,96 @@ export function App() {
       report(error);
     }
   }
+  const showReferences = async (node: NodeRecord) => {
+    if (node.content.kind !== 'plan') return;
+    for (const [index, ref] of planLibraryReferences(
+      node.content,
+      state.current?.nodes ?? [],
+    ).entries()) {
+      if (
+        state.current?.nodes.some(
+          (n) =>
+            n.content.kind === 'asset' &&
+            n.content.libraryAsset?.id === ref.id &&
+            n.content.libraryAsset.revision === ref.revision,
+        )
+      )
+        continue;
+      const asset = await api.call('record_read', ref);
+      if (asset.kind !== 'asset') throw new Error('参考素材类型不符。');
+      let role: 'character' | 'scene' | 'prop' =
+        asset.data.videoReference === 'character-board'
+          ? 'character'
+          : asset.data.videoReference === 'empty-scene-2x2'
+            ? 'scene'
+            : 'prop';
+      if (asset.data.videoReference === 'ineligible' && asset.data.lookId) {
+        const look = await api.call('record_read', { id: asset.data.lookId });
+        if (look.kind === 'look') {
+          const subject = await api.call('record_read', { id: look.data.subjectId });
+          if (subject.kind === 'subject') role = subject.data.role;
+        }
+      }
+      const position = { x: node.position.x - 420, y: node.position.y + index * 345 };
+      for (let attempt = 0; attempt < 150; attempt++) {
+        const overlaps = (state.current?.nodes ?? []).some(
+          (n) =>
+            position.x <
+              n.position.x +
+                (n.content.kind === 'plan' ? 398 : n.content.kind === 'candidate' ? 390 : 300) +
+                30 &&
+            position.x + 330 > n.position.x &&
+            position.y <
+              n.position.y +
+                (n.content.kind === 'plan' ? 620 : n.content.kind === 'asset' ? 340 : 320) +
+                30 &&
+            position.y + 370 > n.position.y,
+        );
+        if (!overlaps) break;
+        position.y += 390;
+      }
+      const source = await call('node_create', {
+        mutationId: mutationId(),
+        canvasId: node.canvasId,
+        position,
+        content: {
+          kind: 'asset',
+          title: asset.data.title,
+          mediaId: asset.data.mediaId,
+          role,
+          libraryAsset: ref,
+        },
+      });
+      const media = await api.call('media_read', { mediaId: asset.data.mediaId });
+      applyNode(source);
+      setSnapshot((s) =>
+        s?.canvas.id === node.canvasId
+          ? { ...s, media: [...s.media.filter((m) => m.id !== media.id), media] }
+          : s,
+      );
+    }
+  };
   const actions: CanvasActions | undefined = snapshot && {
     snapshot,
     media: new Map(snapshot.media.map((m) => [m.id, m])),
     toast,
     adopt,
     produce: (node) => openPanel({ kind: 'production', id: node.id }),
+    showReferences,
+    prepare: async (node) => {
+      if (panelDirty) {
+        toast('请先保存右侧的修改。');
+        return;
+      }
+      try {
+        const task = await busy(() => preparePlan(api, node, state.current?.nodes));
+        openPanel({ kind: 'tasks', id: task.id });
+      } catch (error) {
+        report(error);
+        if (node.content.kind === 'plan' && !node.content.generation?.providerId)
+          openPanel({ kind: 'production', id: node.id });
+      }
+    },
     review: (node) => openPanel({ kind: 'review', id: node.id }),
     save: async (node, content, revision) => {
       const previous = node.content as Record<string, unknown>;
@@ -696,6 +788,7 @@ export function App() {
         }),
       );
       applyNode(result);
+      await showReferences(result).catch(report);
       return result;
     },
     dirty: (id, value) =>
@@ -767,19 +860,8 @@ export function App() {
         toast('请先保存方案正文，再添加参考。');
         return;
       }
-      const referenceNodeIds = [
-        ...new Set([...target.content.referenceNodeIds, connection.source]),
-      ];
-      const source = s?.nodes.find((n) => n.id === connection.source);
-      const libraryAsset =
-        source?.content.kind === 'asset' ? source.content.libraryAsset : undefined;
-      const libraryReferences = libraryAsset
-        ? [
-            ...(target.content.libraryReferences ?? []).filter((r) => r.id !== libraryAsset.id),
-            libraryAsset,
-          ]
-        : target.content.libraryReferences;
       try {
+        const content = withNodeReference(target.content, connection.source, s?.nodes ?? []);
         const result = await busy(() =>
           call('node_update', {
             mutationId: mutationId(),
@@ -788,8 +870,8 @@ export function App() {
             expectedContentRevision: target.contentRevision,
             content: {
               kind: 'plan',
-              referenceNodeIds,
-              ...(libraryReferences ? { libraryReferences } : {}),
+              referenceNodeIds: content.referenceNodeIds,
+              libraryReferences: content.libraryReferences,
             },
           }),
         );
@@ -856,11 +938,12 @@ export function App() {
       snapshot?.nodes.flatMap((n) => {
         if (n.content.kind === 'plan')
           return [
-            ...n.content.referenceNodeIds.map((source) => ({
-              id: `${source}:${n.id}`,
-              source,
+            ...planReferenceNodes(n.content, snapshot.nodes, n.position).map((source) => ({
+              id: `${source.id}:${n.id}`,
+              source: source.id,
               target: n.id,
               className: 'reference-edge',
+              selected: referenceEdge?.source === source.id && referenceEdge.target === n.id,
             })),
             ...(n.source && snapshot.nodes.some((x) => x.id === n.source?.nodeId)
               ? [
@@ -884,7 +967,7 @@ export function App() {
           ];
         return [];
       }) ?? [],
-    [snapshot?.nodes],
+    [snapshot?.nodes, referenceEdge],
   );
   if (fatal)
     return (
@@ -1233,11 +1316,25 @@ export function App() {
             onNodesChange={onNodesChange}
             onSelectionChange={onSelectionChange}
             onConnect={onConnect}
+            onEdgeClick={(_event, edge) =>
+              setReferenceEdge(
+                edge.className === 'reference-edge'
+                  ? { source: edge.source, target: edge.target }
+                  : undefined,
+              )
+            }
+            onNodeClick={() => setReferenceEdge(undefined)}
             onNodeDragStart={onNodeDragStart}
             onNodeDragStop={onNodeDragStop}
             onMoveEnd={onMoveEnd}
-            onMoveStart={() => setContextMenu(undefined)}
-            onPaneClick={() => setContextMenu(undefined)}
+            onMoveStart={() => {
+              setContextMenu(undefined);
+              setReferenceEdge(undefined);
+            }}
+            onPaneClick={() => {
+              setContextMenu(undefined);
+              setReferenceEdge(undefined);
+            }}
             onPaneContextMenu={(event) => {
               if (
                 event.target instanceof Element &&
@@ -1251,6 +1348,37 @@ export function App() {
             }}
           >
             <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#343636" />
+            {referenceEdge && (
+              <Panel position="bottom-center" className="reference-edge-tools">
+                <button
+                  onClick={async () => {
+                    const node = state.current?.nodes.find((n) => n.id === referenceEdge.target);
+                    if (!node || node.content.kind !== 'plan') return;
+                    if (dirty.current.has(node.id) || panelDirty) {
+                      toast('请先保存方案修改。');
+                      return;
+                    }
+                    try {
+                      await actions.save(
+                        node,
+                        withoutNodeReference(
+                          node.content,
+                          referenceEdge.source,
+                          state.current?.nodes ?? [],
+                        ),
+                        node.contentRevision,
+                      );
+                      setReferenceEdge(undefined);
+                    } catch (error) {
+                      report(error);
+                    }
+                  }}
+                >
+                  <X size={14} />
+                  移除素材连线
+                </button>
+              </Panel>
+            )}
             {view === 'canvas' && (
               <SceneSections
                 canvasId={snapshot.canvas.id}
@@ -1509,7 +1637,10 @@ export function App() {
                   snapshot={snapshot}
                   projectId={project?.id ?? null}
                   onOpen={(id) => openPanel({ kind: 'production', id })}
-                  onSaved={applyNode}
+                  onSaved={(node) => {
+                    applyNode(node);
+                    void showReferences(node).catch(report);
+                  }}
                   onDirty={setPanelDirty}
                   onSettings={() => setSettings(true)}
                   onTask={(id) => openPanel({ kind: 'tasks', id })}

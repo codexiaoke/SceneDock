@@ -39,6 +39,7 @@ import { AssetPicker, AssetImport } from './Library.js';
 import { TaskDetails } from './Tasks.js';
 import { Modal } from '../components/Modal.js';
 import { withoutLibraryReference } from '../canvas/references.js';
+import { preparePlan } from '../client/prepare-plan.js';
 
 type Plan = Extract<NodeData, { kind: 'plan' }>;
 export function Production({
@@ -239,41 +240,7 @@ function PlanEditor({
   }
   async function prepare() {
     const saved = await save();
-    if (saved.content.kind !== 'plan') return;
-    const g = saved.content.generation!;
-    if (!g.providerId) throw new Error('请先选择生成渠道。');
-    let task;
-    if (provider?.kind === 'comfy') {
-      if (!g.workflow) throw new Error('请选择原始工作流。');
-      task = await api.call('comfy_prepare', {
-        mutationId: uuid(),
-        providerId: g.providerId,
-        canvasId: node.canvasId,
-        plan: { id: node.id, revision: saved.contentRevision },
-        workflow: g.workflow,
-        values: g.comfyValues,
-      });
-    } else {
-      if (!saved.content.model || !saved.content.duration || !g.modelId)
-        throw new Error('请补齐模型与片长。');
-      task = await api.call('task_prepare', {
-        mutationId: uuid(),
-        providerId: g.providerId,
-        canvasId: node.canvasId,
-        plan: { id: node.id, revision: saved.contentRevision },
-        parameters: Parameters.parse({
-          model: saved.content.model,
-          modelId: g.modelId,
-          duration: saved.content.duration,
-          resolution: g.resolution,
-          ratio: saved.content.aspectRatio,
-          audio: g.audio,
-          watermark: g.watermark,
-        }),
-        tempo: g.tempo,
-        references: saved.content.libraryReferences ?? [],
-      });
-    }
+    const task = await preparePlan(api, saved, snapshot.nodes);
     setPrepared(task.id);
     notify('输入已准备好，审阅后再明确提交。');
   }

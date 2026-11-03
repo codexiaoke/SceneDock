@@ -183,9 +183,33 @@ a {
 .react-flow__edge.output-edge .react-flow__edge-path {
   stroke: #929a7c;
 }
+.react-flow__edge.reference-edge .react-flow__edge-path {
+  stroke: #8ba96b;
+  stroke-width: 1.6;
+  opacity: 0.65;
+}
+.react-flow__edge.reference-edge.selected .react-flow__edge-path {
+  stroke: #d4ed83;
+  stroke-width: 2.5;
+  opacity: 1;
+}
+.reference-edge-tools {
+  background: #252c22;
+  border: 1px solid #687c4e;
+  border-radius: 8px;
+  padding: 7px 10px;
+  bottom: 20px !important;
+}
+.reference-edge-tools button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #d4edb5;
+  font-size: 12px;
+}
 .react-flow__handle {
-  width: 9px;
-  height: 9px;
+  width: 12px;
+  height: 12px;
   background: #30352c;
   border: 1.5px solid #c5ccba;
   transition:
@@ -586,6 +610,66 @@ a {
 }
 .plan-body {
   padding: 0 17px;
+}
+.plan-prompt-input {
+  display: block;
+  width: 100%;
+  height: 184px;
+  resize: none;
+  border: 1px solid #3c4437;
+  border-radius: 7px;
+  outline: none;
+  background: #1e231f;
+  color: #d9dfd0;
+  padding: 10px;
+  font-size: 12px;
+  line-height: 1.75;
+  overflow: auto;
+}
+.plan-prompt-input:focus {
+  border-color: #9db671;
+  box-shadow: 0 0 0 2px #9db67115;
+}
+.node-quick-parameters {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 9px;
+  margin: 12px 0 8px;
+}
+.node-quick-parameters label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.node-quick-parameters label > span {
+  color: #8b9982;
+  font-size: 10px;
+}
+.node-quick-parameters .ui-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 29px;
+  height: 29px;
+  padding: 4px 8px;
+  font-size: 11px;
+  border-radius: 6px;
+  background: #30392b;
+}
+.plan-footer {
+  gap: 7px;
+}
+.plan-footer .text-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.reference-reveal {
+  color: #c4d6a6;
+  font-size: 10px;
+  padding: 4px;
 }
 .reference-chips {
   display: flex;

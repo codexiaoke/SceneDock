@@ -1,5 +1,7 @@
 import { VideoPlayer } from '../components/MediaPlayer.js';
-import { useEffect, useReducer, useRef } from 'react';
+import { Select, SelectOption } from '../components/Select.js';
+import { MODEL_SPECS } from '../../contracts/generation.js';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import {
   Copy,
@@ -13,11 +15,17 @@ import {
   X,
   Play,
   AlertCircle,
+  Settings2,
 } from 'lucide-react';
 import type { NodeData, NodeRecord } from '../../contracts/workspace.js';
 import { useActions } from './context.js';
 import { ApiError } from '../client/api.js';
-import { withoutNodeReference, withoutLibraryReference } from './references.js';
+import {
+  withoutNodeReference,
+  withoutLibraryReference,
+  planReferenceNodes,
+  planLibraryReferences,
+} from './references.js';
 
 export type FlowNode = Node<{ record: NodeRecord; deleted?: boolean }, 'workspace'>;
 
@@ -26,17 +34,20 @@ function useDraft(node: NodeRecord, deleted = false) {
     [, render] = useReducer((n) => n + 1, 0);
   const state = useRef({
     content: node.content,
+    base: node.content,
     revision: node.contentRevision,
     dirty: false,
     saving: false,
     error: '',
     current: undefined as NodeRecord | undefined,
   });
+  const pending = useRef<Promise<NodeRecord | undefined> | undefined>(undefined);
   useEffect(() => {
     const s = state.current;
     if (node.contentRevision !== s.revision && !s.saving) {
       if (!s.dirty) {
         s.content = node.content;
+        s.base = node.content;
         s.revision = node.contentRevision;
         s.error = '';
       } else {
@@ -45,7 +56,7 @@ function useDraft(node: NodeRecord, deleted = false) {
       }
       render();
     }
-  }, [node.contentRevision]);
+  }, [node.contentRevision, state.current.saving]);
   function change(content: NodeData) {
     state.current.content = content;
     state.current.dirty = true;
@@ -54,36 +65,46 @@ function useDraft(node: NodeRecord, deleted = false) {
     render();
   }
   async function save(): Promise<NodeRecord | undefined> {
+    if (pending.current) {
+      const next = await pending.current;
+      return next && state.current.dirty ? save() : next;
+    }
     const s = state.current;
     if (deleted) return;
     if (!s.dirty) return { ...node, content: s.content, contentRevision: s.revision };
-    if (s.saving) return;
-    const submitted = s.content;
-    s.saving = true;
-    render();
-    try {
-      const next = await actions.save(node, submitted, s.revision);
-      s.revision = next.contentRevision;
-      s.current = undefined;
-      s.error = '';
-      if (s.content === submitted) {
-        s.dirty = false;
-        actions.dirty(node.id, false);
-      }
-      return next;
-    } catch (error) {
-      s.error = error instanceof Error ? error.message : '保存失败，草稿已保留。';
-      if (error instanceof ApiError) s.current = error.current;
-      return undefined;
-    } finally {
-      s.saving = false;
+    const request = (async () => {
+      const submitted = s.content;
+      s.saving = true;
       render();
-    }
+      try {
+        const next = await actions.save({ ...node, content: s.base }, submitted, s.revision);
+        s.revision = next.contentRevision;
+        s.base = next.content;
+        s.current = undefined;
+        s.error = '';
+        if (s.content === submitted) {
+          s.dirty = false;
+          actions.dirty(node.id, false);
+        }
+        return next;
+      } catch (error) {
+        s.error = error instanceof Error ? error.message : '保存失败，草稿已保留。';
+        if (error instanceof ApiError) s.current = error.current;
+        return undefined;
+      } finally {
+        s.saving = false;
+        pending.current = undefined;
+        render();
+      }
+    })();
+    pending.current = request;
+    return request;
   }
   function useCurrent() {
     const s = state.current,
       current = s.current ?? node;
     s.content = current.content;
+    s.base = current.content;
     s.revision = current.contentRevision;
     s.dirty = false;
     s.error = '';
@@ -104,6 +125,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
     actions = useActions(),
     draft = useDraft(node, deleted),
     content = draft.state.content;
+  const [preparing, setPreparing] = useState(false);
   const media =
     content.kind === 'asset' || content.kind === 'candidate'
       ? actions.media.get(content.mediaId)
@@ -118,6 +140,42 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
           ? 300
           : 280;
   const editTitle = (title: string) => draft.change({ ...content, title });
+  const referenceNodes =
+    content.kind === 'plan'
+      ? planReferenceNodes(content, actions.snapshot.nodes, node.position)
+      : [];
+  const missingReferences =
+    content.kind === 'plan'
+      ? planLibraryReferences(content, actions.snapshot.nodes).filter(
+          (r) =>
+            !referenceNodes.some(
+              (n) =>
+                n.content.kind === 'asset' &&
+                n.content.libraryAsset?.id === r.id &&
+                n.content.libraryAsset.revision === r.revision,
+            ),
+        )
+      : [];
+  const spec =
+    MODEL_SPECS.find((s) => content.kind === 'plan' && s.model === content.model) ?? MODEL_SPECS[3];
+  const generation =
+    content.kind === 'plan'
+      ? (content.generation ?? {
+          providerId: null,
+          modelId: content.model ? spec.modelIds[0] : null,
+          resolution: '720p' as const,
+          audio: true,
+          watermark: false,
+          tempo: '1.5x' as const,
+          workflow: null,
+          comfyValues: [],
+        })
+      : undefined;
+  function editPlan(patch: Partial<Extract<NodeData, { kind: 'plan' }>>) {
+    if (content.kind !== 'plan') return;
+    draft.change({ ...content, ...patch });
+    void draft.save();
+  }
   const icon =
     content.kind === 'note' ? (
       <FileText size={15} />
@@ -208,98 +266,231 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
             </span>
             <span>{media ? `${(media.size / 1024 / 1024).toFixed(1)} MB` : ''}</span>
           </div>
-          <Handle type="source" position={Position.Right} />
+          <Handle
+            type="source"
+            position={Position.Right}
+            aria-label="素材输出"
+            data-tooltip="拖到视频生成节点的输入端"
+          />
         </>
       )}
       {content.kind === 'note' && <Handle type="source" position={Position.Right} />}
       {content.kind === 'plan' && (
         <>
-          <Handle type="target" position={Position.Left} />
+          <Handle
+            type="target"
+            position={Position.Left}
+            aria-label="素材输入"
+            data-tooltip="连接文字或独立素材"
+          />
           <Handle type="source" position={Position.Right} />
           <div className="plan-body">
             <div className="reference-chips nodrag">
-              {content.referenceNodeIds.length ? (
-                content.referenceNodeIds.map((id) => {
-                  const ref = actions.snapshot.nodes.find((n) => n.id === id),
-                    picture =
-                      ref?.content.kind === 'asset'
-                        ? actions.media.get(ref.content.mediaId)
-                        : undefined;
-                  return (
-                    <span className="reference-chip" key={id}>
-                      {picture ? (
-                        <img src={`/media/${picture.id}`} alt="" />
-                      ) : (
-                        <FileText size={13} />
-                      )}
-                      <span>{ref?.content.title ?? '引用'}</span>
-                      <button
-                        aria-label={`移除引用${ref?.content.title}`}
-                        onClick={() => {
-                          draft.change(withoutNodeReference(content, id, actions.snapshot.nodes));
-                          void draft.save();
-                        }}
-                      >
-                        <X size={11} />
-                      </button>
-                    </span>
-                  );
-                })
-              ) : content.libraryReferences?.length ? (
-                content.libraryReferences.map((r, i) => {
-                  const asset = actions.snapshot.nodes.find(
-                    (n) =>
-                      n.content.kind === 'asset' &&
-                      n.content.libraryAsset?.id === r.id &&
-                      n.content.libraryAsset.revision === r.revision,
-                  );
-                  const picture =
-                    asset?.content.kind === 'asset'
-                      ? actions.media.get(asset.content.mediaId)
+              {referenceNodes.map((ref) => {
+                const id = ref.id,
+                  picture =
+                    ref?.content.kind === 'asset'
+                      ? actions.media.get(ref.content.mediaId)
                       : undefined;
-                  return (
-                    <span className="reference-chip" key={r.id}>
-                      {picture ? <img src={`/media/${picture.id}`} alt="" /> : <Image size={13} />}
-                      <span>{asset?.content.title ?? `素材参考 ${i + 1}`}</span>
-                      <button
-                        aria-label={`移除引用${asset?.content.title ?? `素材参考 ${i + 1}`}`}
-                        onClick={() => {
-                          draft.change(
-                            withoutLibraryReference(content, r.id, actions.snapshot.nodes),
-                          );
-                          void draft.save();
-                        }}
-                      >
-                        <X size={11} />
-                      </button>
-                    </span>
-                  );
-                })
-              ) : (
-                <span className="reference-hint">添加参考</span>
+                return (
+                  <span className="reference-chip" key={id}>
+                    {picture ? <img src={`/media/${picture.id}`} alt="" /> : <FileText size={13} />}
+                    <span>{ref?.content.title ?? '引用'}</span>
+                    <button
+                      aria-label={`移除引用${ref?.content.title}`}
+                      onClick={() => {
+                        draft.change(withoutNodeReference(content, id, actions.snapshot.nodes));
+                        void draft.save();
+                      }}
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                );
+              })}
+              {missingReferences.map((r, i) => {
+                const asset = actions.snapshot.nodes.find(
+                  (n) =>
+                    n.content.kind === 'asset' &&
+                    n.content.libraryAsset?.id === r.id &&
+                    n.content.libraryAsset.revision === r.revision,
+                );
+                const picture =
+                  asset?.content.kind === 'asset'
+                    ? actions.media.get(asset.content.mediaId)
+                    : undefined;
+                return (
+                  <span className="reference-chip" key={r.id}>
+                    {picture ? <img src={`/media/${picture.id}`} alt="" /> : <Image size={13} />}
+                    <span>{asset?.content.title ?? `素材参考 ${i + 1}`}</span>
+                    <button
+                      aria-label={`移除引用${asset?.content.title ?? `素材参考 ${i + 1}`}`}
+                      onClick={() => {
+                        draft.change(
+                          withoutLibraryReference(content, r.id, actions.snapshot.nodes),
+                        );
+                        void draft.save();
+                      }}
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                );
+              })}
+              {!referenceNodes.length && !missingReferences.length && (
+                <span className="reference-hint">拖线连接独立素材</span>
+              )}
+              {!!missingReferences.length && (
+                <button
+                  className="reference-reveal"
+                  onClick={() =>
+                    void actions.showReferences(node).catch((e) => actions.toast(e.message))
+                  }
+                >
+                  显示素材节点
+                </button>
               )}
             </div>
-            <p className="plan-prompt-preview">{content.prompt || '暂无提示词'}</p>
-            <div className="plan-meta-chips">
-              <span>{content.model?.replace('seedance-', 'Seedance ') ?? '选择模型'}</span>
-              <span>{content.duration ? `${content.duration} 秒` : '未定片长'}</span>
-              <span>{content.aspectRatio === 'adaptive' ? '自适应' : content.aspectRatio}</span>
-              {!!content.libraryReferences?.length && (
-                <span>{content.libraryReferences.length} 张独立参考</span>
-              )}
+            <textarea
+              className="plan-prompt-input nodrag nopan nowheel"
+              aria-label="生成提示词"
+              placeholder="输入画面、动作与声音"
+              maxLength={20000}
+              value={content.prompt}
+              disabled={deleted}
+              onChange={(e) => draft.change({ ...content, prompt: e.target.value })}
+              onBlur={() => void draft.save()}
+            />
+            <div className="node-quick-parameters nodrag nopan nowheel">
+              <label>
+                <span>模型</span>
+                <Select
+                  aria-label="生成模型"
+                  disabled={deleted || !!generation?.workflow}
+                  value={content.model ?? ''}
+                  onChange={(e) => {
+                    const next = MODEL_SPECS.find((s) => s.model === e.target.value);
+                    editPlan({
+                      model: next?.model ?? null,
+                      generation: {
+                        ...generation!,
+                        modelId: next?.modelIds[0] ?? null,
+                        resolution: next?.resolutions.some((r) => r === generation!.resolution)
+                          ? generation!.resolution
+                          : '720p',
+                      },
+                    });
+                  }}
+                >
+                  <SelectOption value="">选择模型</SelectOption>
+                  {MODEL_SPECS.map((s) => (
+                    <SelectOption key={s.model} value={s.model}>
+                      {s.model.replace('seedance-', 'Seedance ')}
+                    </SelectOption>
+                  ))}
+                </Select>
+              </label>
+              <label>
+                <span>片长</span>
+                <Select
+                  aria-label="生成片长"
+                  disabled={deleted}
+                  value={content.duration ?? ''}
+                  onChange={(e) =>
+                    editPlan({ duration: e.target.value ? Number(e.target.value) : null })
+                  }
+                >
+                  <SelectOption value="">未定</SelectOption>
+                  {content.duration && content.duration < 4 && (
+                    <SelectOption value={content.duration}>
+                      {content.duration} 秒 · 草稿
+                    </SelectOption>
+                  )}
+                  {Array.from({ length: 12 }, (_, i) => i + 4).map((d) => (
+                    <SelectOption key={d} value={d}>
+                      {d} 秒
+                    </SelectOption>
+                  ))}
+                </Select>
+              </label>
+              <label>
+                <span>画幅</span>
+                <Select
+                  aria-label="生成画幅"
+                  disabled={deleted}
+                  value={content.aspectRatio}
+                  onChange={(e) =>
+                    editPlan({ aspectRatio: e.target.value as typeof content.aspectRatio })
+                  }
+                >
+                  {['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'adaptive'].map((r) => (
+                    <SelectOption key={r} value={r}>
+                      {r === 'adaptive' ? '自适应' : r}
+                    </SelectOption>
+                  ))}
+                </Select>
+              </label>
+              <label>
+                <span>清晰度</span>
+                <Select
+                  aria-label="生成清晰度"
+                  disabled={deleted || !!generation?.workflow}
+                  value={generation?.resolution ?? '720p'}
+                  onChange={(e) =>
+                    editPlan({
+                      generation: {
+                        ...generation!,
+                        resolution: e.target.value as '480p' | '720p' | '1080p',
+                      },
+                    })
+                  }
+                >
+                  {spec.resolutions.map((r) => (
+                    <SelectOption key={r} value={r}>
+                      {r}
+                    </SelectOption>
+                  ))}
+                </Select>
+              </label>
             </div>
             <div className="plan-footer nodrag">
               <button
-                className="primary"
-                disabled={draft.state.saving || deleted}
+                className="text-button"
+                disabled={preparing || deleted}
                 onClick={() =>
                   void draft.save().then((saved) => {
                     if (saved) actions.produce(saved);
                   })
                 }
               >
+                <Settings2 size={12} />
+                更多设置
+              </button>
+              {draft.state.dirty && (
+                <button
+                  className="text-button"
+                  disabled={preparing || deleted}
+                  onClick={() => void draft.save()}
+                >
+                  {draft.state.saving ? '保存中' : '保存修改'}
+                </button>
+              )}
+              <button
+                className="primary"
+                disabled={preparing || deleted}
+                onClick={async () => {
+                  if (preparing) return;
+                  setPreparing(true);
+                  try {
+                    const saved = await draft.save();
+                    if (saved) await actions.prepare(saved);
+                  } finally {
+                    setPreparing(false);
+                  }
+                }}
+              >
                 <Play size={12} />
-                编辑与生成
+                {preparing ? '准备中' : '准备生成'}
               </button>
             </div>
           </div>
