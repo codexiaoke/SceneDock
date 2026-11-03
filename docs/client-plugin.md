@@ -1,19 +1,21 @@
 # 客户端插件与创作技能
 
-日期：2026-11-03；应用与技能资源版本：0.5.2。
+日期：2026-11-03；仓库/发行包与插件技能资源版本：0.5.3。
+
+本轮只更新已启用的插件资源，正在运行的0.5.2主服务保持不重启；业务契约未改变，当前会话连接继续可用。
 
 ## 使用方式
 
 已安装 SceneDock 后，一条命令导出独立本地市场目录：
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.2"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.3"
 ```
 
 使用当前支持本地市场的 Codex 客户端添加该目录，例如已核对当前本机 CLI 提供：
 
 ```sh
-codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.2"
+codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.3"
 codex plugin add scenedock@scenedock-local
 ```
 
@@ -89,7 +91,7 @@ scenedock media-export <媒体UUID> <新文件绝对路径>
 
 资源校验说明格式与引用可解析；本机HTTP/stdio测试说明服务契约、文件传输与版本链可运行。二者都不证明客户端会自然选择正确技能、图片符合身份/空间要求、供应商已真实受理或成片质量通过。确切检查结果见[验收记录](verification.md)。
 
-本轮未生成新人物/场景、未提交付费视频或进行Seedance实际声画验收，当前本机已按用户要求安装启用；正在执行的旧聊天尚未确认热加载，需要客户端刷新。真实生图能力、技能选择、媒体展示和四模型效果需在对应客户端及已有授权范围内分别验证。
+本轮未生成新人物/场景、未提交付费视频或进行Seedance实际声画验收，当前本机已按用户要求安装启用，重启后的聊天已实际调用插件读取目录。真实生图能力、技能选择、媒体展示和四模型效果需在对应客户端及已有授权范围内分别验证。
 
 ## 安装后的 Codex 加载检查
 
@@ -98,3 +100,5 @@ npm run test:codex-plugin -- /本机插件市场根目录
 ```
 
 需要本机已有 Codex CLI 且插件已安装启用。此检查启动独立的官方 app-server stdio 进程，调用 skills/list、plugin/read 和 mcpServerStatus/list，核对六项技能、MCP声明和实际工具目录；不创建聊天、启动模型回合或提交生成。它验证 Codex 加载器，SDK直连与源文件存在无法替代这项检查。它也不证明旧聊天本回合已热加载、桌面选择器已刷新或AI能自然选对技能。
+
+本轮视频提示与资产设计的补充依据见[调研报告](research/seedance-assets-2026-11-03.md)。新增人物、场景、道具按需设计参考和交付指导，明确声音标记、状态/空间可用性、输入规格校验缺口及肖像入口条件；没有自动改写既有方案或增加生成门槛。

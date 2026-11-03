@@ -30,6 +30,10 @@
 
 独立展示本场确实要用的道具，按操作面、握持点、比例和已定状态制作，背景不含人物表演。局部返修同时复查保留区域。导入保留原文件、真实提示文档 Ref、所用输入和 parentAssetId，来源不因改标题或复制而消失。
 
+## 设计到交付
+
+普通板式判断使用本页；具体制作按[人物设计](../scenedock-visual-assets/references/characters.md)、[空间设计](../scenedock-visual-assets/references/scenes.md)、[道具设计](../scenedock-visual-assets/references/props.md)中的适用部分。交付时按[资产可用性与输入条件](asset-delivery.md)复核，不能仅凭板式正确就宣称能支持当前动作或已被渠道接受。
+
 ## 按版本判断适配
 
 2026-11-03 实际重读[Seedance 2.5 官方指南](https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide?lang=zh)的版本差异与输入建议：2.0 不建议多视图主体参考，2.5 支持；2.5 对1–5主体的单/多视图都给出适用建议，超过5主体时单视图较稳，并建议需要时分图。这是官方适用建议，不是对本项目复杂人物板、任意人数或无人场景四格的质量保证。
