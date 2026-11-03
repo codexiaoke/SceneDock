@@ -609,6 +609,12 @@ export class Production {
         if (t.state !== 'collecting') fail('COLLECT_STATE', '任务不处于结果回收阶段。');
         return this.commit(name, i, () => this.save(t, { failure: null }));
       }
+      case 'media_read': {
+        const id = productionInputs.media_read.parse(raw).mediaId,
+          media = this.store.media(id);
+        if (!media) fail('MEDIA_NOT_FOUND', '媒体不存在。', 404);
+        return media;
+      }
       case 'media_inspect':
         return this.engine.inspect(productionInputs.media_inspect.parse(raw).mediaId);
       case 'media_provenance': {

@@ -199,6 +199,7 @@ export const productionInputs = {
       values: z.array(ComfyValue).max(30),
     })
     .strict(),
+  media_read: z.object({ mediaId: Id }).strict(),
   media_inspect: z.object({ mediaId: Id }).strict(),
   media_provenance: z
     .object({
@@ -274,6 +275,7 @@ export const productionOutputs = {
   task_collect_retry: Task,
   workflow_register: records.workflow,
   comfy_prepare: Task,
+  media_read: Media,
   media_inspect: Inspection,
   media_provenance: z
     .object({

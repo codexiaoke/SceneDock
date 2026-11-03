@@ -15,6 +15,7 @@ import { Studio, fail } from '../../core/studio.js';
 import { Inspection, Evidence } from '../../contracts/production.js';
 import type { z } from 'zod';
 import { zipSync } from 'fflate';
+import { DeliveryManifest } from '../../contracts/api.js';
 
 const run = promisify(execFile),
   require = createRequire(import.meta.url);
@@ -439,7 +440,7 @@ export class MediaEngine {
       const manifest = await this.artifact(
         Buffer.from(
           JSON.stringify(
-            {
+            DeliveryManifest.parse({
               format: 'scenedock-delivery',
               version: 1,
               sequence: { id: sequence.id, revision: sequence.revision },
@@ -447,7 +448,7 @@ export class MediaEngine {
               subtitles,
               otio,
               bundle,
-            },
+            }),
             null,
             2,
           ),

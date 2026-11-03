@@ -6,7 +6,8 @@ import {
 } from './workspace.js';
 import { studioInputs, studioOutputs } from './studio.js';
 import { productionInputs, productionOutputs } from './production.js';
-import { Id } from './workspace.js';
+import { Id, Media } from './workspace.js';
+import { Ref } from './common.js';
 export const Artifact = z
   .object({
     id: Id,
@@ -15,6 +16,17 @@ export const Artifact = z
     sha256: z.string(),
     size: z.number().int().nonnegative(),
     createdAt: z.string(),
+  })
+  .strict();
+export const DeliveryManifest = z
+  .object({
+    format: z.literal('scenedock-delivery'),
+    version: z.literal(1),
+    sequence: Ref,
+    media: Media,
+    subtitles: Artifact,
+    otio: Artifact,
+    bundle: Artifact,
   })
   .strict();
 export const inputs = {

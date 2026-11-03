@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { mediaBinary } from '../../src/adapters/media/engine.js';
 import { type ProviderClient } from '../../src/adapters/providers/client.js';
 import { uuid, projectFixture, setup, prepare, submit } from '../helpers/fixtures.js';
+import { DeliveryManifest } from '../../src/contracts/api.js';
 const run = promisify(execFile),
   common = { tags: [], references: [] };
 async function video(color = 'red', sound = true) {
@@ -90,6 +91,14 @@ test('真实媒体回收不重发；候选冻结生成版本，后续编辑与�
     mediaId: complete.outputMediaId!,
   });
   assert.equal(info.hasAudio, true);
+  const metadata = await f.current.backend.execute('media_read', {
+    mediaId: complete.outputMediaId!,
+  });
+  assert.equal(metadata.sha256, info.sha256);
+  assert.equal(metadata.kind, 'video');
+  await assert.rejects(f.current.backend.execute('media_read', { mediaId: uuid() }), {
+    code: 'MEDIA_NOT_FOUND',
+  });
   assert.ok(info.duration! >= 1.9);
   const frame = await f.current.backend.execute('media_frame', {
     mutationId: uuid(),
@@ -247,8 +256,8 @@ test('真实序列按保存顺序剪辑，保留原声、混音与字幕；导�
     second = await pixel(1.25);
   assert.ok(first[0]! > first[2]! + 100);
   assert.ok(second[2]! > second[0]! + 100);
-  const manifest = JSON.parse(
-    await readFile(f.current.engine.artifactPath(result.artifactId!), 'utf8'),
+  const manifest = DeliveryManifest.parse(
+    JSON.parse(await readFile(f.current.engine.artifactPath(result.artifactId!), 'utf8')),
   );
   assert.match(
     await readFile(f.current.engine.artifactPath(manifest.subtitles.id), 'utf8'),
