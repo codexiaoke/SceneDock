@@ -18,6 +18,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
     [editing, setEditing] = useState(false);
   const record = providers.value?.find((p) => p.id === selected);
   const baseline = useRef<ProviderRecord | undefined>(undefined);
+  const conflict = !!(record && baseline.current && record.revision > baseline.current.revision);
   const dirty =
     editing &&
     (!!token ||
@@ -130,11 +131,35 @@ export function Settings({ onClose }: { onClose: () => void }) {
               </div>
               <ErrorMessage
                 message={
-                  record && baseline.current && record.revision > baseline.current.revision
-                    ? '配置已在别处更新，保存会核对原版本。请先复制修改，再重新选择连接。'
+                  conflict
+                    ? '配置已在别处更新，你的修改仍保留。可先复制配置草稿，再载入当前版本。'
                     : ''
                 }
               />
+              {conflict && record && (
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() =>
+                      void navigator.clipboard
+                        .writeText(
+                          JSON.stringify(
+                            { title, kind, baseUrl: kind === 'autodl' ? AUTODL : url, concurrency },
+                            null,
+                            2,
+                          ),
+                        )
+                        .then(() => notify('配置草稿已复制，不含凭证。'))
+                    }
+                  >
+                    复制配置草稿
+                  </button>
+                  <button type="button" className="secondary" onClick={() => edit(record)}>
+                    载入当前配置
+                  </button>
+                </div>
+              )}
               <Field label="渠道类型">
                 <select
                   value={kind}
@@ -204,7 +229,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 />
               </Field>
               <div className="form-actions">
-                <button className="primary" disabled={action.busy}>
+                <button className="primary" disabled={action.busy || conflict}>
                   <Check size={15} />
                   {action.busy ? '正在保存…' : '保存连接'}
                 </button>
