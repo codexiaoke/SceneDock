@@ -282,8 +282,19 @@ export function AssetPicker({
           ))}
       </div>
       {!assets.items.some((a) => a.data.videoReference !== 'ineligible') && !assets.loading && (
-        <Empty title="还没有可用的独立参考">
-          先在“素材与风格”导入并登记用途，也可以登记画布中已有的素材。
+        <Empty
+          title={query ? `没有匹配“${query}”的独立参考` : '还没有可用的独立参考'}
+          action={
+            query ? (
+              <button className="secondary" onClick={() => setQuery('')}>
+                清除搜索
+              </button>
+            ) : undefined
+          }
+        >
+          {query
+            ? '换一个名称，或清除搜索查看已登记的独立参考。'
+            : '先在“素材与风格”导入并登记用途，也可以登记画布中已有的素材。'}
         </Empty>
       )}
       {assets.loading && !assets.items.length && <Busy />}
@@ -647,15 +658,23 @@ export function Library({
           </div>
           {!styles.items.length && !styles.loading && (
             <Empty
-              title="建立自己的风格与方法库"
+              title={query ? `没有匹配“${query}”的风格与方法` : '建立自己的风格与方法库'}
               action={
-                <button className="secondary" onClick={() => setStyleForm('new')}>
-                  <Plus size={14} />
-                  新建风格
-                </button>
+                query ? (
+                  <button className="secondary" onClick={() => setQuery('')}>
+                    清除搜索
+                  </button>
+                ) : (
+                  <button className="secondary" onClick={() => setStyleForm('new')}>
+                    <Plus size={14} />
+                    新建风格
+                  </button>
+                )
               }
             >
-              保存画面方向、创作方法或摄影约定，作品固定使用明确版本。
+              {query
+                ? '换一个名称，或清除搜索查看已有风格。'
+                : '保存画面方向、创作方法或摄影约定，作品固定使用明确版本。'}
             </Empty>
           )}
           <LoadMore show={styles.more} onClick={styles.loadMore} />
@@ -854,10 +873,16 @@ export function Library({
                   query.trim() ? `没有找到匹配的${roleLabels[tab]}` : `还没有${roleLabels[tab]}`
                 }
                 action={
-                  query.trim()?<button className="secondary" onClick={()=>setQuery('')}>清除搜索</button>:<button className="secondary" onClick={() => setSubjectForm('new')}>
-                    <Plus size={15} />
-                    新建{roleLabels[tab]}
-                  </button>
+                  query.trim() ? (
+                    <button className="secondary" onClick={() => setQuery('')}>
+                      清除搜索
+                    </button>
+                  ) : (
+                    <button className="secondary" onClick={() => setSubjectForm('new')}>
+                      <Plus size={15} />
+                      新建{roleLabels[tab]}
+                    </button>
+                  )
                 }
               >
                 {query.trim()
