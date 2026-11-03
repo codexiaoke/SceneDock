@@ -46,7 +46,7 @@
 
 目前已进入 0.1.0 首个闭环实施：单 Node.js 主服务、SQLite 与本地媒体、React Flow 画布、明确选区与 MCP 协作、一条命令安装。用户认可参考 FLORA / Lovart 的深色工作区方向，提示编辑集中在选中方案内，参考素材与候选分开呈现。
 
-具体实现范围和限制以 [架构说明](architecture.md)、[验收记录](verification.md) 和 README 为准。尚未接入供应商或提交付费生成，没有迁移旧作品和凭证。
+具体实现范围和限制以 [架构说明](architecture.md)、[验收记录](verification.md) 和 README 为准。当前 0.3 已提供 AutoDL/原始 ComfyUI 适配及网页制作闭环，尚未提交真实收费生成；没有迁移旧工程作品或凭证。
 
 ## 本轮 RunningHub 对照与后续讨论
 

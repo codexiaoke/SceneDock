@@ -4,7 +4,7 @@
 
 在画布上组织文字、参考素材、提示词与视频候选，通过 MCP 让 Codex、WorkBuddy 等客户端读取选区、局部修改和建立试验分支。普通手动操作不调用语言模型；视频生成作为独立、明确的付费动作。
 
-当前版本：0.2.0，后端制作闭环已加入；网页仍保留现有画布，新增区域待讨论接入。暂定名 SceneDock（映台）。
+当前版本：0.3.0，作品、素材、制作、审片与编排已接入网页，和 MCP / CLI 共用正式数据。暂定名 SceneDock（映台）。
 
 ## 一条命令安装
 
@@ -32,7 +32,7 @@ sh scripts/install.sh
 
 ```sh
 npm run package
-sh scripts/install.sh --bundle /absolute/path/scenedock-0.2.0-darwin-arm64.tar.gz
+sh scripts/install.sh --bundle /absolute/path/scenedock-0.3.0-darwin-arm64.tar.gz
 ```
 
 发行包必须附带同名 `.sha256` 校验文件。`update --bundle /absolute/path/package.tar.gz` 可升级到已下载的发行包。支持 `--prefix`、`--data-dir`、`--no-open`、`--no-start`，便于隔离安装和测试。Windows 提供 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1` 入口；本轮未在 Windows/Linux 真机上验收。
@@ -45,10 +45,15 @@ sh scripts/install.sh --bundle /absolute/path/scenedock-0.2.0-darwin-arm64.tar.g
 - 内容与布局分别检查版本，保留内容历史；冲突时返回当前版本，浏览器保留未保存草稿。
 - 导入视频候选、播放、并排查看和明确采用；新候选不会改变已有采用结果。
 - 页面和 MCP 客户端关闭后，本地主服务继续运行；服务重启后恢复已保存内容。
+- 作品首页与创作资料；人物/场景/道具身份、造型及候选图片，风格收藏和固定版本。
+- 方案侧栏保存参数与有序参考，审阅实际输入后明确提交；任务进度、对账、回收重试及批量提交。
+- 真实候选时间点、检查帧与原声，记录问题、建立返修试验和逐项复查。
+- 编排片段顺序、入出点、原声增益、字幕、真实音轨和叠图；后台导出 MP4、SRT、OTIO 与完整交付包。
+- 选区复制/整理、画布撤销/重做、资料历史与回收站；渠道凭证仅保存在本机。
 
-0.2 后端另外提供：作品与结构化资料、身份/造型/素材及风格库、分组与受版本约束的撤销恢复、AutoDL 与原始 ComfyUI 持久任务、候选准确来源、时间点审片、真实抽帧/原声、序列/字幕/音轨及 MP4/SRT/OTIO/ZIP 导出、系列与改编记录、删除组、版本影响和作品包恢复。通过同一套类型化 HTTP、MCP 和 CLI 调用，见 [后端约定](docs/backend.md)。
+后端另外提供：作品与结构化资料、身份/造型/素材及风格库、分组与受版本约束的撤销恢复、AutoDL 与原始 ComfyUI 持久任务、候选准确来源、时间点审片、真实抽帧/原声、序列/字幕/音轨及 MP4/SRT/OTIO/ZIP 导出、系列与改编记录、删除组、版本影响和作品包恢复。通过同一套类型化 HTTP、MCP 和 CLI 调用，见 [后端约定](docs/backend.md)。
 
-目前未进行真实收费供应商出片、云机控制或目标剪辑软件导入验收；金额报价和远端取消不冒充已支持。导入候选的方案关联不等于真实生成参数，图片用途声明也不代表视觉规范或声画质量通过。新增后端入口尚未显示在网页；[前端接入稿](docs/frontend-integration.md)用于下一步讨论。
+目前未进行真实收费供应商出片、云机控制或目标剪辑软件导入验收；金额报价和远端取消不冒充已支持。导入候选的方案关联不等于真实生成参数，图片用途声明也不代表视觉规范或声画质量通过。系列/季/集、原文改编、场次/镜头导入、持久分组与云机控制暂通过类型化客户端入口使用，尚无专用网页编辑区。网页范围见[前端接入说明](docs/frontend-integration.md)。
 
 ## MCP 接入
 
@@ -94,4 +99,4 @@ npm run test:install
 
 开发画布为 `http://127.0.0.1:5173`，主服务为 `http://127.0.0.1:43121`。开发前先停止已安装的同端口服务。开发数据默认隔离在仓库的 `.scenedock/dev`，不会读取正式工作区；`SCENEDOCK_HOME` 可覆盖此设置。测试自动使用临时目录；安装测试需要先构建本机平台发行包。
 
-详见 [后端约定](docs/backend.md)、[前端接入讨论稿](docs/frontend-integration.md)、[功能范围草案](docs/product-scope.md)、[架构说明](docs/architecture.md)、[验收记录](docs/verification.md)、[项目简述](docs/brief.md)。开发遵循 [AGENTS.md](AGENTS.md)。
+详见 [后端约定](docs/backend.md)、[前端接入说明](docs/frontend-integration.md)、[功能范围草案](docs/product-scope.md)、[架构说明](docs/architecture.md)、[验收记录](docs/verification.md)、[项目简述](docs/brief.md)。开发遵循 [AGENTS.md](AGENTS.md)。

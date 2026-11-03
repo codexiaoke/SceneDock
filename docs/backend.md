@@ -1,6 +1,6 @@
-# 0.2 后端与接入约定
+# 0.3 后端与接入约定
 
-2026-11-03。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 77 项 Schema 明确的业务操作，76 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
+2026-11-03。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 78 项 Schema 明确的业务操作，77 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
 
 ## 业务范围
 
@@ -15,7 +15,11 @@
 | 版本与归档     | 版本目录/差异、真实引用影响、资料删除组和原子恢复、作品包与媒体校验恢复、原始工作流图及交付文件归档                                    | 不覆盖已有标识；重复媒体标识冲突会拒绝，建议在空工作区恢复。媒体及交付文件合计限 250MB、版本资料限 20MB、上传包限 400MB；历史包含已移出作品画布时使用完整工作区备份 |
 | 运行           | 本机受控凭证、多个渠道配置、AutoDL 云机列表/开关请求、CLI、HTTP/MCP 共用服务                                                           | 云机没有真实账户验收；未实现云机创建/快照、外部语义索引、语音克隆、复杂声音制作或自动质量判断                                                                       |
 
-这些是后端能力；当前网页仍是原有画布，不代表所有入口已显示。
+网页已接入主要制作闭环，具体入口与仍由客户端提供的能力见[前端接入说明](frontend-integration.md)。
+
+`common.ts` 与 `generation.ts` 共享 ID、版本、模型参数和方案执行草稿。方案中的 `libraryReferences` 保存有序素材版本，`generation` 保存渠道、参数、节奏或原始工作流输入；准备时服务核对这些保存值。旧节点未包含新字段时仍可读取和编辑。`media_read` 只返回已保存的媒体元数据；交付清单由共享 `DeliveryManifest` Schema 校验。
+
+HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功统一返回 `{result}`，失败使用真实 4xx/5xx 与 `{code,message,current?}`；不是重新设计一套资源型 REST。旧 `/api/<operation>` 入口继续兼容，网页改用共享客户端。
 
 ## 生成状态与授权
 

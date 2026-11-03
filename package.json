@@ -1,6 +1,6 @@
 {
   "name": "scenedock",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "人与外部 AI 客户端共用的本地媒体制作画布",
   "type": "module",

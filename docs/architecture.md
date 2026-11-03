@@ -1,11 +1,11 @@
-# SceneDock 0.2 架构
+# SceneDock 0.3 架构
 
 本地浏览器画布、一个 Node.js 主服务、SQLite 与本地媒体目录。外部 AI 客户端负责创作和判断；普通画布操作使用确定性业务服务。
 
 ## 源码与依赖
 
 ```text
-src/contracts/              api.ts 注册表；workspace/studio/production 的输入输出 Schema
+src/contracts/              api.ts 注册表；common/generation 共享定义及领域输入输出 Schema
 src/core/                    画布、资料、持久任务与统一业务入口
 src/core/ports.ts            数据持久化和媒体文件接口
 src/adapters/sqlite/         SQLite 事务、迁移、版本、幂等记录、变更日志、备份
@@ -17,6 +17,7 @@ src/server/mcp/             固定工具注册，复用契约与领域服务
 src/server/main.ts          组装依赖、数据目录独占、监听与退出
 src/cli/                    服务生命周期、stdio 桥接、配置、诊断和升级
 src/web/canvas/             React Flow 节点与局部编辑草稿
+src/web/studio/             作品、素材、制作、任务、审片、编排及本机设置
 src/web/client/             契约校验、HTTP 调用
 src/web/components/         实际使用的通用交互组件
 src/web/styles/             深色工作区和动效
@@ -42,7 +43,7 @@ tests/installation/         发行包、stdio、生命周期、备份和升级�
 
 所有修改在事务内检查权限边界、引用、类型、预期版本和幂等键，并同时落下版本与变更日志。内容编辑只提交变更字段；布局单独更新，不重写提示词或返回正文。批量移动具有原子性。
 
-内容版本不匹配返回 `CONTENT_CONFLICT` 及当前节点；浏览器保持用户的草稿，提供采用当前版本或复制草稿的操作。后端已提供节点内容/布局撤销重做、资料删除组及恢复；网页入口尚未加入，没有多人实时字符合并。
+内容版本不匹配返回 `CONTENT_CONFLICT` 及当前节点；浏览器保持用户的草稿，提供采用当前版本或复制草稿的操作。后端已提供节点内容/布局撤销重做、资料删除组及恢复；网页已接入撤销重做、回收站与资料版本恢复；脏表单保留原始版本基线，外部更新后阻止覆盖。没有多人实时字符合并。
 
 画布先读取一次快照，再通过 SSE 按游标获取增量。服务重启后浏览器重新取得本机会话，按持久游标续读。连接中断不能显示为“已保存”；未保存输入以界面编辑状态标出。
 
