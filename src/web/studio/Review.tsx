@@ -28,7 +28,13 @@ export function Review({
   useEffect(() => {
     if (initialId) setSelected(initialId);
   }, [initialId]);
-  const node = candidates.find((c) => c.id === selected) ?? candidates[0];
+  const node = selected ? candidates.find((c) => c.id === selected) : candidates[0];
+  const sourceTitle = (n: NodeRecord) => {
+    const content = n.content;
+    return content.kind === 'candidate'
+      ? (snapshot.nodes.find((p) => p.id === content.planNodeId)?.content.title ?? '来源方案')
+      : '';
+  };
   return (
     <>
       <div className="section-title">
@@ -39,9 +45,12 @@ export function Review({
           disabled={dirty}
           onChange={(e) => setSelected(e.target.value)}
         >
-          {candidates.map((n) => (
+          <option value="" disabled>
+            选择准确候选
+          </option>
+          {candidates.map((n, index) => (
             <option key={n.id} value={n.id}>
-              {n.content.title}
+              {index + 1} · {n.content.title} · {sourceTitle(n)}
             </option>
           ))}
         </select>
@@ -61,7 +70,13 @@ export function Review({
           }}
         />
       ) : (
-        <Empty title="还没有可审看的候选">
+        <Empty
+          title={
+            selected && candidates.length
+              ? '指定候选暂不可用，请选择其他候选'
+              : '还没有可审看的候选'
+          }
+        >
           生成结果回收后会出现在这里，也可以先导入已有视频候选。
         </Empty>
       )}
@@ -174,7 +189,7 @@ function CandidateReview({
         expectedContentRevision: fork.contentRevision,
         content: {
           kind: 'plan',
-          libraryReferences: [],
+          libraryReferences: s.values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
           generation: {
             providerId: s.providerId,
             modelId: null,
@@ -261,6 +276,7 @@ function CandidateReview({
           disabled={action.busy || duration == null}
           onClick={() =>
             void action.run(async () => {
+              setFrame(undefined);
               const result = await api.call('media_frame', {
                 mutationId: uuid(),
                 mediaId,
@@ -280,6 +296,7 @@ function CandidateReview({
             void action.run(async () => {
               const start = point(),
                 length = Math.min(5, duration! - start);
+              setAudio(undefined);
               if (length <= 0) return;
               const result = await api.call('media_audio', {
                 mutationId: uuid(),

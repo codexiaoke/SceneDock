@@ -162,22 +162,31 @@ export function App() {
       toast('请先保存当前修改。');
       return;
     }
+    const target = await call('node_read', { canvasId: canvas, nodeId: id });
+    if (target.content.kind !== 'plan') throw new Error('指定内容不是生成方案。');
     if (canvas !== state.current?.canvas.id) await loadCanvas(canvas);
+    else applyNode(target);
     setView('canvas');
     setPanel({ kind: 'production', id });
   };
   const openCandidate = async (id: string) => {
-    if (panelDirty || editingDirty) {
+    if (panelDirty || editingDirty || dirtyIds.size) {
       toast('请先保存当前修改。');
       return;
     }
     const source = await api.call('candidate_provenance', { candidateId: id });
-    if (
-      source.task &&
-      source.task.snapshot.kind !== 'export' &&
-      source.task.snapshot.canvasId !== state.current?.canvas.id
-    )
-      await loadCanvas(source.task.snapshot.canvasId);
+    const candidate = await api.call('candidate_read', {
+      candidateId: id,
+      mediaHash: source.mediaHash,
+    });
+    if (candidate.canvasId !== state.current?.canvas.id) await loadCanvas(candidate.canvasId);
+    else applyNode(candidate);
+    const media = await api.call('media_read', { mediaId: candidate.content.mediaId });
+    setSnapshot((s) =>
+      s && s.canvas.id === candidate.canvasId
+        ? { ...s, media: [...s.media.filter((m) => m.id !== media.id), media] }
+        : s,
+    );
     setView('canvas');
     setPanel({ kind: 'review', id });
   };
