@@ -226,6 +226,20 @@ function SequenceEditor({
         n.content.kind === 'candidate' &&
         (all || snapshot.adoptions.some((a) => a.candidateId === n.id)),
     );
+  const clipNodes = useResource(
+    (signal) =>
+      Promise.all(
+        s.clips.map((c) =>
+          api.call(
+            'candidate_read',
+            { candidateId: c.candidateId, mediaHash: c.mediaHash },
+            signal,
+          ),
+        ),
+      ),
+    [JSON.stringify(s.clips.map((c) => [c.candidateId, c.mediaHash]))],
+  );
+  const byId = new Map([...(clipNodes.value ?? []), ...snapshot.nodes].map((n) => [n.id, n]));
   async function add(node: NodeRecord) {
     if (node.content.kind !== 'candidate') return;
     const media = await api.call('media_read', { mediaId: node.content.mediaId }),
@@ -271,6 +285,7 @@ function SequenceEditor({
   );
   return (
     <div className="sequence-editor">
+      <ErrorMessage message={clipNodes.error} />
       <ErrorMessage
         message={draft.conflict ? '编排已在别处更新，你的顺序与剪辑修改仍保留。' : ''}
       />
@@ -300,14 +315,12 @@ function SequenceEditor({
               className="timeline-clip"
               style={{ flex: clip.out - clip.in }}
               onClick={() => {
-                const n = snapshot.nodes.find((n) => n.id === clip.candidateId);
+                const n = byId.get(clip.candidateId);
                 if (n?.content.kind === 'candidate') setPreview(n.content.mediaId);
               }}
             >
               <span>{String(i + 1).padStart(2, '0')}</span>
-              <strong>
-                {snapshot.nodes.find((n) => n.id === clip.candidateId)?.content.title ?? '候选片段'}
-              </strong>
+              <strong>{byId.get(clip.candidateId)?.content.title ?? '候选片段'}</strong>
               <small>{(clip.out - clip.in).toFixed(2)}s</small>
             </button>
           ))}
@@ -318,15 +331,12 @@ function SequenceEditor({
             <article className="clip-edit-row" key={i}>
               <div className="clip-row-name">
                 <span>{String(i + 1).padStart(2, '0')}</span>
-                <strong>
-                  {snapshot.nodes.find((n) => n.id === clip.candidateId)?.content.title ??
-                    '候选片段'}
-                </strong>
+                <strong>{byId.get(clip.candidateId)?.content.title ?? '候选片段'}</strong>
                 <button
                   className="icon-button"
                   aria-label={`预览片段 ${i + 1}`}
                   onClick={() => {
-                    const n = snapshot.nodes.find((n) => n.id === clip.candidateId);
+                    const n = byId.get(clip.candidateId);
                     if (n?.content.kind === 'candidate') setPreview(n.content.mediaId);
                   }}
                 >
@@ -763,6 +773,11 @@ function SequenceEditor({
             <Save size={14} />
             保存编排
           </button>
+          {draft.dirty && (
+            <button className="text-button" disabled={action.busy} onClick={draft.reset}>
+              放弃未保存修改
+            </button>
+          )}
           <button
             className="primary"
             disabled={action.busy || !online || draft.conflict || !s.clips.length}
