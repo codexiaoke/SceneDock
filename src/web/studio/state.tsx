@@ -300,24 +300,21 @@ export function useDraft<T>(
   onDirty?: (dirty: boolean) => void,
 ) {
   const [value, setValue] = useState(initial),
-    [base, setBase] = useState({ value: initial, revision }),
-    [conflict, setConflict] = useState(false);
+    [base, setBase] = useState({ value: initial, revision });
   const dirty = JSON.stringify(value) !== JSON.stringify(base.value);
+  // SSE may arrive before a save response. Once that response acknowledges the
+  // same version, an earlier effect must not leave a false conflict latched.
+  const conflict = revision > base.revision && dirty;
   useEffect(() => {
     if (id !== identity.current) {
       identity.current = id;
       setValue(initial);
       setBase({ value: initial, revision });
-      setConflict(false);
       return;
     }
-    if (revision > base.revision) {
-      if (dirty) setConflict(true);
-      else {
-        setValue(initial);
-        setBase({ value: initial, revision });
-        setConflict(false);
-      }
+    if (revision > base.revision && !dirty) {
+      setValue(initial);
+      setBase({ value: initial, revision });
     }
   }, [id, revision, base.revision, dirty]);
   const identity = useRef(id);
@@ -330,7 +327,6 @@ export function useDraft<T>(
   const accept = (next: T, nextRevision: number) => {
     setValue(next);
     setBase({ value: next, revision: nextRevision });
-    setConflict(false);
   };
   const reset = () => accept(initial, revision);
   return { value, setValue, base, dirty, conflict, accept, reset };
