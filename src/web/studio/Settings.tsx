@@ -215,7 +215,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                     disabled={action.busy}
                     onClick={() =>
                       void action.run(async () => {
-                        await api.call('provider_save', {
+                        const saved = await api.call('provider_save', {
                           mutationId: uuid(),
                           id: record.id,
                           title: record.title,
@@ -225,6 +225,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
                           enabled: !record.enabled,
                           expectedRevision: record.revision,
                         });
+                        if (baseline.current?.revision === record.revision)
+                          baseline.current = saved;
                         notify(
                           record.enabled
                             ? '已暂停本机发送与轮询，远端任务仍可能继续。'
@@ -246,6 +248,24 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   onClick={() =>
                     void action.run(async () => {
                       await credential(record.id, null);
+                      const fresh = (await api.call('provider_list', {})).find(
+                        (p) => p.id === record.id,
+                      );
+                      const configuration = (p: ProviderRecord) => [
+                        p.title,
+                        p.kind,
+                        p.baseUrl,
+                        p.concurrency,
+                        p.enabled,
+                        p.executionRevision,
+                      ];
+                      if (
+                        fresh &&
+                        baseline.current?.revision === record.revision &&
+                        JSON.stringify(configuration(fresh)) ===
+                          JSON.stringify(configuration(record))
+                      )
+                        baseline.current = fresh;
                       setToken('');
                       notify('已移除本机凭证。');
                     })
