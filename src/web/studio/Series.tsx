@@ -66,6 +66,18 @@ export function Series({
     false,
     active ? { kind: 'series', id: active.id } : undefined,
   );
+  const selectedSeason = useRecord(
+    ['all', 'loose', 'orphans'].includes(seasonId) ? undefined : seasonId,
+    'season',
+  );
+  const seasonChoices = [...seasons.items];
+  if (
+    selectedSeason.value &&
+    !selectedSeason.value.deleted &&
+    selectedSeason.value.projectId === scope &&
+    !seasonChoices.some((s) => s.id === selectedSeason.value!.id)
+  )
+    seasonChoices.push(selectedSeason.value);
   const episodes = useRecords(
     'episode',
     scope,
@@ -108,11 +120,18 @@ export function Series({
       setSeasonId(episode.data.seasonId ?? 'loose');
     }
   }, [episode?.id, episode?.data.seriesId, episode?.data.seasonId, episodeSeason.value?.id]);
+  useEffect(() => {
+    if (!episode || !matchMedia('(max-width:760px)').matches) return;
+    const frame = requestAnimationFrame(() =>
+      document.querySelector('.episode-heading')?.scrollIntoView({ block: 'start' }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [episode?.id]);
   const rows = sortOrder(episodes.items);
   const live = (r: Structure) =>
     [
       ...series.items,
-      ...seasons.items,
+      ...seasonChoices,
       ...episodes.items,
       ...(episode ? [episode] : []),
       ...(editingExact.value ? [editingExact.value] : []),
@@ -245,7 +264,7 @@ export function Series({
                   >
                     全部分集
                   </button>
-                  {sortOrder(seasons.items).map((s) => (
+                  {sortOrder(seasonChoices).map((s) => (
                     <div className={`season-row ${seasonId === s.id ? 'active' : ''}`} key={s.id}>
                       <button
                         className="season-choice"
@@ -321,27 +340,27 @@ export function Series({
                   <div className="section-title">
                     <div>
                       <h2>
-                        {seasons.items.find((s) => s.id === seasonId)?.data.title ??
+                        {seasonChoices.find((s) => s.id === seasonId)?.data.title ??
                           (seasonId === 'loose'
                             ? '未分季的集'
                             : seasonId === 'orphans'
                               ? '未归系列草稿'
                               : '分集')}
                       </h2>
-                      {seasons.items.find((s) => s.id === seasonId)?.data.arc && (
+                      {seasonChoices.find((s) => s.id === seasonId)?.data.arc && (
                         <p className="studio-help">
-                          {seasons.items.find((s) => s.id === seasonId)?.data.arc}
+                          {seasonChoices.find((s) => s.id === seasonId)?.data.arc}
                         </p>
                       )}
                     </div>
                     <div className="form-actions">
-                      {seasons.items.find((s) => s.id === seasonId) && (
+                      {seasonChoices.find((s) => s.id === seasonId) && (
                         <>
                           <button
                             className="icon-button"
                             aria-label="季历史"
                             onClick={() =>
-                              setHistory(seasons.items.find((s) => s.id === seasonId)!)
+                              setHistory(seasonChoices.find((s) => s.id === seasonId)!)
                             }
                           >
                             <History size={15} />
@@ -349,7 +368,7 @@ export function Series({
                           <button
                             className="icon-button"
                             aria-label="移除当前季"
-                            onClick={() => setRemove(seasons.items.find((s) => s.id === seasonId)!)}
+                            onClick={() => setRemove(seasonChoices.find((s) => s.id === seasonId)!)}
                           >
                             <Trash2 size={15} />
                           </button>
@@ -370,7 +389,7 @@ export function Series({
                       >
                         <span className="eyebrow">
                           EPISODE {String(e.data.order + 1).padStart(2, '0')} ·{' '}
-                          {seasons.items.find((s) => s.id === e.data.seasonId)?.data.title ??
+                          {seasonChoices.find((s) => s.id === e.data.seasonId)?.data.title ??
                             (!e.data.seasonId ? '未分季' : '所属季')}
                         </span>
                         <h3>{e.data.title}</h3>
@@ -434,20 +453,28 @@ export function Series({
             seasonId === 'all' || seasonId === 'loose' || seasonId === 'orphans' ? null : seasonId
           }
           seasons={sortOrder([
-            ...seasons.items,
-            ...(episodeSeason.value && !seasons.items.some((s) => s.id === episodeSeason.value!.id)
+            ...seasonChoices,
+            ...(episodeSeason.value && !seasonChoices.some((s) => s.id === episodeSeason.value!.id)
               ? [episodeSeason.value]
               : []),
           ])}
           nextOrder={
             form.kind === 'season'
-              ? Math.max(-1, ...seasons.items.map((s) => s.data.order)) + 1
+              ? Math.max(-1, ...seasonChoices.map((s) => s.data.order)) + 1
               : Math.max(-1, ...episodes.items.map((e) => e.data.order)) + 1
           }
           onDirty={onDirty}
           onClose={() => setForm(undefined)}
           onSaved={(r) => {
-            if (r.kind === 'series') setSeriesId(r.id);
+            if (r.kind === 'series') {
+              setSeriesId(r.id);
+              setSeasonId('all');
+              onSelectEpisode(undefined);
+            }
+            if (r.kind === 'season') {
+              setSeasonId(r.id);
+              onSelectEpisode(undefined);
+            }
             if (r.kind === 'episode') onSelectEpisode(r.id);
             setForm(undefined);
           }}

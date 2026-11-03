@@ -92,7 +92,6 @@ export function Home({
       </div>
       <div className={`project-grid ${projects.length ? '' : 'no-projects'}`}>
         {projects.map((project) => {
-          const first = project.data.canvasIds.find((id) => canvases.some((c) => c.id === id));
           return (
             <article className="project-card" key={project.id}>
               <button className="project-card-open" onClick={() => onOpenProject(project.id)}>

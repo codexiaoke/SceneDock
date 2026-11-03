@@ -160,6 +160,14 @@ export function App() {
     episodeResource.value.projectId === project?.id
       ? episodeResource.value
       : undefined;
+  const syncCanvasContext = useCallback(async (id: string) => {
+    const [owners, episodes] = await Promise.all([
+      api.call('library_search', { kind: 'project', canvasId: id, limit: 1 }),
+      api.call('library_search', { kind: 'episode', canvasId: id, limit: 1 }),
+    ]);
+    setProjectFocusId(owners.items[0]?.id);
+    setEpisodeFocusId(episodes.items[0]?.id);
+  }, []);
   const openPanel = (next: SidePanel) => {
     if (panelDirty) {
       toast('请先保存当前面板的修改，或关闭面板并放弃草稿。');
@@ -193,7 +201,10 @@ export function App() {
     const target = await call('node_read', { canvasId: canvas, nodeId: id });
     if (target.content.kind !== 'plan') throw new Error('指定内容不是生成方案。');
     if (canvas !== state.current?.canvas.id) await loadCanvas(canvas);
-    else applyNode(target);
+    else {
+      applyNode(target);
+      await syncCanvasContext(canvas);
+    }
     setView('canvas');
     setPanel({ kind: 'production', id });
   };
@@ -208,7 +219,10 @@ export function App() {
       mediaHash: source.mediaHash,
     });
     if (candidate.canvasId !== state.current?.canvas.id) await loadCanvas(candidate.canvasId);
-    else applyNode(candidate);
+    else {
+      applyNode(candidate);
+      await syncCanvasContext(candidate.canvasId);
+    }
     const media = await api.call('media_read', { mediaId: candidate.content.mediaId });
     setSnapshot((s) =>
       s && s.canvas.id === candidate.canvasId
@@ -265,22 +279,18 @@ export function App() {
       ),
     [],
   );
-  const loadCanvas = useCallback(async (id: string, preserveContext = false) => {
-    const next = await call('canvas_read', { canvasId: id });
-    if (!preserveContext) {
-      const [owners, episodes] = await Promise.all([
-        api.call('library_search', { kind: 'project', canvasId: id, limit: 1 }),
-        api.call('library_search', { kind: 'episode', canvasId: id, limit: 1 }),
-      ]);
-      setProjectFocusId(owners.items[0]?.id);
-      setEpisodeFocusId(episodes.items[0]?.id);
-    }
-    setSnapshot(next);
-    setSelectedIds([]);
-    setDirtyIds(new Set());
-    setPicker(false);
-    window.history.replaceState(null, '', `?canvas=${id}`);
-  }, []);
+  const loadCanvas = useCallback(
+    async (id: string, preserveContext = false) => {
+      const next = await call('canvas_read', { canvasId: id });
+      if (!preserveContext) await syncCanvasContext(id);
+      setSnapshot(next);
+      setSelectedIds([]);
+      setDirtyIds(new Set());
+      setPicker(false);
+      window.history.replaceState(null, '', `?canvas=${id}`);
+    },
+    [syncCanvasContext],
+  );
   useEffect(() => {
     if (loading.current) return;
     loading.current = true;
@@ -854,6 +864,10 @@ export function App() {
     );
   const busyEditing = dirtyIds.size > 0 || pending > 0 || panelDirty || editingDirty || seriesDirty;
   const placeAsset = async (asset: RecordOf<'asset'>) => {
+    if (project && !project.data.canvasIds.includes(snapshot.canvas.id))
+      throw Error('请先打开这个 IP 的制作画布，再放入素材。');
+    if (focusedEpisode && !focusedEpisode.data.canvasIds?.includes(snapshot.canvas.id))
+      throw Error('请先打开本集画布，再放入素材，避免加入其他分集。');
     let role: 'character' | 'scene' | 'prop' = 'prop';
     if (asset.data.lookId) {
       const look = await api.call('record_read', { id: asset.data.lookId });
@@ -905,13 +919,22 @@ export function App() {
   const navigate = (next: typeof view) => {
     if (busyEditing) return;
     setPanel(undefined);
-    if (next === 'canvas' && project && !project.data.canvasIds.includes(snapshot.canvas.id)) {
-      const id = focusedEpisode?.data.canvasIds?.[0] ?? project.data.canvasIds[0];
+    if (
+      next === 'canvas' &&
+      project &&
+      (!project.data.canvasIds.includes(snapshot.canvas.id) ||
+        (focusedEpisode && !focusedEpisode.data.canvasIds?.includes(snapshot.canvas.id)))
+    ) {
+      const id = focusedEpisode ? focusedEpisode.data.canvasIds?.[0] : project.data.canvasIds[0];
       if (id) {
         void openCanvas(id);
         return;
       }
-      toast('这个 IP 还没有画布，可在分集中新建，或在首页整理作品时关联已有画布。');
+      toast(
+        focusedEpisode
+          ? '本集还没有画布，请在分集的“画布与编排”中新建或关联。'
+          : '这个 IP 还没有画布，可在分集中新建，或整理作品时关联已有画布。',
+      );
       return;
     }
     setView(next);
