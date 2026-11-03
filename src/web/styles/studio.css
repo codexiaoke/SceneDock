@@ -1853,6 +1853,11 @@ input[type='checkbox'] {
   color: var(--muted);
   font-size: 10px;
 }
+.version-browser button[aria-pressed='true'] {
+  border-color: #b5cd83;
+  background: #d2ed8618;
+  color: var(--accent);
+}
 .version-browser section h3 {
   font-weight: 450;
   font-size: 18px;

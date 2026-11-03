@@ -295,27 +295,29 @@ export function AssetPicker({
 export function RecordHistory({ record, onClose }: { record: StudioRecord; onClose: () => void }) {
   const { notify } = useStudio(),
     action = useAction(),
-    [history, setHistory] = useState<{ revision: number; updatedAt: string }[]>([]),
-    [preview, setPreview] = useState<StudioRecord>();
-  useEffect(() => {
-    void api
-      .call('record_history', { id: record.id })
-      .then(setHistory)
-      .catch((e) => notify(e.message));
-  }, [record.id, record.revision]);
+    [selected, setSelected] = useState<number>();
+  const history = useResource(
+    (signal) => api.call('record_history', { id: record.id }, signal),
+    [record.id],
+  );
+  const detail = useResource(
+    (signal) =>
+      selected === undefined
+        ? Promise.resolve(undefined)
+        : api.call('record_read', { id: record.id, revision: selected }, signal),
+    [record.id, selected],
+  );
+  const preview = detail.value;
   return (
     <Modal title={`${record.data.title} · 版本历史`} onClose={onClose} wide>
+      <ErrorMessage message={history.error || detail.error} />
       <div className="version-browser">
         <div>
-          {history.map((h) => (
+          {history.value?.map((h) => (
             <button
               key={h.revision}
-              onClick={() =>
-                void api
-                  .call('record_read', { id: record.id, revision: h.revision })
-                  .then(setPreview)
-                  .catch((e) => notify(e.message))
-              }
+              aria-pressed={selected === h.revision}
+              onClick={() => setSelected(h.revision)}
             >
               <strong>版本 {h.revision}</strong>
               <small>{new Date(h.updatedAt).toLocaleString('zh-CN')}</small>
@@ -323,8 +325,14 @@ export function RecordHistory({ record, onClose }: { record: StudioRecord; onClo
           ))}
         </div>
         <section>
-          {preview ? (
+          {selected !== undefined && detail.loading && !preview ? (
+            <Busy text="正在读取这个版本…" />
+          ) : preview ? (
             <>
+              <span className="eyebrow">
+                正在查看版本 {preview.revision}
+                {preview.revision === record.revision ? ' · 当前版本' : ''}
+              </span>
               <h3>{preview.data.title}</h3>
               <pre className="record-preview">
                 {'body' in preview.data
@@ -842,15 +850,19 @@ export function Library({
               <Busy />
             ) : (
               <Empty
-                title={`还没有${roleLabels[tab]}`}
+                title={
+                  query.trim() ? `没有找到匹配的${roleLabels[tab]}` : `还没有${roleLabels[tab]}`
+                }
                 action={
-                  <button className="secondary" onClick={() => setSubjectForm('new')}>
+                  query.trim()?<button className="secondary" onClick={()=>setQuery('')}>清除搜索</button>:<button className="secondary" onClick={() => setSubjectForm('new')}>
                     <Plus size={15} />
                     新建{roleLabels[tab]}
                   </button>
                 }
               >
-                可以先保存名字与用途，图片和详细设定稍后再补。
+                {query.trim()
+                  ? '换个关键词，或清除搜索查看已有素材。'
+                  : '可以先保存名字与用途，图片和详细设定稍后再补。'}
               </Empty>
             )}
           </div>
