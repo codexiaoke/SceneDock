@@ -20,6 +20,7 @@ interface Journal {
   operation: string;
   state: 'applied' | 'undone';
   createdAt: string;
+  sequence?: number;
   nodeIds: string[];
   before: (NodeRecord | null)[];
   after: (NodeRecord | null)[];
@@ -59,8 +60,13 @@ export class Backend {
       const i = studioInputs.operation_history.parse(input);
       return this.studio.store
         .durableList<Journal>('journal')
-        .filter((j) => j.canvasId === i.canvasId)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .filter((j) => j.canvasId === i.canvasId && (!i.nodeChangesOnly || j.nodeIds.length > 0))
+        .sort(
+          (a, b) =>
+            b.createdAt.localeCompare(a.createdAt) ||
+            (b.sequence ?? 0) - (a.sequence ?? 0) ||
+            b.id.localeCompare(a.id),
+        )
         .slice(0, i.limit)
         .map((j) => this.summary(j)) as Output<K>;
     }
@@ -104,6 +110,7 @@ export class Backend {
               operation: name,
               state: 'applied',
               createdAt: now(),
+              sequence: this.studio.store.sequence(),
               nodeIds: ids,
               before: a,
               after: b,

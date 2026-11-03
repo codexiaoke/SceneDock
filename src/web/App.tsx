@@ -842,6 +842,7 @@ export function App() {
       const rows = await api.call('operation_history', {
         canvasId: snapshot.canvas.id,
         limit: 100,
+        nodeChangesOnly: true,
       });
       const eligible = rows.filter((r) => r.state === (redo ? 'undone' : 'applied'));
       const row = redo ? eligible.at(-1) : eligible[0];

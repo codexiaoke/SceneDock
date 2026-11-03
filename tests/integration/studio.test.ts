@@ -665,3 +665,42 @@ test('全局 SSE 按持久游标补事件，Last-Event-ID 生效且不携带正�
   assert.ok(event.sequence > cursor);
   assert.equal(data.includes('正文不会放进事件流'), false);
 });
+
+test('节点撤销历史先筛选再限量，缩放与平移不挤掉删除记录', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t),
+    b = f.current.backend;
+  const removal = uuid();
+  await b.execute('node_remove', {
+    mutationId: removal,
+    canvasId: canvas.id,
+    nodeId: plan.id,
+    expectedContentRevision: plan.contentRevision,
+    expectedLayoutRevision: plan.layoutRevision,
+  });
+  for (let n = 0; n < 3; n++) {
+    const c = (await b.execute('canvas_read', { canvasId: canvas.id })).canvas;
+    await b.execute('layout_update', {
+      mutationId: uuid(),
+      canvasId: c.id,
+      nodes: [],
+      viewport: { expectedRevision: c.viewportRevision, value: { x: n + 10, y: 20, zoom: 0.1 } },
+    });
+  }
+  const nodes = await b.execute('operation_history', {
+    canvasId: canvas.id,
+    limit: 1,
+    nodeChangesOnly: true,
+  });
+  assert.equal(nodes[0]?.id, removal);
+  const all = await b.execute('operation_history', { canvasId: canvas.id, limit: 1 });
+  assert.equal(all[0]?.nodeIds.length, 0);
+  await b.execute('operation_undo', { mutationId: uuid(), operationId: nodes[0]!.id });
+  assert.equal(
+    (await b.execute('node_read', { canvasId: canvas.id, nodeId: plan.id })).id,
+    plan.id,
+  );
+  await b.execute('operation_redo', { mutationId: uuid(), operationId: nodes[0]!.id });
+  await assert.rejects(b.execute('node_read', { canvasId: canvas.id, nodeId: plan.id }), {
+    code: 'NOT_FOUND',
+  });
+});

@@ -421,7 +421,11 @@ export const studioInputs = {
     })
     .strict(),
   operation_history: z
-    .object({ canvasId: Id, limit: z.number().int().min(1).max(100).default(30) })
+    .object({
+      canvasId: Id,
+      limit: z.number().int().min(1).max(100).default(30),
+      nodeChangesOnly: z.boolean().default(false),
+    })
     .strict(),
   operation_undo: z.object({ ...Mutation, operationId: Id }).strict(),
   operation_redo: z.object({ ...Mutation, operationId: Id }).strict(),
