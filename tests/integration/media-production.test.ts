@@ -85,6 +85,19 @@ test('真实媒体回收不重发；候选冻结生成版本，后续编辑与�
     canvasId: canvas.id,
     nodeId: complete.candidateId!,
   });
+  const accurate = await f.current.backend.execute('candidate_read', {
+    candidateId: node.id,
+    mediaHash: f.current.workspace.store.media(complete.outputMediaId!)!.sha256,
+  });
+  assert.equal(accurate.canvasId, canvas.id);
+  assert.equal(accurate.content.mediaId, complete.outputMediaId);
+  await assert.rejects(
+    f.current.backend.execute('candidate_read', {
+      candidateId: node.id,
+      mediaHash: '0'.repeat(64),
+    }),
+    { code: 'MEDIA_MISMATCH' },
+  );
   assert.equal(node.source?.revision, 1);
   assert.equal(f.current.workspace.snapshot(canvas.id).adoptions.length, 0);
   const info = await f.current.backend.execute('media_inspect', {

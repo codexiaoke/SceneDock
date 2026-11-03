@@ -615,6 +615,10 @@ export class Production {
         if (!media) fail('MEDIA_NOT_FOUND', '媒体不存在。', 404);
         return media;
       }
+      case 'candidate_read': {
+        const i = productionInputs.candidate_read.parse(raw);
+        return this.studio.candidate(i.candidateId, i.mediaHash);
+      }
       case 'media_inspect':
         return this.engine.inspect(productionInputs.media_inspect.parse(raw).mediaId);
       case 'media_provenance': {

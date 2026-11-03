@@ -1,7 +1,7 @@
 import { Parameters, ComfyValue, MODEL_SPECS } from './generation.js';
 export { Parameters, ComfyValue, MODEL_SPECS } from './generation.js';
 import { z } from 'zod';
-import { Id, Model, CanvasNode, Media } from './workspace.js';
+import { Id, Model, CanvasNode, CandidateContent, Media } from './workspace.js';
 import { Ref, Revision, records, WorkflowData } from './studio.js';
 export const AUTODL = 'https://www.autodl.art/api/v1/ark/v3/contents/generations/tasks';
 export const Evidence = z.discriminatedUnion('kind', [
@@ -209,6 +209,9 @@ export const productionInputs = {
     })
     .strict(),
   candidate_provenance: z.object({ candidateId: Id }).strict(),
+  candidate_read: z
+    .object({ candidateId: Id, mediaHash: z.string().regex(/^[a-f0-9]{64}$/) })
+    .strict(),
   media_frame: z.object({ ...Mutation, mediaId: Id, at: z.number().nonnegative() }).strict(),
   media_audio: z
     .object({
@@ -293,6 +296,7 @@ export const productionOutputs = {
       planVersion: Ref.nullable(),
     })
     .strict(),
+  candidate_read: CanvasNode.extend({ content: CandidateContent }),
   media_frame: Media,
   media_audio: Media,
   export_prepare: Task,
