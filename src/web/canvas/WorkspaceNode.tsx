@@ -242,90 +242,30 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                 <span className="reference-hint">从素材右侧连接到这里，添加参考</span>
               )}
             </div>
-            <label className="field-label" htmlFor={`prompt-${node.id}`}>
-              提示词
-              <span>{draft.state.saving ? '保存中' : draft.state.dirty ? '编辑中' : '已保存'}</span>
-            </label>
-            <textarea
-              id={`prompt-${node.id}`}
-              aria-label="提示词"
-              className="prompt-input nodrag nowheel"
-              placeholder={'直接写下画面、动作与声音。\n整体动作与对白节奏默认 1.5×。'}
-              value={content.prompt}
-              onChange={(event) => draft.change({ ...content, prompt: event.target.value })}
-              onBlur={() => {
-                void draft.save();
-              }}
-              onKeyDown={(event) => {
-                if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                  event.preventDefault();
-                  void draft.save();
-                }
-              }}
-            />
-            <div className="plan-parameters nodrag">
-              <select
-                aria-label="目标模型"
-                value={content.model ?? ''}
-                onChange={(event) => {
-                  draft.change({
-                    ...content,
-                    model: (event.target.value || null) as typeof content.model,
-                  });
-                  void draft.save();
-                }}
-              >
-                <option value="">目标模型</option>
-                <option value="seedance-2.5">Seedance 2.5</option>
-                <option value="seedance-2.0">Seedance 2.0</option>
-                <option value="seedance-fast">Seedance Fast</option>
-                <option value="seedance-mini">Seedance Mini</option>
-              </select>
-              <select
-                aria-label="时长"
-                value={content.duration ?? ''}
-                onChange={(event) => {
-                  draft.change({
-                    ...content,
-                    duration: event.target.value ? Number(event.target.value) : null,
-                  });
-                  void draft.save();
-                }}
-              >
-                <option value="">时长</option>
-                {Array.from({ length: 15 }, (_, i) => (
-                  <option value={i + 1} key={i}>
-                    {i + 1} 秒
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="画面比例"
-                value={content.aspectRatio}
-                onChange={(event) => {
-                  draft.change({
-                    ...content,
-                    aspectRatio: event.target.value as typeof content.aspectRatio,
-                  });
-                  void draft.save();
-                }}
-              >
-                <option>16:9</option>
-                <option>9:16</option>
-                <option>1:1</option>
-              </select>
+            <p className="plan-prompt-preview">
+              {content.prompt || '写下画面、动作与声音，从一条独立方案开始。'}
+            </p>
+            <div className="plan-meta-chips">
+              <span>{content.model?.replace('seedance-', 'Seedance ') ?? '选择模型'}</span>
+              <span>{content.duration ? `${content.duration} 秒` : '未定片长'}</span>
+              <span>{content.aspectRatio}</span>
+              {!!content.libraryReferences?.length && (
+                <span>{content.libraryReferences.length} 张独立参考</span>
+              )}
             </div>
             <div className="plan-footer nodrag">
-              <span>手写与保存不调用模型</span>
+              <span>保存与试验不提交生成</span>
               <button
-                className="generation-unavailable"
-                title="供应商接入尚未开放。可以先保存方案，或导入已有视频候选。"
+                className="primary"
+                disabled={draft.state.saving}
                 onClick={() =>
-                  actions.toast('当前可以整理方案、复制试验和导入视频候选；供应商生成尚未开放。')
+                  void draft.save().then((saved) => {
+                    if (saved) actions.produce(saved);
+                  })
                 }
               >
                 <Play size={12} />
-                生成待接入
+                编辑与生成
               </button>
             </div>
           </div>
@@ -348,6 +288,9 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
             )}
           </div>
           <div className="candidate-footer nodrag">
+            <button className="text-button" onClick={() => actions.review(node)}>
+              审片与编排
+            </button>
             <span>
               {actions.snapshot.nodes.find((n) => n.id === content.planNodeId)?.content.title}
             </span>

@@ -1,0 +1,802 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Download,
+  Film,
+  ImagePlus,
+  Music,
+  Play,
+  Plus,
+  Save,
+  Subtitles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { RecordOf } from '../../contracts/studio.js';
+import type { NodeRecord, SnapshotRecord } from '../../contracts/workspace.js';
+import {
+  api,
+  uuid,
+  common,
+  useRecords,
+  useResource,
+  useDraft,
+  useAction,
+  useStudio,
+} from './state.js';
+import { Busy, Empty, ErrorMessage, Field, LoadMore } from './ui.js';
+import { Modal } from '../components/Modal.js';
+import { uploadMedia, RecordHistory } from './Library.js';
+
+type Sequence = RecordOf<'sequence'>['data'];
+export function Editing({
+  snapshot,
+  projectId,
+  pendingCandidate,
+  onConsumed,
+  onTask,
+  onDirty,
+}: {
+  snapshot: SnapshotRecord;
+  projectId: string | null;
+  pendingCandidate?: NodeRecord;
+  onConsumed: () => void;
+  onTask: (id: string) => void;
+  onDirty: (dirty: boolean) => void;
+}) {
+  const sequences = useRecords('sequence', projectId),
+    [selected, setSelected] = useState<string>(),
+    [newId, setNewId] = useState(uuid()),
+    [dirty, setDirty] = useState(false),
+    [target, setTarget] = useState<NodeRecord>(),
+    [append, setAppend] = useState<NodeRecord>();
+  useEffect(() => {
+    if (pendingCandidate) setTarget(pendingCandidate);
+  }, [pendingCandidate?.id]);
+  const record = sequences.items.find((r) => r.id === selected);
+  return (
+    <section className="studio-page editing-page">
+      <header className="page-heading">
+        <div>
+          <span className="eyebrow">THE CUT MAKES THE STORY</span>
+          <h1>编排与导出</h1>
+          <p>顺序、入出点与声音，以保存的编排为准。</p>
+        </div>
+        <button
+          className="primary"
+          disabled={dirty}
+          onClick={() => {
+            setSelected('new');
+            setNewId(uuid());
+          }}
+        >
+          <Plus size={16} />
+          新建编排
+        </button>
+      </header>
+      <div className="editing-layout">
+        <aside className="sequence-list">
+          {sequences.items.map((r) => (
+            <button
+              disabled={dirty && selected !== r.id}
+              className={selected === r.id ? 'selected' : ''}
+              key={r.id}
+              onClick={() => setSelected(r.id)}
+            >
+              <Film size={18} />
+              <div>
+                <strong>{r.data.title}</strong>
+                <small>
+                  {r.data.clips.length} 段 ·{' '}
+                  {r.data.clips.reduce((n, c) => n + c.out - c.in, 0).toFixed(1)} 秒
+                </small>
+              </div>
+            </button>
+          ))}
+          <LoadMore show={sequences.more} onClick={sequences.loadMore} />
+        </aside>
+        <div className="sequence-content">
+          <ErrorMessage message={sequences.error} />
+          {record || selected === 'new' ? (
+            <SequenceEditor
+              key={record?.id ?? newId}
+              id={record?.id ?? newId}
+              record={record}
+              projectId={projectId}
+              snapshot={snapshot}
+              append={append}
+              onAppendConsumed={() => setAppend(undefined)}
+              onSaved={(r) => setSelected(r.id)}
+              onTask={onTask}
+              onDirty={(value) => {
+                setDirty(value);
+                onDirty(value);
+              }}
+            />
+          ) : (
+            <Empty
+              title="把选好的片段，连成作品"
+              action={
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setSelected('new');
+                    setNewId(uuid());
+                  }}
+                >
+                  <Plus size={16} />
+                  新建编排
+                </button>
+              }
+            >
+              选取候选片段，设置入出点，保存后在后台导出。
+            </Empty>
+          )}
+        </div>
+      </div>
+      {target && (
+        <Modal
+          title="加入哪个编排？"
+          onClose={() => {
+            setTarget(undefined);
+            onConsumed();
+          }}
+        >
+          <div className="sequence-targets">
+            {sequences.items.map((r) => (
+              <button
+                className="secondary"
+                key={r.id}
+                onClick={() => {
+                  setSelected(r.id);
+                  setAppend(target);
+                  setTarget(undefined);
+                  onConsumed();
+                }}
+              >
+                {r.data.title}
+                <Plus size={14} />
+              </button>
+            ))}
+            <button
+              className="primary"
+              onClick={() => {
+                setSelected('new');
+                setNewId(uuid());
+                setAppend(target);
+                setTarget(undefined);
+                onConsumed();
+              }}
+            >
+              <Plus size={14} />
+              新建编排并加入
+            </button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+function SequenceEditor({
+  id,
+  record,
+  projectId,
+  snapshot,
+  append,
+  onAppendConsumed,
+  onSaved,
+  onTask,
+  onDirty,
+}: {
+  id: string;
+  record?: RecordOf<'sequence'>;
+  projectId: string | null;
+  snapshot: SnapshotRecord;
+  append?: NodeRecord;
+  onAppendConsumed: () => void;
+  onSaved: (r: RecordOf<'sequence'>) => void;
+  onTask: (id: string) => void;
+  onDirty: (dirty: boolean) => void;
+}) {
+  const defaults: Sequence = {
+      ...common,
+      title: '新编排',
+      clips: [],
+      captions: [],
+      audio: [],
+      overlays: [],
+      width: 1280,
+      height: 720,
+      fps: '24',
+    },
+    draft = useDraft(id, record?.data ?? defaults, record?.revision ?? 0, onDirty),
+    action = useAction(),
+    { notify, online } = useStudio(),
+    [all, setAll] = useState(false),
+    [preview, setPreview] = useState<string>(),
+    [history, setHistory] = useState(false),
+    audioInput = useRef<HTMLInputElement>(null),
+    overlayInput = useRef<HTMLInputElement>(null),
+    consumed = useRef<string | undefined>(undefined);
+  const s = draft.value,
+    duration = s.clips.reduce((n, c) => n + c.out - c.in, 0),
+    candidates = snapshot.nodes.filter(
+      (n) =>
+        n.content.kind === 'candidate' &&
+        (all || snapshot.adoptions.some((a) => a.candidateId === n.id)),
+    );
+  async function add(node: NodeRecord) {
+    if (node.content.kind !== 'candidate') return;
+    const media = await api.call('media_read', { mediaId: node.content.mediaId }),
+      info = await api.call('media_inspect', { mediaId: media.id });
+    if (!info.duration) throw new Error('尚未读取到准确片长，不能添加。');
+    draft.setValue((value) => ({
+      ...value,
+      clips: [
+        ...value.clips,
+        { candidateId: node.id, mediaHash: media.sha256, in: 0, out: info.duration!, gain: 1 },
+      ],
+    }));
+  }
+  useEffect(() => {
+    if (append && consumed.current !== append.id) {
+      consumed.current = append.id;
+      void action.run(() => add(append)).finally(onAppendConsumed);
+    }
+  }, [append?.id]);
+  async function save() {
+    const saved = await api.call('sequence_save', {
+      mutationId: uuid(),
+      id,
+      projectId: record ? record.projectId : projectId,
+      expectedRevision: draft.base.revision,
+      data: s,
+    });
+    draft.accept(saved.data, saved.revision);
+    onSaved(saved);
+    return saved;
+  }
+  const changeClip = (index: number, patch: Partial<Sequence['clips'][number]>) =>
+    draft.setValue({ ...s, clips: s.clips.map((c, i) => (i === index ? { ...c, ...patch } : c)) });
+  const reorder = (index: number, direction: number) => {
+    const clips = [...s.clips];
+    [clips[index], clips[index + direction]] = [clips[index + direction]!, clips[index]!];
+    draft.setValue({ ...s, clips });
+  };
+  const audioRecords = useResource(
+    (signal) =>
+      Promise.all(s.audio.map((a) => api.call('media_read', { mediaId: a.mediaId }, signal))),
+    [JSON.stringify(s.audio.map((a) => a.mediaId))],
+  );
+  return (
+    <div className="sequence-editor">
+      <ErrorMessage
+        message={draft.conflict ? '编排已在别处更新，你的顺序与剪辑修改仍保留。' : ''}
+      />
+      {draft.conflict && (
+        <button className="secondary" onClick={draft.reset}>
+          载入当前版本
+        </button>
+      )}
+      <fieldset disabled={action.busy}>
+        <div className="sequence-title-row">
+          <input
+            aria-label="编排名称"
+            maxLength={120}
+            required
+            value={s.title}
+            onChange={(e) => draft.setValue({ ...s, title: e.target.value })}
+          />
+          <span className="duration-display">
+            {duration.toFixed(2)}
+            <small>秒</small>
+          </span>
+        </div>
+        <div className="timeline-track">
+          {s.clips.map((clip, i) => (
+            <button
+              key={i}
+              className="timeline-clip"
+              style={{ flex: clip.out - clip.in }}
+              onClick={() => {
+                const n = snapshot.nodes.find((n) => n.id === clip.candidateId);
+                if (n?.content.kind === 'candidate') setPreview(n.content.mediaId);
+              }}
+            >
+              <span>{String(i + 1).padStart(2, '0')}</span>
+              <strong>
+                {snapshot.nodes.find((n) => n.id === clip.candidateId)?.content.title ?? '候选片段'}
+              </strong>
+              <small>{(clip.out - clip.in).toFixed(2)}s</small>
+            </button>
+          ))}
+          {!s.clips.length && <span className="timeline-placeholder">将候选片段加入这里</span>}
+        </div>
+        <div className="clip-list">
+          {s.clips.map((clip, i) => (
+            <article className="clip-edit-row" key={i}>
+              <div className="clip-row-name">
+                <span>{String(i + 1).padStart(2, '0')}</span>
+                <strong>
+                  {snapshot.nodes.find((n) => n.id === clip.candidateId)?.content.title ??
+                    '候选片段'}
+                </strong>
+                <button
+                  className="icon-button"
+                  aria-label={`预览片段 ${i + 1}`}
+                  onClick={() => {
+                    const n = snapshot.nodes.find((n) => n.id === clip.candidateId);
+                    if (n?.content.kind === 'candidate') setPreview(n.content.mediaId);
+                  }}
+                >
+                  <Play size={14} />
+                </button>
+              </div>
+              <div className="clip-fields">
+                <Field label="入点">
+                  <input
+                    aria-label={`片段 ${i + 1} 入点`}
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={clip.in}
+                    onChange={(e) => changeClip(i, { in: Number(e.target.value) })}
+                  />
+                </Field>
+                <Field label="出点">
+                  <input
+                    aria-label={`片段 ${i + 1} 出点`}
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={clip.out}
+                    onChange={(e) => changeClip(i, { out: Number(e.target.value) })}
+                  />
+                </Field>
+                <Field label="原声增益">
+                  <input
+                    aria-label={`片段 ${i + 1} 原声增益`}
+                    type="number"
+                    min={0}
+                    max={4}
+                    step="0.1"
+                    value={clip.gain}
+                    onChange={(e) => changeClip(i, { gain: Number(e.target.value) })}
+                  />
+                </Field>
+              </div>
+              <div className="row-buttons">
+                <button
+                  aria-label={`上移片段 ${i + 1}`}
+                  disabled={i === 0}
+                  onClick={() => reorder(i, -1)}
+                >
+                  <ArrowUp size={14} />
+                </button>
+                <button
+                  aria-label={`下移片段 ${i + 1}`}
+                  disabled={i === s.clips.length - 1}
+                  onClick={() => reorder(i, 1)}
+                >
+                  <ArrowDown size={14} />
+                </button>
+                <button
+                  aria-label={`移除片段 ${i + 1}`}
+                  onClick={() => draft.setValue({ ...s, clips: s.clips.filter((_, j) => i !== j) })}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="section-title">
+          <h3>加入候选</h3>
+          <label className="subtle check-inline">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+            包含未采用候选
+          </label>
+        </div>
+        <div className="candidate-source-list">
+          {candidates.map((node) => (
+            <button
+              className="secondary"
+              key={node.id}
+              onClick={() => void action.run(() => add(node))}
+            >
+              <Plus size={14} />
+              {node.content.title}
+            </button>
+          ))}
+          {!candidates.length && (
+            <p className="studio-help">先在画布采用一个候选，或勾选“包含未采用候选”明确选择。</p>
+          )}
+        </div>
+        <details className="editing-section" open={s.captions.length > 0}>
+          <summary>
+            <Subtitles size={16} />
+            字幕<span>{s.captions.length}</span>
+          </summary>
+          {s.captions.map((caption, i) => (
+            <div className="caption-row" key={i}>
+              <input
+                aria-label={`字幕 ${i + 1} 开始`}
+                type="number"
+                step="0.01"
+                min={0}
+                value={caption.start}
+                onChange={(e) =>
+                  draft.setValue({
+                    ...s,
+                    captions: s.captions.map((c, j) =>
+                      j === i ? { ...c, start: Number(e.target.value) } : c,
+                    ),
+                  })
+                }
+              />
+              <span>→</span>
+              <input
+                aria-label={`字幕 ${i + 1} 结束`}
+                type="number"
+                step="0.01"
+                min={0}
+                value={caption.end}
+                onChange={(e) =>
+                  draft.setValue({
+                    ...s,
+                    captions: s.captions.map((c, j) =>
+                      j === i ? { ...c, end: Number(e.target.value) } : c,
+                    ),
+                  })
+                }
+              />
+              <input
+                aria-label={`字幕 ${i + 1} 正文`}
+                maxLength={1000}
+                value={caption.text}
+                placeholder="字幕内容"
+                onChange={(e) =>
+                  draft.setValue({
+                    ...s,
+                    captions: s.captions.map((c, j) =>
+                      j === i ? { ...c, text: e.target.value } : c,
+                    ),
+                  })
+                }
+              />
+              <button
+                aria-label={`删除字幕 ${i + 1}`}
+                onClick={() =>
+                  draft.setValue({ ...s, captions: s.captions.filter((_, j) => j !== i) })
+                }
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+          <button
+            className="text-button"
+            disabled={!s.clips.length}
+            onClick={() =>
+              draft.setValue({
+                ...s,
+                captions: [...s.captions, { start: 0, end: Math.min(2, duration), text: '' }],
+              })
+            }
+          >
+            <Plus size={14} />
+            新增字幕
+          </button>
+        </details>
+        <details className="editing-section" open={s.audio.length > 0}>
+          <summary>
+            <Music size={16} />
+            附加音轨<span>{s.audio.length}</span>
+          </summary>
+          <p className="studio-help">使用真实音频。原片声音默认保留，可在片段增益中明确调整。</p>
+          {s.audio.map((track, i) => (
+            <div className="audio-track-row" key={`${track.mediaId}-${i}`}>
+              <strong>
+                {audioRecords.value?.find((a) => a.id === track.mediaId)?.name ?? `音轨 ${i + 1}`}
+              </strong>
+              <audio controls src={`/media/${track.mediaId}`} />
+              <div className="field-pair">
+                <Field label="在编排中的开始时间">
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={track.at}
+                    onChange={(e) =>
+                      draft.setValue({
+                        ...s,
+                        audio: s.audio.map((a, j) =>
+                          i === j ? { ...a, at: Number(e.target.value) } : a,
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="原音频入点">
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={track.in}
+                    onChange={(e) =>
+                      draft.setValue({
+                        ...s,
+                        audio: s.audio.map((a, j) =>
+                          i === j ? { ...a, in: Number(e.target.value) } : a,
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="使用时长">
+                  <input
+                    type="number"
+                    min={0.01}
+                    step="0.01"
+                    value={track.duration}
+                    onChange={(e) =>
+                      draft.setValue({
+                        ...s,
+                        audio: s.audio.map((a, j) =>
+                          i === j ? { ...a, duration: Number(e.target.value) } : a,
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="增益">
+                  <input
+                    type="number"
+                    min={0}
+                    max={4}
+                    step="0.1"
+                    value={track.gain}
+                    onChange={(e) =>
+                      draft.setValue({
+                        ...s,
+                        audio: s.audio.map((a, j) =>
+                          i === j ? { ...a, gain: Number(e.target.value) } : a,
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+              </div>
+              <button
+                className="text-button danger-text"
+                onClick={() => draft.setValue({ ...s, audio: s.audio.filter((_, j) => i !== j) })}
+              >
+                移除音轨
+              </button>
+            </div>
+          ))}
+          <button
+            className="text-button"
+            disabled={!s.clips.length}
+            onClick={() => audioInput.current?.click()}
+          >
+            <Plus size={14} />
+            导入音频
+          </button>
+          <input
+            hidden
+            ref={audioInput}
+            aria-label="选择附加音频"
+            type="file"
+            accept="audio/wav,audio/mpeg,.wav,.mp3"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file)
+                void action.run(async () => {
+                  const media = await uploadMedia(file);
+                  if (media.kind !== 'audio') throw new Error('请选择 WAV 或 MP3 音频');
+                  const info = await api.call('media_inspect', { mediaId: media.id });
+                  if (!info.duration) throw new Error('音频时长不可用');
+                  draft.setValue((v) => ({
+                    ...v,
+                    audio: [
+                      ...v.audio,
+                      {
+                        mediaId: media.id,
+                        at: 0,
+                        in: 0,
+                        duration: Math.min(info.duration!, duration),
+                        gain: 1,
+                      },
+                    ],
+                  }));
+                });
+              e.target.value = '';
+            }}
+          />
+        </details>
+        <details className="editing-section" open={s.overlays.length > 0}>
+          <summary>
+            <ImagePlus size={16} />
+            叠加图片<span>{s.overlays.length}</span>
+          </summary>
+          {s.overlays.map((o, i) => (
+            <div className="overlay-row" key={i}>
+              <img src={`/media/${o.mediaId}`} alt={`叠加图片 ${i + 1}`} />
+              <div className="overlay-fields">
+                {(['start', 'end', 'x', 'y', 'width'] as const).map((key) => (
+                  <Field
+                    key={key}
+                    label={
+                      { start: '开始秒', end: '结束秒', x: '左边距', y: '上边距', width: '宽度' }[
+                        key
+                      ]
+                    }
+                  >
+                    <input
+                      type="number"
+                      step={key === 'start' || key === 'end' ? 0.01 : 1}
+                      min={0}
+                      value={o[key]}
+                      onChange={(e) =>
+                        draft.setValue({
+                          ...s,
+                          overlays: s.overlays.map((a, j) =>
+                            i === j ? { ...a, [key]: Number(e.target.value) } : a,
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
+                ))}
+              </div>
+              <button
+                className="icon-button"
+                aria-label={`移除叠加图片 ${i + 1}`}
+                onClick={() =>
+                  draft.setValue({ ...s, overlays: s.overlays.filter((_, j) => i !== j) })
+                }
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+          <button
+            className="text-button"
+            disabled={!s.clips.length}
+            onClick={() => overlayInput.current?.click()}
+          >
+            <Plus size={14} />
+            导入叠加图片
+          </button>
+          <input
+            hidden
+            ref={overlayInput}
+            aria-label="选择叠加图片"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file)
+                void action.run(async () => {
+                  const media = await uploadMedia(file);
+                  if (media.kind !== 'image') throw new Error('请选择独立图片');
+                  draft.setValue((v) => ({
+                    ...v,
+                    overlays: [
+                      ...v.overlays,
+                      {
+                        mediaId: media.id,
+                        start: 0,
+                        end: Math.min(5, duration),
+                        x: 24,
+                        y: 24,
+                        width: Math.floor(Math.min(320, s.width / 2)),
+                      },
+                    ],
+                  }));
+                });
+              e.target.value = '';
+            }}
+          />
+        </details>
+        <div className="export-settings">
+          <Field label="画面尺寸">
+            <select
+              value={`${s.width}x${s.height}`}
+              onChange={(e) => {
+                const [width, height] = e.target.value.split('x').map(Number);
+                draft.setValue({ ...s, width: width!, height: height! });
+              }}
+            >
+              {!['1280x720', '720x1280', '1920x1080', '1080x1920', '1024x1024'].includes(
+                `${s.width}x${s.height}`,
+              ) && (
+                <option>
+                  {s.width}x{s.height}
+                </option>
+              )}
+              <option value="1280x720">1280 × 720 · 横屏</option>
+              <option value="720x1280">720 × 1280 · 竖屏</option>
+              <option value="1920x1080">1920 × 1080 · 横屏</option>
+              <option value="1080x1920">1080 × 1920 · 竖屏</option>
+              <option value="1024x1024">1024 × 1024 · 方形</option>
+            </select>
+          </Field>
+          <Field label="帧率">
+            <select
+              value={s.fps}
+              onChange={(e) => draft.setValue({ ...s, fps: e.target.value as Sequence['fps'] })}
+            >
+              <option>24</option>
+              <option>25</option>
+              <option>30</option>
+            </select>
+          </Field>
+        </div>
+      </fieldset>
+      <footer className="sequence-footer">
+        <span>
+          {draft.dirty
+            ? '有未保存的编排修改'
+            : record
+              ? `已保存 · v${record.revision}`
+              : '空白编排'}
+        </span>
+        <div>
+          {record && (
+            <button className="text-button" onClick={() => setHistory(true)}>
+              版本历史
+            </button>
+          )}
+          <button
+            className="secondary"
+            disabled={action.busy || !online || draft.conflict}
+            onClick={() =>
+              void action.run(async () => {
+                await save();
+                notify('编排已保存。');
+              })
+            }
+          >
+            <Save size={14} />
+            保存编排
+          </button>
+          <button
+            className="primary"
+            disabled={action.busy || !online || draft.conflict || !s.clips.length}
+            onClick={() =>
+              void action.run(async () => {
+                const saved = await save(),
+                  task = await api.call('export_prepare', {
+                    mutationId: uuid(),
+                    sequence: { id: saved.id, revision: saved.revision },
+                  });
+                await api.call('task_submit', {
+                  mutationId: uuid(),
+                  tasks: [
+                    { id: task.id, revision: task.revision, snapshotHash: task.snapshotHash },
+                  ],
+                  maxTasks: 1,
+                  maxAmount: null,
+                  reason: '用户在编排中明确点击导出成片，授权本次本地导出',
+                });
+                onTask(task.id);
+              })
+            }
+          >
+            <Download size={15} />
+            {action.busy ? '正在准备…' : draft.dirty ? '保存并导出' : '导出成片'}
+          </button>
+        </div>
+      </footer>
+      {preview && (
+        <Modal title="原片预览" onClose={() => setPreview(undefined)} wide>
+          <video className="full-video" src={`/media/${preview}`} controls autoPlay />
+        </Modal>
+      )}
+      {history && record && <RecordHistory record={record} onClose={() => setHistory(false)} />}
+    </div>
+  );
+}

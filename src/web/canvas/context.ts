@@ -15,6 +15,8 @@ export interface CanvasActions {
   fork: (node: NodeRecord) => Promise<void>;
   remove: (node: NodeRecord) => Promise<void>;
   history: (node: NodeRecord) => void;
+  produce: (node: NodeRecord) => void;
+  review: (node: NodeRecord) => void;
   adopt: (node: NodeRecord) => Promise<void>;
   adoption: (node: NodeRecord) => AdoptionRecord | undefined;
   toast: (message: string) => void;

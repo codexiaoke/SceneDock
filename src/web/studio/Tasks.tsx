@@ -1,0 +1,606 @@
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clock,
+  Copy,
+  ExternalLink,
+  Play,
+  RefreshCw,
+  X,
+  Download,
+} from 'lucide-react';
+import type { TaskRecord } from '../../contracts/production.js';
+import { DeliveryManifest } from '../../contracts/api.js';
+import { Modal } from '../components/Modal.js';
+import {
+  api,
+  uuid,
+  useAction,
+  useProviders,
+  useTask,
+  useTasks,
+  useStudio,
+  useResource,
+  taskLabels,
+  activeStates,
+  type TaskBrief,
+} from './state.js';
+import { Busy, Empty, ErrorMessage, Field, LoadMore } from './ui.js';
+
+const failures: Record<string, string> = {
+  COLLECTION_FAILED: '结果下载未完成，可以重试回收。',
+  POLL_FAILED: '暂时无法查询，后台会继续尝试。',
+  SUBMISSION_UNKNOWN: '提交结果未知，请先核对远端任务。',
+  SUBMISSION_INTERRUPTED: '提交时连接中断，请先核对远端任务。',
+  INPUT_OR_CONNECTION_INVALID: '请检查输入文件、渠道与凭证配置。',
+  LOCAL_EXPORT_FAILED: '导出未完成，请检查素材与编排范围。',
+  MONITORING_ABANDONED: '已停止本机监控，不代表远端任务取消。',
+  REMOTE_FAILED: '远端执行失败。',
+  REMOTE_EXPIRED: '远端任务已过期。',
+  REMOTE_CANCELLED: '远端任务已取消。',
+};
+export function TaskBadge({ state }: { state: TaskRecord['state'] }) {
+  return (
+    <span className={`task-badge ${state}`}>
+      <span />
+      {taskLabels[state]}
+    </span>
+  );
+}
+export function TaskDetails({
+  id,
+  onOpenPlan,
+  onSettings,
+  onCandidate,
+  onBack,
+}: {
+  id: string;
+  onOpenPlan: (canvasId: string, planId: string) => void;
+  onSettings: () => void;
+  onCandidate?: (id: string) => void;
+  onBack?: () => void;
+}) {
+  const [activeId, setActiveId] = useState(id);
+  const resource = useTask(activeId),
+    task = resource.value,
+    providers = useProviders(),
+    action = useAction(),
+    { notify, online } = useStudio(),
+    [remoteId, setRemoteId] = useState(''),
+    [reason, setReason] = useState(''),
+    [reconcile, setReconcile] = useState(false),
+    [abandon, setAbandon] = useState(false);
+  if (!task)
+    return (
+      <>
+        <ErrorMessage message={resource.error} />
+        <Busy />
+      </>
+    );
+  const s = task.snapshot,
+    provider =
+      s.kind === 'export' ? undefined : providers.value?.find((p) => p.id === s.providerId),
+    needsCredential =
+      s.kind !== 'export' &&
+      (!provider || !provider.enabled || (provider.kind === 'autodl' && !provider.hasCredential));
+  const submit = () =>
+    void action.run(async () => {
+      await api.call('task_submit', {
+        mutationId: uuid(),
+        tasks: [{ id: task.id, revision: task.revision, snapshotHash: task.snapshotHash }],
+        maxTasks: 1,
+        maxAmount: null,
+        reason:
+          s.kind === 'export'
+            ? '用户在导出预览中明确提交本次本地导出'
+            : '用户在准确输入预览中明确提交本次生成',
+      });
+      notify(s.kind === 'export' ? '导出已进入后台队列。' : '生成任务已进入队列。');
+    });
+  return (
+    <div className="task-detail">
+      {onBack && (
+        <button className="text-button" onClick={onBack}>
+          <ArrowLeft size={14} />
+          所有任务
+        </button>
+      )}
+      <div className="task-detail-heading">
+        <div>
+          <span className="eyebrow">{s.kind === 'export' ? 'LOCAL EXPORT' : 'GENERATION'}</span>
+          <h3>
+            {s.kind === 'export'
+              ? s.sequence.data.title
+              : s.kind === 'video'
+                ? s.parameters.model.replace('seedance-', 'Seedance ')
+                : 'ComfyUI 工作流'}
+          </h3>
+        </div>
+        <TaskBadge state={task.state} />
+      </div>
+      <ErrorMessage
+        message={
+          resource.error ||
+          (task.failure && (failures[task.failure] ?? '任务未完成，请核对输入与渠道状态。')) ||
+          ''
+        }
+      />
+      {s.kind === 'video' ? (
+        <>
+          <div className="parameter-strip">
+            <span>{s.parameters.duration} 秒</span>
+            <span>{s.parameters.ratio}</span>
+            <span>{s.parameters.resolution}</span>
+            <span>{s.parameters.audio ? '生成声音' : '无原生声音'}</span>
+          </div>
+          <section className="frozen-prompt">
+            <div className="section-title">
+              <span>本次实际提示</span>
+              <span className="subtle">方案 v{s.plan.revision}</span>
+            </div>
+            <p>{s.prompt}</p>
+          </section>
+          {s.references.length > 0 && (
+            <section>
+              <div className="section-title">
+                有序独立参考 <small>{s.references.length}</small>
+              </div>
+              <div className="frozen-references">
+                {s.references.map((r, i) => (
+                  <figure key={`${r.asset.id}:${i}`}>
+                    <img src={`/media/${r.mediaId}`} alt={`第 ${i + 1} 张参考`} />
+                    <figcaption>
+                      {i + 1} ·{' '}
+                      {r.role === 'character-board'
+                        ? '人物设定板'
+                        : r.role === 'prop'
+                          ? '独立道具'
+                          : '无人场景板'}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      ) : s.kind === 'comfy' ? (
+        <section className="frozen-prompt">
+          <h4>本次工作流输入</h4>
+          {s.values.map((v) => (
+            <p key={v.name}>
+              <strong>{v.name}</strong> · {v.type === 'image' ? '独立图片参考' : String(v.value)}
+            </p>
+          ))}
+        </section>
+      ) : (
+        <>
+          <div className="parameter-strip">
+            <span>{s.sequence.data.clips.length} 个片段</span>
+            <span>
+              {s.sequence.data.width} × {s.sequence.data.height}
+            </span>
+            <span>{s.sequence.data.fps} fps</span>
+          </div>
+          <p className="studio-help">
+            按已保存的片段顺序、字幕和声音导出。你可以关闭页面，任务会继续运行。
+          </p>
+        </>
+      )}
+      {task.outputMediaId && (
+        <video
+          className="task-video"
+          src={`/media/${task.outputMediaId}`}
+          controls
+          preload="metadata"
+        />
+      )}
+      {task.artifactId && <Delivery id={task.artifactId} />}
+      {task.candidateId && onCandidate && (
+        <button className="primary" onClick={() => onCandidate(task.candidateId!)}>
+          <Check size={15} />
+          查看候选与审片
+        </button>
+      )}
+      <div className="task-actions">
+        {task.state === 'prepared' && (
+          <>
+            {needsCredential ? (
+              <button className="primary" onClick={onSettings}>
+                配置生成渠道
+                <ArrowRight size={15} />
+              </button>
+            ) : (
+              <button className="primary" disabled={action.busy || !online} onClick={submit}>
+                <Play size={15} />
+                {action.busy ? '正在提交…' : s.kind === 'export' ? '开始导出' : '提交这次生成'}
+              </button>
+            )}
+            <p className="studio-help">
+              {s.kind === 'export'
+                ? '在本机生成 MP4、字幕和工程包。'
+                : '本次只提交 1 个任务。渠道费用暂无法准确报价，提交后将由你的渠道计费。'}
+            </p>
+          </>
+        )}
+        {['prepared', 'queued'].includes(task.state) && (
+          <button
+            className="secondary"
+            disabled={action.busy || !online}
+            onClick={() =>
+              void action.run(() =>
+                api.call('task_cancel', {
+                  mutationId: uuid(),
+                  taskId: task.id,
+                  expectedRevision: task.revision,
+                }),
+              )
+            }
+          >
+            <X size={14} />
+            取消未发送任务
+          </button>
+        )}
+        {task.state === 'collecting' && task.failure && (
+          <button
+            className="primary"
+            disabled={action.busy || !online}
+            onClick={() =>
+              void action.run(() =>
+                api.call('task_collect_retry', {
+                  mutationId: uuid(),
+                  taskId: task.id,
+                  expectedRevision: task.revision,
+                }),
+              )
+            }
+          >
+            <RefreshCw size={14} />
+            重试回收结果
+          </button>
+        )}
+        {task.state === 'failed' && task.failure !== 'MONITORING_ABANDONED' && (
+          <button
+            className="secondary"
+            disabled={action.busy || !online}
+            onClick={() =>
+              void action.run(async () => {
+                const next = await api.call('task_retry', {
+                  mutationId: uuid(),
+                  taskId: task.id,
+                  expectedRevision: task.revision,
+                });
+                setActiveId(next.id);
+                notify('已建立重试草稿，请审阅后单独提交。');
+              })
+            }
+          >
+            建立重试草稿
+          </button>
+        )}
+        {task.state === 'reconciling' && (
+          <>
+            <p className="studio-help">
+              请先在渠道核对任务。已发送的请求不能直接重试，避免重复计费。
+            </p>
+            <button
+              className="primary"
+              onClick={() => {
+                setAbandon(false);
+                setReconcile(!reconcile);
+              }}
+            >
+              关联已核对的远端任务
+            </button>
+            <button
+              className="text-button danger-text"
+              onClick={() => {
+                setReconcile(false);
+                setAbandon(!abandon);
+              }}
+            >
+              停止本机监控
+            </button>
+          </>
+        )}
+        {s.kind !== 'export' && (
+          <button className="text-button" onClick={() => onOpenPlan(s.canvasId, s.plan.id)}>
+            打开来源方案
+            <ExternalLink size={13} />
+          </button>
+        )}
+      </div>
+      {(reconcile || abandon) && task.state === 'reconciling' && (
+        <form
+          className="reconcile-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void action.run(async () => {
+              if (abandon)
+                await api.call('task_resolve_unknown', {
+                  mutationId: uuid(),
+                  taskId: task.id,
+                  expectedRevision: task.revision,
+                  resolution: 'abandon-monitoring',
+                  reason,
+                });
+              else
+                await api.call('task_reconcile', {
+                  mutationId: uuid(),
+                  taskId: task.id,
+                  expectedRevision: task.revision,
+                  remoteId: remoteId.trim(),
+                  reason,
+                });
+              setReconcile(false);
+              setAbandon(false);
+            });
+          }}
+        >
+          {!abandon && (
+            <Field label="远端任务编号">
+              <input
+                required
+                value={remoteId}
+                onChange={(e) => setRemoteId(e.target.value)}
+                maxLength={128}
+              />
+            </Field>
+          )}
+          <Field label={abandon ? '停止监控的依据（不会取消远端任务）' : '核对依据'}>
+            <textarea
+              required
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={2000}
+            />
+          </Field>
+          <button className="secondary" disabled={action.busy}>
+            {abandon ? '记录并停止监控' : '核对并关联'}
+          </button>
+        </form>
+      )}
+      <details className="task-identity">
+        <summary>任务记录</summary>
+        <p>创建于 {new Date(task.createdAt).toLocaleString('zh-CN')}</p>
+        <button
+          className="text-button"
+          onClick={() =>
+            void navigator.clipboard.writeText(task.id).then(() => notify('任务编号已复制。'))
+          }
+        >
+          <Copy size={12} />
+          复制任务编号
+        </button>
+        {task.remoteId && <p>远端编号：{task.remoteId}</p>}
+        {task.binding === 'user-bound' && (
+          <p>此远端编号由人工核对关联，远端实际输入仍需自行确认。</p>
+        )}
+        <p>输入摘要：{task.snapshotHash.slice(0, 16)}</p>
+      </details>
+    </div>
+  );
+}
+
+export function Tasks({
+  initialId,
+  onOpenPlan,
+  onSettings,
+  onCandidate,
+}: {
+  initialId?: string;
+  onOpenPlan: (canvasId: string, planId: string) => void;
+  onSettings: () => void;
+  onCandidate: (id: string) => void;
+}) {
+  const tasks = useTasks(),
+    [selected, setSelected] = useState(initialId),
+    [filter, setFilter] = useState('all'),
+    [checked, setChecked] = useState<string[]>([]),
+    [review, setReview] = useState<TaskRecord[]>(),
+    action = useAction(),
+    { notify, online } = useStudio();
+  const items = tasks.items.filter(
+    (t) =>
+      filter === 'all' ||
+      (filter === 'active' && activeStates.has(t.state)) ||
+      (filter === 'prepared' && t.state === 'prepared') ||
+      (filter === 'attention' &&
+        (t.state === 'failed' || t.state === 'reconciling' || !!t.failure)),
+  );
+  if (selected)
+    return (
+      <TaskDetails
+        key={selected}
+        id={selected}
+        onOpenPlan={onOpenPlan}
+        onSettings={onSettings}
+        onCandidate={onCandidate}
+        onBack={() => setSelected(undefined)}
+      />
+    );
+  return (
+    <>
+      <div className="segmented small">
+        {[
+          ['all', '全部'],
+          ['active', '进行中'],
+          ['prepared', '待提交'],
+          ['attention', '需处理'],
+        ].map(([value, label]) => (
+          <button
+            key={value}
+            className={filter === value ? 'active' : ''}
+            onClick={() => setFilter(value!)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <ErrorMessage message={tasks.error} />
+      {checked.length > 0 && (
+        <div className="batch-bar">
+          <span>已选 {checked.length} 个草稿</span>
+          <button
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(async () => {
+                const records = await Promise.all(
+                  checked.map((taskId) => api.call('task_read', { taskId })),
+                );
+                setReview(records);
+              })
+            }
+          >
+            审阅并提交
+            <ArrowRight size={13} />
+          </button>
+        </div>
+      )}
+      {items.map((t) => (
+        <article className="task-row" key={t.id}>
+          {t.state === 'prepared' && (
+            <input
+              type="checkbox"
+              aria-label={`选择任务 ${t.id.slice(0, 8)}`}
+              checked={checked.includes(t.id)}
+              onChange={(e) =>
+                setChecked((v) =>
+                  e.target.checked ? [...v, t.id].slice(0, 50) : v.filter((id) => id !== t.id),
+                )
+              }
+            />
+          )}
+          <button onClick={() => setSelected(t.id)}>
+            <span className="task-row-icon">
+              {t.kind === 'export' ? <Download size={18} /> : <Clock size={18} />}
+            </span>
+            <div>
+              <strong>
+                {t.kind === 'export' ? '成片导出' : t.kind === 'comfy' ? '工作流生成' : '视频生成'}{' '}
+                <small>{t.id.slice(0, 6)}</small>
+              </strong>
+              <span>
+                {new Date(t.createdAt).toLocaleString('zh-CN', {
+                  month: 'numeric',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+                {t.failure ? ' · 需要处理' : ''}
+              </span>
+            </div>
+            <TaskBadge state={t.state} />
+          </button>
+        </article>
+      ))}
+      {!items.length && !tasks.loading && (
+        <Empty title="这里还没有任务">在方案中准备一次生成，或从编排页面准备本地导出。</Empty>
+      )}
+      {tasks.loading && !tasks.items.length && <Busy />}
+      <LoadMore show={tasks.more} onClick={tasks.loadMore} />
+      {review && (
+        <Modal
+          title={`审阅 ${review.length} 个任务`}
+          onClose={() => {
+            if (!action.busy) setReview(undefined);
+          }}
+        >
+          <div className="batch-review">
+            {review.map((t) => (
+              <div key={t.id}>
+                <TaskBadge state={t.state} />
+                <span>
+                  {t.snapshot.kind === 'export'
+                    ? t.snapshot.sequence.data.title
+                    : t.snapshot.kind === 'video'
+                      ? `${t.snapshot.parameters.model} · ${t.snapshot.parameters.duration} 秒`
+                      : 'ComfyUI'}{' '}
+                  · {t.id.slice(0, 8)}
+                </span>
+              </div>
+            ))}
+            <p>
+              仅提交以上 {review.length}{' '}
+              个准确输入。视频生成由对应渠道计费，当前没有可靠金额报价。已发生状态变化的任务会被服务拒绝。
+            </p>
+            <button
+              className="primary"
+              disabled={action.busy || !online || review.some((t) => t.state !== 'prepared')}
+              onClick={() =>
+                void action.run(async () => {
+                  await api.call('task_submit', {
+                    mutationId: uuid(),
+                    tasks: review.map((t) => ({
+                      id: t.id,
+                      revision: t.revision,
+                      snapshotHash: t.snapshotHash,
+                    })),
+                    maxTasks: review.length,
+                    maxAmount: null,
+                    reason: '用户在批量预览中明确提交所列准确任务',
+                  });
+                  setReview(undefined);
+                  setChecked([]);
+                  notify('所选任务已排队。');
+                })
+              }
+            >
+              提交这 {review.length} 个任务
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function Delivery({ id }: { id: string }) {
+  const manifest = useResource(
+    async (signal) => {
+      const r = await fetch(`/api/artifacts/${id}`, { signal });
+      if (!r.ok) throw new Error('交付文件未就绪');
+      return DeliveryManifest.parse(await r.json());
+    },
+    [id],
+  );
+  const m = manifest.value;
+  return (
+    <section className="delivery-files">
+      <div className="section-title">
+        <h4>交付文件</h4>
+      </div>
+      <ErrorMessage message={manifest.error} />
+      {m ? (
+        <>
+          <a
+            className="primary download-link"
+            href={`/media/${m.media.id}`}
+            download={m.media.name}
+          >
+            <Download size={15} />
+            下载 MP4
+          </a>
+          {[m.bundle, m.subtitles, m.otio].map((a) => (
+            <a
+              className="secondary download-link"
+              key={a.id}
+              href={`/api/artifacts/${a.id}`}
+              download={a.name}
+            >
+              <Download size={14} />
+              {a === m.bundle ? '完整交付包' : a === m.subtitles ? '字幕 SRT' : '剪辑工程 OTIO'}
+            </a>
+          ))}
+          <p className="studio-help">
+            OTIO
+            保存视频片段顺序；额外声音、字幕与叠图同时写入工程元数据。导入其他剪辑软件后请核对。
+          </p>
+        </>
+      ) : (
+        <Busy text="正在读取交付文件…" />
+      )}
+    </section>
+  );
+}

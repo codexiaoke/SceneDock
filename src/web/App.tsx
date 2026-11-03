@@ -29,6 +29,16 @@ import {
   X,
   ZoomIn,
   ZoomOut,
+  Home as HomeIcon,
+  Library as LibraryIcon,
+  Film,
+  Settings2,
+  ListTodo,
+  Trash2,
+  Undo2,
+  Redo2,
+  PanelRightOpen,
+  LayoutGrid,
 } from 'lucide-react';
 import { Change, NodePatch } from '../contracts/workspace.js';
 import type {
@@ -45,6 +55,20 @@ import { Modal } from './components/Modal.js';
 import { Actions, type CanvasActions } from './canvas/context.js';
 import { WorkspaceNode, type FlowNode } from './canvas/WorkspaceNode.js';
 
+import type { Output } from '../contracts/api.js';
+import type { RecordOf } from '../contracts/studio.js';
+import { api, useStudio, useRecords, useTasks, activeStates, errorText } from './studio/state.js';
+import { Home } from './studio/Home.js';
+import { Library } from './studio/Library.js';
+import { Production } from './studio/Production.js';
+import { Tasks } from './studio/Tasks.js';
+import { Review } from './studio/Review.js';
+import { Editing } from './studio/Editing.js';
+import { Settings } from './studio/Settings.js';
+import { Recycle } from './studio/Recycle.js';
+import { Drawer, ErrorMessage } from './studio/ui.js';
+type SidePanel = { kind: 'production' | 'review' | 'tasks' | 'recycle'; id?: string };
+
 const nodeTypes = { workspace: WorkspaceNode };
 const panButtons = [1, 2];
 const mutationId = () => crypto.randomUUID();
@@ -60,13 +84,12 @@ function mergeNode(old: NodeRecord | undefined, next: NodeRecord): NodeRecord {
 
 export function App() {
   const [snapshot, setSnapshot] = useState<SnapshotRecord>(),
-    [canvases, setCanvases] = useState<{ id: string; title: string; nodeCount: number }[]>([]);
+    [canvases, setCanvases] = useState<Output<'canvas_list'>>([]);
   const [flowNodes, setFlowNodes] = useState<FlowNode[]>([]),
     [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [dirtyIds, setDirtyIds] = useState<Set<string>>(new Set()),
     [pending, setPending] = useState(0);
-  const [notice, setNotice] = useState(''),
-    [fatal, setFatal] = useState(''),
+  const [fatal, setFatal] = useState(''),
     [tool, setTool] = useState<'select' | 'hand'>('select');
   const [picker, setPicker] = useState(false),
     [newCanvas, setNewCanvas] = useState(false),
@@ -81,21 +104,100 @@ export function App() {
     dirty = useRef(dirtyIds),
     dragging = useRef(new Map<string, number>()),
     loading = useRef(false),
-    noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    navigation = useRef(false);
   const flow = useReactFlow<FlowNode>(),
     currentViewport = useViewport(),
     reduced = useReducedMotion();
   state.current = snapshot;
   dirty.current = dirtyIds;
-  const toast = useCallback((message: string) => {
-    setNotice(message);
-    clearTimeout(noticeTimer.current);
-    noticeTimer.current = setTimeout(() => setNotice(''), 6500);
-  }, []);
-  const report = useCallback(
-    (error: unknown) => toast(error instanceof Error ? error.message : '操作失败，请重试。'),
-    [toast],
-  );
+  const { notify: toast, epoch, online, refresh } = useStudio();
+  const projects = useRecords('project', null),
+    tasks = useTasks();
+  useEffect(() => {
+    if (projects.more && !projects.loading && !projects.error) projects.loadMore();
+  }, [projects.more, projects.items.length, projects.loading]);
+  const [view, setView] = useState<'home' | 'canvas' | 'library' | 'editing'>(() => {
+    const params = new URLSearchParams(location.search),
+      requested = params.get('view');
+    return requested === 'library' || requested === 'editing'
+      ? requested
+      : params.has('canvas')
+        ? 'canvas'
+        : 'home';
+  });
+  const [panel, setPanel] = useState<SidePanel>(),
+    [panelDirty, setPanelDirty] = useState(false),
+    [editingDirty, setEditingDirty] = useState(false),
+    [settings, setSettings] = useState(false),
+    [newCanvasProject, setNewCanvasProject] = useState<string>(),
+    [pendingCandidate, setPendingCandidate] = useState<NodeRecord>();
+  const project = projects.items.find((p) => p.data.canvasIds.includes(snapshot?.canvas.id ?? ''));
+  const openPanel = (next: SidePanel) => {
+    if (panelDirty) {
+      toast('请先保存当前面板的修改，或关闭面板并放弃草稿。');
+      return;
+    }
+    setPanelDirty(false);
+    setPanel(next);
+  };
+  const openCanvas = async (id: string) => {
+    if (dirtyIds.size || panelDirty || editingDirty || pending) {
+      toast('请先保存当前修改。');
+      return;
+    }
+    if (navigation.current) return;
+    navigation.current = true;
+    try {
+      await loadCanvas(id);
+      setView('canvas');
+      setPanel(undefined);
+    } catch (e) {
+      report(e);
+    } finally {
+      navigation.current = false;
+    }
+  };
+  const openPlan = async (canvas: string, id: string) => {
+    if (panelDirty || editingDirty || dirtyIds.size) {
+      toast('请先保存当前修改。');
+      return;
+    }
+    if (canvas !== state.current?.canvas.id) await loadCanvas(canvas);
+    setView('canvas');
+    setPanel({ kind: 'production', id });
+  };
+  const openCandidate = async (id: string) => {
+    if (panelDirty || editingDirty) {
+      toast('请先保存当前修改。');
+      return;
+    }
+    const source = await api.call('candidate_provenance', { candidateId: id });
+    if (
+      source.task &&
+      source.task.snapshot.kind !== 'export' &&
+      source.task.snapshot.canvasId !== state.current?.canvas.id
+    )
+      await loadCanvas(source.task.snapshot.canvasId);
+    setView('canvas');
+    setPanel({ kind: 'review', id });
+  };
+  useEffect(() => {
+    if (snapshot)
+      void call('canvas_list', {})
+        .then(setCanvases)
+        .catch((e) => toast(e.message));
+  }, [epoch, !!snapshot]);
+  useEffect(() => {
+    const prevent = (e: BeforeUnloadEvent) => {
+      if (dirtyIds.size || panelDirty || editingDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', prevent);
+    return () => window.removeEventListener('beforeunload', prevent);
+  }, [dirtyIds.size, panelDirty, editingDirty]);
+  const report = useCallback((error: unknown) => toast(errorText(error)), [toast]);
   const applyNode = useCallback(
     (node: NodeRecord) =>
       setSnapshot((current) =>
@@ -185,6 +287,14 @@ export function App() {
   );
   const canvasId = snapshot?.canvas.id;
   useEffect(() => {
+    if (canvasId)
+      window.history.replaceState(
+        null,
+        '',
+        view === 'home' ? '/' : `?canvas=${canvasId}${view === 'canvas' ? '' : `&view=${view}`}`,
+      );
+  }, [view, canvasId]);
+  useEffect(() => {
     if (!canvasId) return;
     let stream: EventSource | undefined,
       disposed = false,
@@ -255,7 +365,7 @@ export function App() {
   useEffect(() => {
     if (!canvasId || !snapshot) return;
     void flow.setViewport(snapshot.canvas.viewport, { duration: reduced ? 0 : 180 });
-  }, [canvasId, snapshot?.canvas.viewportRevision]);
+  }, [canvasId, snapshot?.canvas.viewportRevision, view]);
 
   const busy = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
     setPending((n) => n + 1);
@@ -315,6 +425,7 @@ export function App() {
   const onMoveEnd = useCallback(
     (event: unknown, viewport: Viewport) => {
       if (!event) return;
+      if (![viewport.x, viewport.y, viewport.zoom].every(Number.isFinite)) return;
       const s = state.current;
       if (!s) return;
       void busy(() =>
@@ -339,6 +450,7 @@ export function App() {
     [busy, report],
   );
   const revealNode = (node: NodeRecord) => {
+    if (!document.querySelector('.canvas-shell')?.getBoundingClientRect().width) return;
     const point = flow.flowToScreenPosition(node.position);
     if (
       point.x < 75 ||
@@ -378,7 +490,12 @@ export function App() {
       duration: null,
       aspectRatio: '16:9',
       referenceNodeIds: [],
-    }).catch(report);
+      libraryReferences: [],
+    })
+      .then((node) => {
+        if (node) openPanel({ kind: 'production', id: node.id });
+      })
+      .catch(report);
   };
   const addNote = (body = '') => {
     void createNode({ kind: 'note', title: '片段想法', body }).catch(report);
@@ -393,6 +510,7 @@ export function App() {
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       if (
+        view !== 'canvas' ||
         (event.target as HTMLElement).closest('input, textarea, [contenteditable]') ||
         document.querySelector('dialog[open]')
       )
@@ -413,7 +531,7 @@ export function App() {
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [canvasId, plans.length]);
+  }, [canvasId, plans.length, view]);
   async function adopt(node: NodeRecord) {
     if (!snapshot || node.content.kind !== 'candidate') return;
     const planId = node.content.planNodeId;
@@ -445,6 +563,8 @@ export function App() {
     media: new Map(snapshot.media.map((m) => [m.id, m])),
     toast,
     adopt,
+    produce: (node) => openPanel({ kind: 'production', id: node.id }),
+    review: (node) => openPanel({ kind: 'review', id: node.id }),
     save: async (node, content, revision) => {
       const previous = node.content as Record<string, unknown>;
       const patch = NodePatch.parse(
@@ -532,13 +652,22 @@ export function App() {
         toast('请把文字或独立图片连接到生成方案。');
         return;
       }
-      if (dirty.current.has(target.id)) {
+      if (dirty.current.has(target.id) || panelDirty) {
         toast('请先保存方案正文，再添加参考。');
         return;
       }
       const referenceNodeIds = [
         ...new Set([...target.content.referenceNodeIds, connection.source]),
       ];
+      const source = s?.nodes.find((n) => n.id === connection.source);
+      const libraryAsset =
+        source?.content.kind === 'asset' ? source.content.libraryAsset : undefined;
+      const libraryReferences = libraryAsset
+        ? [
+            ...(target.content.libraryReferences ?? []).filter((r) => r.id !== libraryAsset.id),
+            libraryAsset,
+          ]
+        : target.content.libraryReferences;
       try {
         const result = await busy(() =>
           call('node_update', {
@@ -546,7 +675,11 @@ export function App() {
             canvasId: target.canvasId,
             nodeId: target.id,
             expectedContentRevision: target.contentRevision,
-            content: { kind: 'plan', referenceNodeIds },
+            content: {
+              kind: 'plan',
+              referenceNodeIds,
+              ...(libraryReferences ? { libraryReferences } : {}),
+            },
           }),
         );
         applyNode(result);
@@ -554,8 +687,43 @@ export function App() {
         report(error);
       }
     },
-    [busy, applyNode, report, toast],
+    [busy, applyNode, report, toast, panelDirty],
   );
+  async function changeSelection(copy: boolean) {
+    if (!snapshot) return;
+    const nodes = snapshot.nodes.filter((n) => selectedIds.includes(n.id));
+    if (!nodes.length) return;
+    try {
+      const targets = nodes.map((n) => ({
+        id: n.id,
+        revision: n.contentRevision,
+        layoutRevision: n.layoutRevision,
+      }));
+      const result = await busy(() =>
+        copy
+          ? api.call('canvas_copy', {
+              mutationId: mutationId(),
+              canvasId: snapshot.canvas.id,
+              targets,
+              offset: { x: 64, y: 64 },
+            })
+          : api.call('canvas_arrange', {
+              mutationId: mutationId(),
+              canvasId: snapshot.canvas.id,
+              targets,
+              origin: {
+                x: Math.min(...nodes.map((n) => n.position.x)),
+                y: Math.min(...nodes.map((n) => n.position.y)),
+              },
+              columns: Math.min(3, nodes.length),
+            }),
+      );
+      result.forEach(applyNode);
+      toast(copy ? '已复制选区，生成方案作为独立试验保留。' : '已整理选区位置，内容保持当前版本。');
+    } catch (e) {
+      report(e);
+    }
+  }
   async function shareSelection() {
     if (!snapshot || !selectedIds.length) return;
     try {
@@ -625,11 +793,73 @@ export function App() {
         <p>正在打开本地画布…</p>
       </main>
     );
-  const busyEditing = dirtyIds.size > 0 || pending > 0;
+  const busyEditing = dirtyIds.size > 0 || pending > 0 || panelDirty || editingDirty;
+  const placeAsset = async (asset: RecordOf<'asset'>) => {
+    let role: 'character' | 'scene' | 'prop' = 'prop';
+    if (asset.data.lookId) {
+      const look = await api.call('record_read', { id: asset.data.lookId });
+      if (look.kind === 'look') {
+        const subject = await api.call('record_read', { id: look.data.subjectId });
+        if (subject.kind === 'subject') role = subject.data.role;
+      }
+    }
+    const media = await api.call('media_read', { mediaId: asset.data.mediaId });
+    await createNode({
+      kind: 'asset',
+      title: asset.data.title,
+      mediaId: media.id,
+      role,
+      libraryAsset: { id: asset.id, revision: asset.revision },
+    });
+    setSnapshot((s) =>
+      s ? { ...s, media: [...s.media.filter((m) => m.id !== media.id), media] } : s,
+    );
+    setView('canvas');
+    toast('素材已放入当前画布。');
+  };
+  const journal = async (redo: boolean) => {
+    try {
+      const rows = await api.call('operation_history', {
+        canvasId: snapshot.canvas.id,
+        limit: 100,
+      });
+      const eligible = rows.filter((r) => r.state === (redo ? 'undone' : 'applied'));
+      const row = redo ? eligible.at(-1) : eligible[0];
+      if (!row) {
+        toast(redo ? '没有可重做的画布操作。' : '没有可撤销的画布操作。');
+        return;
+      }
+      await busy(() =>
+        api.call(redo ? 'operation_redo' : 'operation_undo', {
+          mutationId: mutationId(),
+          operationId: row.id,
+        }),
+      );
+      refresh();
+      toast(redo ? '已重做画布操作。' : '已撤销画布操作。');
+    } catch (e) {
+      report(e);
+    }
+  };
+  const activeCount = tasks.items.filter((t) => activeStates.has(t.state)).length;
+  const navigate = (next: typeof view) => {
+    if (busyEditing) return;
+    setPanel(undefined);
+    setView(next);
+  };
   return (
     <Actions.Provider value={actions}>
-      <div className="app-shell">
-        <header className="app-header">
+      <div className={`app-shell ${panel ? 'with-drawer' : ''}`}>
+        <header className="app-header studio-header">
+          <button
+            className={`home-button icon-button ${view === 'home' ? 'active' : ''}`}
+            aria-label="作品首页"
+            title="作品首页"
+            disabled={busyEditing}
+            onClick={() => navigate('home')}
+          >
+            <HomeIcon size={20} />
+          </button>
           <div className="canvas-picker">
             <button
               className="canvas-name"
@@ -639,7 +869,10 @@ export function App() {
                 if (!picker) void call('canvas_list', {}).then(setCanvases).catch(report);
               }}
             >
-              {snapshot.canvas.title}
+              <span>
+                {project?.data.title && <small>{project.data.title} / </small>}
+                {snapshot.canvas.title}
+              </span>
               <ChevronDown size={13} />
             </button>
             {picker && (
@@ -648,7 +881,7 @@ export function App() {
                   <button
                     key={c.id}
                     onClick={() => {
-                      void loadCanvas(c.id).catch(report);
+                      void openCanvas(c.id);
                     }}
                   >
                     <span>{c.title}</span>
@@ -658,6 +891,7 @@ export function App() {
                 ))}
                 <button
                   onClick={() => {
+                    setNewCanvasProject(project?.id);
                     setNewCanvas(true);
                     setPicker(false);
                     setCanvasTitle('');
@@ -669,10 +903,99 @@ export function App() {
               </div>
             )}
           </div>
-          <span className="workspace-label">自由画布</span>
+          <nav className="workspace-tabs" aria-label="工作区">
+            <button
+              disabled={busyEditing}
+              className={view === 'canvas' ? 'active' : ''}
+              onClick={() => navigate('canvas')}
+            >
+              <LayoutGrid size={15} />
+              自由画布
+            </button>
+            <button
+              disabled={busyEditing}
+              className={view === 'library' ? 'active' : ''}
+              onClick={() => navigate('library')}
+            >
+              <LibraryIcon size={15} />
+              素材与风格
+            </button>
+            <button
+              disabled={busyEditing}
+              className={view === 'editing' ? 'active' : ''}
+              onClick={() => navigate('editing')}
+            >
+              <Film size={15} />
+              编排与导出
+            </button>
+          </nav>
+          <div className="header-utilities">
+            {!online && (
+              <span className="offline-indicator" role="status">
+                重连中
+              </span>
+            )}
+            <button
+              className="icon-button"
+              title="生成渠道"
+              aria-label="生成渠道"
+              onClick={() => setSettings(true)}
+            >
+              <Settings2 size={18} />
+            </button>
+            <button
+              className={`tasks-button ${panel?.kind === 'tasks' ? 'active' : ''}`}
+              disabled={panelDirty}
+              onClick={() => openPanel({ kind: 'tasks' })}
+            >
+              <ListTodo size={17} />
+              <span>任务</span>
+              {activeCount > 0 && <small>{activeCount}</small>}
+            </button>
+            <button
+              className="icon-button"
+              aria-label="回收站"
+              disabled={panelDirty}
+              onClick={() => openPanel({ kind: 'recycle' })}
+            >
+              <Trash2 size={17} />
+            </button>
+          </div>
         </header>
+        {view === 'home' && (
+          <>
+            <ErrorMessage message={projects.error} />
+            <Home
+              canvases={canvases}
+              projects={projects.items}
+              more={projects.more}
+              onMore={projects.loadMore}
+              onOpen={(id) => void openCanvas(id)}
+              onNewCanvas={(projectId) => {
+                setNewCanvasProject(projectId);
+                setCanvasTitle('');
+                setNewCanvas(true);
+              }}
+            />
+          </>
+        )}
+        {view === 'library' && (
+          <Library key={project?.id ?? 'global'} project={project} onPlace={placeAsset} />
+        )}
+        <div className="editing-surface" hidden={view !== 'editing'}>
+          <Editing
+            key={project?.id ?? 'global'}
+            snapshot={snapshot}
+            projectId={project?.id ?? null}
+            pendingCandidate={pendingCandidate}
+            onConsumed={() => setPendingCandidate(undefined)}
+            onTask={(id) => openPanel({ kind: 'tasks', id })}
+            onDirty={setEditingDirty}
+          />
+        </div>
         <main
           className="canvas-shell"
+          style={view === 'canvas' ? undefined : { display: 'none' }}
           onDragOver={(event) => {
             if (event.dataTransfer.types.includes('Files')) event.preventDefault();
           }}
@@ -716,6 +1039,34 @@ export function App() {
               </span>
             </Panel>
             <Panel position="top-right" className="canvas-top-actions">
+              <button
+                aria-label="撤销画布操作"
+                title="撤销"
+                disabled={busyEditing}
+                onClick={() => void journal(false)}
+              >
+                <Undo2 size={15} />
+              </button>
+              <button
+                aria-label="重做画布操作"
+                title="重做"
+                disabled={busyEditing}
+                onClick={() => void journal(true)}
+              >
+                <Redo2 size={15} />
+              </button>
+              <button
+                disabled={panelDirty}
+                onClick={() =>
+                  openPanel({
+                    kind: 'production',
+                    id: selectedIds.find((id) => plans.some((p) => p.id === id)) ?? plans[0]?.id,
+                  })
+                }
+              >
+                <PanelRightOpen size={15} />
+                制作
+              </button>
               <button onClick={() => openImport('video')} disabled={!plans.length}>
                 <Clapperboard size={14} />
                 导入视频候选
@@ -835,6 +1186,20 @@ export function App() {
                   复制选区给客户端
                 </button>
                 <button
+                  disabled={busyEditing || selectedIds.length > 100}
+                  onClick={() => void changeSelection(true)}
+                >
+                  <Copy size={13} />
+                  复制
+                </button>
+                <button
+                  disabled={busyEditing || selectedIds.length > 100}
+                  onClick={() => void changeSelection(false)}
+                >
+                  <LayoutGrid size={13} />
+                  整理
+                </button>
+                <button
                   aria-label="清除选区"
                   onClick={() =>
                     setFlowNodes((nodes) => nodes.map((n) => ({ ...n, selected: false })))
@@ -847,21 +1212,73 @@ export function App() {
           </AnimatePresence>
         </main>
         <AnimatePresence>
-          {notice && (
-            <motion.div
-              className="toast"
-              role="status"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
+          {panel && (
+            <Drawer
+              key={panel.kind + ':' + (panel.id ?? '')}
+              title={
+                { production: '制作方案', tasks: '任务', review: '审片与返修', recycle: '回收站' }[
+                  panel.kind
+                ]
+              }
+              eyebrow={
+                {
+                  production: 'FROM IDEA TO TAKE',
+                  tasks: 'WORK CONTINUES HERE',
+                  review: 'WATCH · LISTEN · REFINE',
+                  recycle: 'NOTHING LOST',
+                }[panel.kind]
+              }
+              dirty={panelDirty}
+              onClose={() => {
+                setPanelDirty(false);
+                setPanel(undefined);
+              }}
             >
-              <span>{notice}</span>
-              <button aria-label="关闭提示" onClick={() => setNotice('')}>
-                <X size={13} />
-              </button>
-            </motion.div>
+              {panel.kind === 'production' && (
+                <Production
+                  node={snapshot.nodes.find((n) => n.id === panel.id)}
+                  snapshot={snapshot}
+                  projectId={project?.id ?? null}
+                  onOpen={(id) => openPanel({ kind: 'production', id })}
+                  onSaved={applyNode}
+                  onDirty={setPanelDirty}
+                  onSettings={() => setSettings(true)}
+                  onTask={(id) => openPanel({ kind: 'tasks', id })}
+                  onCandidate={(id) => void openCandidate(id).catch(report)}
+                />
+              )}
+              {panel.kind === 'tasks' && (
+                <Tasks
+                  initialId={panel.id}
+                  onOpenPlan={(canvas, id) => void openPlan(canvas, id).catch(report)}
+                  onSettings={() => setSettings(true)}
+                  onCandidate={(id) => void openCandidate(id).catch(report)}
+                />
+              )}
+              {panel.kind === 'review' && (
+                <Review
+                  snapshot={snapshot}
+                  initialId={panel.id}
+                  projectId={project?.id ?? null}
+                  onOpenPlan={(id) => void openPlan(snapshot.canvas.id, id).catch(report)}
+                  onDirty={setPanelDirty}
+                  onAdopt={adopt}
+                  onAdd={(node) => {
+                    if (panelDirty) {
+                      toast('请先保存审片记录。');
+                      return;
+                    }
+                    setPanel(undefined);
+                    setPendingCandidate(node);
+                    setView('editing');
+                  }}
+                />
+              )}
+              {panel.kind === 'recycle' && <Recycle />}
+            </Drawer>
           )}
         </AnimatePresence>
+        {settings && <Settings onClose={() => setSettings(false)} />}
         {newCanvas && (
           <Modal title="新建画布" onClose={() => setNewCanvas(false)}>
             <form
@@ -875,7 +1292,24 @@ export function App() {
                     }),
                   );
                   setCanvases(await call('canvas_list', {}));
+                  if (newCanvasProject) {
+                    const record = await api.call('record_read', { id: newCanvasProject });
+                    if (record.kind === 'project')
+                      await api.call('project_save', {
+                        mutationId: mutationId(),
+                        id: record.id,
+                        projectId: null,
+                        expectedRevision: record.revision,
+                        data: {
+                          ...record.data,
+                          canvasIds: [...record.data.canvasIds, next.canvas.id],
+                        },
+                      });
+                  }
                   await loadCanvas(next.canvas.id);
+                  setView('canvas');
+                  setPanel(undefined);
+                  setNewCanvasProject(undefined);
                   setNewCanvas(false);
                 } catch (error) {
                   report(error);
