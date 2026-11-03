@@ -87,6 +87,16 @@ export interface MutationReceipt {
   digest: string;
 }
 export interface MediaEnginePort {
+  waveform?(
+    id: string,
+    bins: number,
+  ): Promise<{
+    mediaId: string;
+    sha256: string;
+    duration: number;
+    analyzedDuration: number;
+    peaks: number[];
+  }>;
   verified(id: string): Promise<MediaRecord>;
   read(id: string): Promise<Uint8Array>;
   inspect(

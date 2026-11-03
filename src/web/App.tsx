@@ -81,7 +81,7 @@ import {
   errorText,
 } from './studio/state.js';
 import { Home } from './studio/Home.js';
-import { Library } from './studio/Library.js';
+import { ResourceLibrary, PresetPicker } from './studio/Resources.js';
 import { Production } from './studio/Production.js';
 import { Tasks } from './studio/Tasks.js';
 import { Review } from './studio/Review.js';
@@ -158,6 +158,7 @@ export function App() {
         ? 'canvas'
         : 'home';
   });
+  const [presetNode, setPresetNode] = useState<NodeRecord>();
   const [panel, setPanel] = useState<SidePanel>(),
     [panelDirty, setPanelDirty] = useState(false),
     [editingDirty, setEditingDirty] = useState(false),
@@ -754,6 +755,13 @@ export function App() {
     adopt,
     produce: (node) => openPanel({ kind: 'production', id: node.id }),
     showReferences,
+    presets: async (node) => {
+      if (panelDirty) {
+        toast('请先保存右侧修改');
+        return;
+      }
+      setPresetNode(node);
+    },
     prepare: async (node) => {
       if (panelDirty) {
         toast('请先保存右侧的修改。');
@@ -1003,6 +1011,30 @@ export function App() {
     if (kind === 'note') addNote('', contextMenu.position);
     else if (kind === 'plan') addPlan(contextMenu.position);
     else openImport(kind, contextMenu.position);
+  };
+  const useTemplate = async (asset: RecordOf<'asset'>, title: string) => {
+    if (project && !project.data.canvasIds.includes(snapshot.canvas.id))
+      throw Error('请先打开这个作品的制作画布，再放入素材。');
+    if (focusedEpisode && !focusedEpisode.data.canvasIds?.includes(snapshot.canvas.id))
+      throw Error('请先打开本集画布，再放入素材。');
+    return busy(async () => {
+      const result = await api.call('library_template_use', {
+        mutationId: mutationId(),
+        asset: { id: asset.id, revision: asset.revision },
+        projectId: project?.id ?? null,
+        title,
+        canvasId: snapshot.canvas.id,
+      });
+      const media = await api.call('media_read', { mediaId: result.asset.data.mediaId });
+      if (result.node) applyNode(result.node);
+      setSnapshot((s) =>
+        s?.canvas.id === snapshot.canvas.id
+          ? { ...s, media: [...s.media.filter((m) => m.id !== media.id), media] }
+          : s,
+      );
+      setView('canvas');
+      toast('已创建独立素材并加入画布。');
+    });
   };
   const placeAsset = async (asset: RecordOf<'asset'>) => {
     if (project && !project.data.canvasIds.includes(snapshot.canvas.id))
@@ -1258,7 +1290,14 @@ export function App() {
           />
         )}
         {view === 'library' && (
-          <Library key={project?.id ?? 'global'} project={project} onPlace={placeAsset} />
+          <ResourceLibrary
+            key={project?.id ?? 'global'}
+            project={project}
+            snapshot={snapshot}
+            onPlace={placeAsset}
+            onTemplate={useTemplate}
+            onUpdated={applyNode}
+          />
         )}
         <div className="editing-surface" hidden={view !== 'editing'}>
           <Editing
@@ -1679,6 +1718,13 @@ export function App() {
             </Drawer>
           )}
         </AnimatePresence>
+        {presetNode && (
+          <PresetPicker
+            node={presetNode}
+            onUpdated={applyNode}
+            onClose={() => setPresetNode(undefined)}
+          />
+        )}
         {settings && <Settings onClose={() => setSettings(false)} />}
         {newCanvas && (
           <Modal title="新建画布" onClose={() => setNewCanvas(false)}>

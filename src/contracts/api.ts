@@ -6,6 +6,7 @@ import {
 } from './workspace.js';
 import { studioInputs, studioOutputs } from './studio.js';
 import { productionInputs, productionOutputs } from './production.js';
+import { libraryInputs, libraryOutputs } from './library.js';
 import { Id, Media } from './workspace.js';
 import { Ref } from './common.js';
 export const Artifact = z
@@ -33,6 +34,7 @@ export const inputs = {
   ...workspaceInputs,
   ...studioInputs,
   ...productionInputs,
+  ...libraryInputs,
   archive_export: z
     .object({ mutationId: Id, projectId: Id, expectedRevision: z.number().int().nonnegative() })
     .strict(),
@@ -42,6 +44,7 @@ export const outputs = {
   ...workspaceOutputs,
   ...studioOutputs,
   ...productionOutputs,
+  ...libraryOutputs,
   archive_export: Artifact,
   archive_import: z
     .object({ projectId: Id, records: z.number(), canvases: z.number(), media: z.number() })
@@ -52,6 +55,20 @@ export type Input<K extends Operation> = z.input<(typeof inputs)[K]>;
 export type Output<K extends Operation> = z.infer<(typeof outputs)[K]>;
 const descriptions: Partial<Record<Operation, string>> = {
   ...workspaceDescriptions,
+  style_save:
+    '保存风格或方法的准确内容版本；收藏使用 library_favorite_set，favorite 仅为旧记录兼容字段。内置内容只能另存副本。',
+  library_preferences_read: '读取本机持久收藏与最近应用，不返回资源正文。',
+  library_favorite_set: '按准确资源版本设置收藏；与资源内容分开保存，不改写内置资源。',
+  resource_search:
+    '分页检索内置/自建方法、真实音频和图片模板；回包不含完整方法正文，使用准确ID与版本按需读取。',
+  preset_apply:
+    '核对方案与预设准确版本、声明选项和模型，将可见方法文字写入方案并保存来源；不提交生成。修改过的文字不会被静默覆盖。',
+  preset_remove: '移除准确应用项及未改写的文字；keepText=true只解除关联，保留用户文字。',
+  audio_add_to_sequence:
+    '核对真实音频时长、归属和准确编排版本，追加指定范围、位置和音量，不替换原声。',
+  library_template_use:
+    '从图片模板创建独立身份、造型和图片记录，可放入指定画布；复用文件而不合并人物身份，不提交生成。',
+  media_waveform: '读取真实媒体前300秒的有界幅度波形与完整时长，不改变原文件或判断声音质量。',
   ip_create: '原子创建 IP 工作区与主线系列设定，允许空白简介；不创建画布或提交生成。',
   episode_canvas_create:
     '核对 IP 与分集准确版本，原子创建并关联本集画布，失败不留部分数据，不提交生成。',

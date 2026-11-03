@@ -34,6 +34,7 @@ export async function runServer() {
     token,
     instanceId,
     webRoot,
+    builtinRoot: fileURLToPath(new URL('../builtin/', import.meta.url)),
     devOrigin: process.env.SCENEDOCK_DEV_ORIGIN,
     onShutdown: () => {
       void shutdown();

@@ -17,6 +17,7 @@ export interface CanvasActions {
   history: (node: NodeRecord) => void;
   produce: (node: NodeRecord) => void;
   prepare: (node: NodeRecord) => Promise<void>;
+  presets: (node: NodeRecord) => Promise<void>;
   showReferences: (node: NodeRecord) => Promise<void>;
   review: (node: NodeRecord) => void;
   adopt: (node: NodeRecord) => Promise<void>;

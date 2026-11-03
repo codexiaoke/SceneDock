@@ -12,6 +12,8 @@ import { Studio, fail, hash, now } from './studio.js';
 import { Production } from './production.js';
 import { randomUUID } from 'node:crypto';
 import { inputs } from '../contracts/api.js';
+import { Library } from './library.js';
+import { libraryOutputs, libraryInputs, type LibraryOperation } from '../contracts/library.js';
 import type { ArchivePort } from './ports.js';
 
 interface Journal {
@@ -38,12 +40,18 @@ export class Backend {
     readonly studio: Studio,
     readonly production: Production,
     readonly archive: ArchivePort,
+    readonly library = new Library(studio, production.engine),
   ) {}
   async execute<K extends Operation>(
     name: K,
     input: Input<K>,
     actor: Actor = 'browser',
   ): Promise<Output<K>> {
+    if (name === 'media_waveform')
+      return libraryOutputs.media_waveform.parse(
+        await this.library.inspect(name, input),
+      ) as Output<K>;
+    if (name === 'audio_add_to_sequence') await this.library.inspect(name, input);
     if (name === 'archive_export' || name === 'archive_import')
       return (await this.archival(name, input)) as Output<K>;
     if (name === 'issue_save' || name === 'finding_save' || name === 'sequence_save') {
@@ -52,6 +60,8 @@ export class Backend {
         'clips' in i.data
           ? i.data.clips.map((c) => this.studio.candidate(c.candidateId, c.mediaHash))
           : [this.studio.candidate(i.data.candidateId, i.data.mediaHash)];
+      if ('audio' in i.data)
+        for (const a of i.data.audio) await this.production.engine.inspect(a.mediaId);
       for (const node of ids)
         if (node.content.kind === 'candidate')
           await this.production.engine.inspect(node.content.mediaId);
@@ -73,6 +83,9 @@ export class Backend {
     if (name === 'operation_undo' || name === 'operation_redo')
       return this.undo(name, input, actor) as Output<K>;
     const journaled = [
+      'library_template_use',
+      'preset_apply',
+      'preset_remove',
       'node_create',
       'node_update',
       'node_remove',
@@ -85,7 +98,9 @@ export class Backend {
     if (journaled) {
       const i = (name in workspaceInputs
         ? workspaceInputs[name as WorkspaceOperation]
-        : studioInputs[name as StudioOperation]
+        : name in libraryInputs
+          ? libraryInputs[name as LibraryOperation]
+          : studioInputs[name as StudioOperation]
       ).parse(input) as unknown as { mutationId: string; canvasId?: string; nodeId?: string };
       const canvasId =
         i.canvasId ?? (i.nodeId ? this.studio.store.deletedNode(i.nodeId)?.canvasId : undefined);
@@ -140,6 +155,7 @@ export class Backend {
     return (await this.dispatch(name, input, actor)) as Output<K>;
   }
   private dispatch(name: Operation, input: unknown, actor: Actor): unknown {
+    if (name in libraryInputs) return this.library.execute(name as LibraryOperation, input, actor);
     if (name in workspaceInputs) {
       if (name === 'node_remove') {
         const i = workspaceInputs.node_remove.parse(input);

@@ -50,6 +50,59 @@ export class MediaEngine {
     readonly workspace: Workspace,
     readonly studio: Studio,
   ) {}
+  async waveform(id: string, bins: number) {
+    const media = await this.verified(id),
+      info = await this.inspect(id);
+    if (media.kind !== 'audio' || info.duration === null || !info.hasAudio)
+      fail('MEDIA_TYPE', '请选择可解码的声音文件。');
+    const key = `${id}:${media.sha256}:${bins}`,
+      old = this.store.durable<{
+        mediaId: string;
+        sha256: string;
+        duration: number;
+        analyzedDuration: number;
+        peaks: number[];
+      }>('waveform', key);
+    if (old) return old;
+    const analyzedDuration = Math.min(info.duration, 300);
+    const { stdout } = await run(
+      mediaBinary('ffmpeg'),
+      [
+        '-v',
+        'error',
+        '-nostdin',
+        '-i',
+        this.workspace.files.path(media),
+        '-t',
+        String(analyzedDuration),
+        '-vn',
+        '-ac',
+        '1',
+        '-ar',
+        '8000',
+        '-f',
+        'f32le',
+        'pipe:1',
+      ],
+      { encoding: 'buffer', maxBuffer: 10 * 1024 * 1024, timeout: 30000 },
+    );
+    const count = Math.floor(stdout.length / 4),
+      peaks = Array.from({ length: bins }, (_, i) => {
+        let peak = 0;
+        for (let j = Math.floor((i * count) / bins); j < Math.floor(((i + 1) * count) / bins); j++)
+          peak = Math.max(peak, Math.abs(stdout.readFloatLE(j * 4)));
+        return Math.min(1, peak);
+      });
+    const result = {
+      mediaId: id,
+      sha256: media.sha256,
+      duration: info.duration,
+      analyzedDuration,
+      peaks,
+    };
+    this.store.saveDurable('waveform', key, result);
+    return result;
+  }
   private evidence(id: string, source: z.infer<typeof Evidence>) {
     const sources =
       this.store.durable<{ sources: z.infer<typeof Evidence>[] }>('evidence', id)?.sources ?? [];
@@ -319,7 +372,7 @@ export class MediaEngine {
           '-map',
           info.hasAudio ? '0:a:0' : '1:a:0',
           '-vf',
-          `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps}`,
+          `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps}${clip.transition && clip.transition.kind !== 'cut' ? `,fade=t=in:st=0:d=${clip.transition.duration}:color=${clip.transition.kind === 'dip-white' ? 'white' : 'black'},fade=t=out:st=${clip.out - clip.in - clip.transition.duration}:d=${clip.transition.duration}:color=${clip.transition.kind === 'dip-white' ? 'white' : 'black'}` : ''}`,
           '-af',
           `volume=${clip.gain},aresample=48000`,
           '-c:v',
@@ -555,7 +608,12 @@ function toOtio(sequence: RecordOf<'sequence'>, studio: Studio, store: StudioSto
               OTIO_SCHEMA: 'Clip.2',
               name: media?.name ?? '',
               metadata: {
-                scenedock: { candidateId: c.candidateId, sha256: c.mediaHash, gain: c.gain },
+                scenedock: {
+                  candidateId: c.candidateId,
+                  sha256: c.mediaHash,
+                  gain: c.gain,
+                  ...(c.transition ? { transition: c.transition } : {}),
+                },
               },
               effects: [],
               markers: [],

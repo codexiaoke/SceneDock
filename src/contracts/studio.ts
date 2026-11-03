@@ -2,6 +2,13 @@ import { z } from 'zod';
 import { Id, Model, Position, CanvasNode, Media, Snapshot } from './workspace.js';
 
 import { Revision, Ref } from './common.js';
+import {
+  LibraryOrigin,
+  StyleCategory,
+  PresetOption,
+  AudioCategory,
+  ClipTransition,
+} from './library-data.js';
 export { Revision, Ref } from './common.js';
 const Title = z.string().trim().min(1).max(120);
 const Text = z.string().max(100000);
@@ -30,10 +37,22 @@ export const DocumentData = z
   })
   .strict();
 export const SubjectData = z
-  .object({ ...Common, role: z.enum(['character', 'scene', 'prop']), description: ShortText })
+  .object({
+    ...Common,
+    role: z.enum(['character', 'scene', 'prop']),
+    description: ShortText,
+    voice: Ref.nullable().optional(),
+    origin: LibraryOrigin.optional(),
+  })
   .strict();
 export const LookData = z
-  .object({ ...Common, subjectId: Id, description: ShortText, scope: ShortText })
+  .object({
+    ...Common,
+    subjectId: Id,
+    description: ShortText,
+    scope: ShortText,
+    origin: LibraryOrigin.optional(),
+  })
   .strict();
 export const AssetData = z
   .object({
@@ -43,6 +62,7 @@ export const AssetData = z
     source: ShortText,
     parentAssetId: Id.nullable(),
     videoReference: z.enum(['character-board', 'empty-scene-2x2', 'prop', 'ineligible']),
+    origin: LibraryOrigin.optional(),
   })
   .strict();
 export const AdoptionData = z
@@ -51,10 +71,42 @@ export const AdoptionData = z
 export const StyleData = z
   .object({
     ...Common,
-    category: z.enum(['visual', 'creative', 'camera', 'prompt']),
+    category: StyleCategory,
     body: ShortText,
     coverMediaId: Id.nullable(),
-    favorite: z.boolean(),
+    favorite: z
+      .boolean()
+      .describe('兼容旧记录；实际收藏由 library_favorite_set 管理，不属于内容版本。'),
+    summary: z.string().max(500).optional(),
+    useCase: z.string().max(1000).optional(),
+    avoid: z.string().max(1000).optional(),
+    previewKey: z
+      .string()
+      .regex(/^[a-z0-9-]+$/)
+      .optional(),
+    options: z.array(PresetOption).max(12).optional(),
+    models: z.array(Model).max(4).optional(),
+    origin: LibraryOrigin.optional(),
+    speech: z
+      .object({
+        lang: z.string().max(20),
+        sample: z.string().max(300),
+        rate: z.number().min(0.5).max(2),
+        pitch: z.number().min(0.5).max(2),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export const AudioData = z
+  .object({
+    ...Common,
+    category: AudioCategory,
+    mediaId: Id,
+    description: ShortText,
+    loop: z.boolean(),
+    bpm: z.number().int().min(20).max(300).nullable(),
+    origin: LibraryOrigin,
   })
   .strict();
 export const SceneData = z
@@ -162,6 +214,7 @@ export const Clip = z
     in: z.number().nonnegative(),
     out: z.number().positive(),
     gain: z.number().min(0).max(4),
+    transition: ClipTransition.optional(),
   })
   .strict();
 export const Caption = z
@@ -185,6 +238,7 @@ export const SequenceData = z
             in: z.number().nonnegative(),
             duration: z.number().positive(),
             gain: z.number().min(0).max(4),
+            source: Ref.optional(),
           })
           .strict(),
       )
@@ -236,6 +290,7 @@ export const schemas = {
   asset: AssetData,
   asset_adoption: AdoptionData,
   style: StyleData,
+  audio: AudioData,
   scene: SceneData,
   shot: ShotData,
   binding: BindingData,
@@ -274,6 +329,7 @@ export const records = {
   asset: record('asset'),
   asset_adoption: record('asset_adoption'),
   style: record('style'),
+  audio: record('audio'),
   scene: record('scene'),
   shot: record('shot'),
   binding: record('binding'),
@@ -297,6 +353,7 @@ export const RecordSchema = z.discriminatedUnion('kind', [
   records.asset,
   records.asset_adoption,
   records.style,
+  records.audio,
   records.scene,
   records.shot,
   records.binding,
@@ -348,6 +405,7 @@ export const studioInputs = {
   asset_save: saveInput('asset'),
   asset_adoption_save: saveInput('asset_adoption'),
   style_save: saveInput('style'),
+  audio_save: saveInput('audio'),
   scene_save: saveInput('scene'),
   shot_save: saveInput('shot'),
   binding_save: saveInput('binding'),
@@ -364,6 +422,7 @@ export const studioInputs = {
   record_read: z.object({ id: Id, revision: Revision.optional() }).strict(),
   library_search: z
     .object({
+      excludeBuiltin: z.boolean().default(false),
       projectId: Id.nullable().optional(),
       kind: Kind.optional(),
       query: z.string().max(200).default(''),
@@ -471,7 +530,7 @@ export const Event = z
 export const Activity = z
   .object({
     sequence: Revision,
-    topic: z.enum(['record', 'canvas', 'task', 'provider', 'media', 'artifact']),
+    topic: z.enum(['record', 'canvas', 'task', 'provider', 'media', 'artifact', 'library']),
     id: Id,
     revision: Revision,
     at: z.string(),
@@ -511,6 +570,7 @@ export const studioOutputs = {
   asset_save: records.asset,
   asset_adoption_save: records.asset_adoption,
   style_save: records.style,
+  audio_save: records.audio,
   scene_save: records.scene,
   shot_save: records.shot,
   binding_save: records.binding,

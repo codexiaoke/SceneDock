@@ -17,6 +17,8 @@ export function createMcpServer(invoke: Invoke) {
       name.endsWith('_list') ||
       [
         'library_search',
+        'resource_search',
+        'media_waveform',
         'record_history',
         'record_diff',
         'record_impact',

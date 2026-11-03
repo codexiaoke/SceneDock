@@ -14,6 +14,7 @@ export async function setup(t: TestContext, client?: ProviderClient) {
     home,
     token: 'local-test',
     instanceId: uuid(),
+    builtinRoot: false,
     startWorkers: false,
     providerClient: client,
   });
@@ -32,6 +33,7 @@ export async function setup(t: TestContext, client?: ProviderClient) {
         home,
         token: 'local-test',
         instanceId: uuid(),
+        builtinRoot: false,
         startWorkers: false,
         providerClient: client,
       });

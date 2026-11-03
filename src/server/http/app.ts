@@ -1,3 +1,4 @@
+import { installBuiltin } from '../../content/install.js';
 import { VERSION } from '../../contracts/version.js';
 import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
@@ -30,6 +31,7 @@ interface AppOptions {
   token: string;
   instanceId: string;
   webRoot?: string;
+  builtinRoot?: string | false;
   devOrigin?: string;
   onShutdown?: () => void;
   startWorkers?: boolean;
@@ -65,6 +67,12 @@ export async function createApp(options: AppOptions) {
     ),
     archive = new ProjectArchive(store, studio, engine),
     backend = new Backend(studio, production, archive);
+  const builtinRoot =
+    options.builtinRoot === false
+      ? null
+      : (options.builtinRoot ??
+        fileURLToPath(new URL('../../../assets/builtin/', import.meta.url)));
+  if (builtinRoot) await installBuiltin(studio, builtinRoot);
   const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024, requestTimeout: 30000 });
   await app.register(multipart, {
     limits: { fileSize: 150 * 1024 * 1024, files: 1, fields: 2, parts: 3 },
@@ -155,6 +163,12 @@ export async function createApp(options: AppOptions) {
       maxImageMB: 20,
       maxVideoMB: 150,
     };
+  });
+  app.get<{ Params: { key: string } }>('/api/builtin/:key', async (request, reply) => {
+    if (!builtinRoot || !/^v1-[a-z0-9-]+$/.test(request.params.key)) return reply.code(404).send();
+    const path = join(builtinRoot, `${request.params.key}.svg`);
+    if (!existsSync(path)) return reply.code(404).send();
+    return reply.type('image/svg+xml').send(createReadStream(path));
   });
   app.get('/api/client-config', async () => ({
     mcpServers: {

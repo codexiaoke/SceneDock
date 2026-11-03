@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PresetUse } from './library-data.js';
 
 import { Id, Revision, Ref } from './common.js';
 import { Model, GenerationDraft, Parameters } from './generation.js';
@@ -43,6 +44,7 @@ export const PlanContent = z
     referenceNodeIds: z.array(Id).max(16),
     libraryReferences: z.array(Ref).max(30).optional(),
     generation: GenerationDraft.optional(),
+    presetUses: z.array(PresetUse).max(24).optional(),
   })
   .strict();
 export const CandidateContent = z

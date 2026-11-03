@@ -168,7 +168,7 @@ export function useRecords<K extends KindName>(
   query = '',
   includeGlobal = false,
   relation?: Input<'library_search'>['relation'],
-  filters?: Pick<Input<'library_search'>, 'seasonId' | 'seriesId'>,
+  filters?: Pick<Input<'library_search'>, 'seasonId' | 'seriesId' | 'excludeBuiltin'>,
 ) {
   const [page, setPage] = useState(1);
   useEffect(

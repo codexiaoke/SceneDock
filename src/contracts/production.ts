@@ -1,3 +1,4 @@
+import { PresetUse } from './library-data.js';
 import { Parameters, ComfyValue, MODEL_SPECS } from './generation.js';
 export { Parameters, ComfyValue, MODEL_SPECS } from './generation.js';
 import { z } from 'zod';
@@ -57,6 +58,7 @@ export const VideoSnapshot = z
     familyId: Id,
     prompt: z.string().min(1).max(24000),
     tempo: z.enum(['1.5x', 'as-written']),
+    presetUses: z.array(PresetUse).max(24).optional(),
     parameters: Parameters,
     references: z.array(Reference).max(30),
   })

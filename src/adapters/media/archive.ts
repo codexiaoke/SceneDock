@@ -23,7 +23,7 @@ import { MediaEngine } from './engine.js';
 const Bundle = z
   .object({
     format: z.literal('scenedock-project'),
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     projectId: Id,
     createdAt: z.string(),
     records: z.array(RecordSchema).max(50000),
@@ -137,6 +137,7 @@ export class ProjectArchive {
               : content.kind === 'plan'
                 ? [
                     ...(content.libraryReferences ?? []),
+                    ...(content.presetUses ?? []).map((u) => u.preset),
                     ...(content.generation?.workflow ? [content.generation.workflow] : []),
                     ...(content.generation?.comfyValues.flatMap((v) =>
                       v.type === 'image' ? [v.asset] : [],
@@ -178,7 +179,7 @@ export class ProjectArchive {
           if (content.kind === 'asset' || content.kind === 'candidate')
             mediaIds.add(content.mediaId);
     for (const row of records) {
-      if (row.kind === 'asset') mediaIds.add(row.data.mediaId);
+      if (row.kind === 'asset' || row.kind === 'audio') mediaIds.add(row.data.mediaId);
       if (row.kind === 'style' && row.data.coverMediaId) mediaIds.add(row.data.coverMediaId);
       if (row.kind === 'issue' || row.kind === 'finding')
         for (const id of row.data.evidenceMediaIds) mediaIds.add(id);
@@ -261,7 +262,7 @@ export class ProjectArchive {
       .map((p) => ({ ...p, enabled: false, hasCredential: false }));
     const bundle = Bundle.parse({
       format: 'scenedock-project',
-      version: 1,
+      version: 2,
       projectId,
       createdAt: new Date().toISOString(),
       records,
@@ -309,9 +310,29 @@ export class ProjectArchive {
     const allNodeIds = bundle.canvases.flatMap((c) => c.nodes.map((n) => n.node.id));
     if (new Set(allNodeIds).size !== allNodeIds.length)
       fail('ARCHIVE_DUPLICATE', '节点标识不能重复。');
-    for (const id of recordIds)
-      if (this.store.record(id))
-        fail('ARCHIVE_CONFLICT', '本机已有同标识记录，不覆盖现有作品。', 409);
+    const reusedBuiltin = new Set<string>();
+    for (const id of recordIds) {
+      const existing = this.store.record(id);
+      const rows = bundle.records.filter((r) => r.id === id);
+      if (!existing) {
+        if (rows.some((r) => 'origin' in r.data && r.data.origin?.kind === 'builtin'))
+          fail(
+            'ARCHIVE_BUILTIN',
+            '作品包声明的内置资源未在本机安装，请先安装对应版本的资源包。',
+            409,
+          );
+        continue;
+      }
+      if (
+        !('origin' in existing.data) ||
+        existing.data.origin?.kind !== 'builtin' ||
+        existing.deleted ||
+        rows.length !== 1 ||
+        JSON.stringify(rows[0]) !== JSON.stringify(existing)
+      )
+        fail('ARCHIVE_CONFLICT', '本机已有不同的同标识记录，不覆盖现有作品。', 409);
+      reusedBuiltin.add(id);
+    }
     for (const id of canvasIds)
       if (this.store.canvas(id)) fail('ARCHIVE_CONFLICT', '本机已有同标识画布。', 409);
     for (const c of bundle.canvases)
@@ -431,6 +452,7 @@ export class ProjectArchive {
       }
       const versions = bundle.records as StudioRecord[];
       for (const id of recordIds) {
+        if (reusedBuiltin.has(id)) continue;
         const rows = versions.filter((r) => r.id === id).sort((a, b) => a.revision - b.revision);
         for (let i = 0; i < rows.length; i++) {
           const row = rows[i]!;

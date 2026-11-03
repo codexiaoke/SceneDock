@@ -1,3 +1,4 @@
+import { renderPreset } from '../contracts/preset.js';
 import { validateWorkflowGraph } from './workflow.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -54,6 +55,12 @@ export class Studio {
         break;
       case 'document':
         if (row.data.episodeId) result.push({ id: row.data.episodeId });
+        break;
+      case 'subject':
+        if (row.data.voice) result.push(row.data.voice);
+        break;
+      case 'sequence':
+        result.push(...row.data.audio.flatMap((a) => (a.source ? [a.source] : [])));
         break;
       case 'look':
         result.push({ id: row.data.subjectId });
@@ -133,6 +140,7 @@ export class Studio {
   mediaIds(row: StudioRecord): string[] {
     switch (row.kind) {
       case 'asset':
+      case 'audio':
         return [row.data.mediaId];
       case 'style':
         return row.data.coverMediaId ? [row.data.coverMediaId] : [];
@@ -239,6 +247,35 @@ export class Studio {
         for (const ref of row.data.styleVersions) this.require(ref.id, p, 'style', ref.revision);
         break;
       }
+      case 'style': {
+        const options = row.data.options ?? [];
+        if (
+          new Set(options.map((o) => o.name)).size !== options.length ||
+          options.some(
+            (o) => !o.choices.includes(o.default) || new Set(o.choices).size !== o.choices.length,
+          )
+        )
+          fail('PRESET_OPTIONS', '预设参数定义无效。');
+        try {
+          renderPreset(row.data, []);
+        } catch (e) {
+          fail('PRESET_OPTIONS', (e as Error).message);
+        }
+        if (row.data.speech && row.data.category !== 'voice')
+          fail('PRESET_TYPE', '朗读参数只用于音色预设。');
+        break;
+      }
+      case 'audio':
+        if (this.store.media(row.data.mediaId)?.kind !== 'audio')
+          fail('MEDIA_TYPE', '声音素材需要真实音频文件。');
+        break;
+      case 'subject':
+        if (row.data.voice) {
+          const v = this.require(row.data.voice.id, p, 'style', row.data.voice.revision);
+          if (v.kind !== 'style' || v.data.category !== 'voice' || row.data.role !== 'character')
+            fail('VOICE_TYPE', '仅人物可绑定音色预设。');
+        }
+        break;
       case 'document':
         if (row.data.episodeId) check(row.data.episodeId, 'episode');
         break;
@@ -439,6 +476,12 @@ export class Studio {
         const duration = row.data.clips.reduce((sum, c) => {
           const n = this.candidate(c.candidateId, c.mediaHash);
           this.checkCanvas(p, n.canvasId);
+          if (
+            c.transition &&
+            c.transition.kind !== 'cut' &&
+            2 * c.transition.duration > c.out - c.in
+          )
+            fail('TRANSITION_RANGE', '淡入淡出时长不能超过片段时长的一半。');
           if (c.out <= c.in) fail('CLIP_RANGE', '片段出点须晚于入点。');
           const info =
             n.content.kind === 'candidate'
@@ -454,9 +497,18 @@ export class Studio {
         }, 0);
         for (const c of row.data.captions)
           if (c.end <= c.start || c.end > duration) fail('CAPTION_RANGE', '字幕超出序列范围。');
-        for (const a of row.data.audio)
+        for (const a of row.data.audio) {
+          if (a.source) {
+            const source = this.require(a.source.id, p, 'audio', a.source.revision);
+            if (source.kind !== 'audio' || source.data.mediaId !== a.mediaId)
+              fail('AUDIO_SOURCE', '音频来源与文件不一致。');
+          }
+          const info = this.store.durable<{ duration: number | null }>('inspection', a.mediaId);
+          if (!info || info.duration === null || a.in + a.duration > info.duration + 0.02)
+            fail('AUDIO_RANGE', '声音范围超过真实文件时长。');
           if (this.store.media(a.mediaId)?.kind !== 'audio' || a.at + a.duration > duration)
             fail('AUDIO_RANGE', '声音类型或范围无效。');
+        }
         for (const o of row.data.overlays)
           if (this.store.media(o.mediaId)?.kind !== 'image' || o.end <= o.start || o.end > duration)
             fail('OVERLAY_RANGE', '图片叠加类型或范围无效。');
@@ -478,6 +530,8 @@ export class Studio {
     actor: Actor | 'worker',
   ): RecordOf<K> {
     const previous = this.store.record(input.id);
+    if (previous && 'origin' in previous.data && previous.data.origin?.kind === 'builtin')
+      fail('BUILTIN_IMMUTABLE', '内置资源不可改写，请另存为我的资源。', 409);
     if ((previous?.revision ?? 0) !== input.expectedRevision)
       fail('REVISION_CONFLICT', '记录已更新，请读取当前版本后比较。', 409);
     if (
@@ -496,6 +550,8 @@ export class Studio {
       deleted: false,
       data: schemas[kind].parse(input.data),
     }) as RecordOf<K>;
+    if ('origin' in row.data && row.data.origin?.kind === 'builtin')
+      fail('BUILTIN_IMMUTABLE', '不能把用户资源声明为内置资源。');
     this.validate(row as StudioRecord);
     if (
       previous?.kind === 'look' &&
@@ -660,6 +716,7 @@ export class Studio {
                           .seriesId
                       : null)) === i.seriesId)) &&
               (!i.relation || this.matchesRelation(r, i.relation)) &&
+              (!i.excludeBuiltin || !('origin' in r.data) || r.data.origin?.kind !== 'builtin') &&
               (!i.after || r.id > i.after) &&
               i.tags.every((t) => r.data.tags.includes(t)) &&
               (!i.query ||
@@ -764,6 +821,7 @@ export class Studio {
                   : c.kind === 'plan'
                     ? [
                         ...(c.libraryReferences ?? []),
+                        ...(c.presetUses ?? []).map((u) => u.preset),
                         ...(c.generation?.workflow ? [c.generation.workflow] : []),
                         ...(c.generation?.comfyValues.flatMap((v) =>
                           v.type === 'image' ? [v.asset] : [],
@@ -783,6 +841,8 @@ export class Studio {
           if (this.links(r).some((ref) => ids.has(ref.id)))
             fail('IN_USE', '目标仍被其他记录引用。', 409);
         for (const r of rows) {
+          if ('origin' in r.data && r.data.origin?.kind === 'builtin')
+            fail('BUILTIN_IMMUTABLE', '内置资源不可移除。', 409);
           if (r.kind === 'project' && r.data.canvasIds.length)
             fail('PROJECT_IN_USE', '请先移除作品的画布归属。');
           this.store.saveRecord({
@@ -951,13 +1011,13 @@ const guides = {
   creative:
     '故事、剧本、导演判断由用户或外部客户端完成。允许不完整草稿。研究说明来源；改编保存准确原文版本和字符范围。',
   assets:
-    '身份、造型、图片候选分开。人物参考为左侧大脸特写、右侧正侧背完整全身；场景为同一地点无人静态2×2；道具独立。服务可核验类型和来源，视觉是否符合须真实审看。',
+    '用 resource_search 按类别、来源、标签或收藏有界检索，目标明确后 record_read。preset_apply 核对声明参数并插入正文，不生成；被改写的文字须保留或明确追加。内置素材用 library_template_use 建立独立身份与造型副本。人物参考为左侧大脸、右侧正侧背完整全身；场景同地点无人静态2×2，道具独立。视觉规范须真实审看。人物 voice 是音色描述的准确 style 引用，不是供应商音色ID。',
   video:
     '先准备冻结快照，再明确授权提交。单段4–15秒；默认1.5×整体动作与对白节奏，用户明确要求优先。未知提交先对账，不另建付费任务。人物场景合成、分镜、首尾帧或视频抽帧不得用作视频图片输入。',
   review:
     '记录准确候选和文件摘要、时间点及真实观察。生成成功不代表质量通过。返修后逐项记录解决、仍存在、不确定或未检查；采用单独保存。',
   editing:
-    '序列顺序独立于画布位置。按准确候选和文件摘要保存入出点、字幕及真实音轨。默认保留原声，不擅自加速、克隆或替换对白。',
+    '序列顺序独立于画布位置。按准确候选和摘要保存入出点。resource_search 的 audio 为真实声音素材；media_waveform 读取有界波形，audio_add_to_sequence 检查真实时长后加入指定范围、位置和增益。片段 transition 支持 cut、dip-black、dip-white，单侧淡入淡出不能超过半段时长。默认保留原声，不擅自加速、克隆或替换对白。',
   series:
     '系列、季、集、人物阶段状态与伏笔均允许逐步建立。连续性依据准确版本与真实引用；服务的影响分析不代替语义判断。',
 };

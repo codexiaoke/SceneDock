@@ -304,6 +304,23 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
           />
           <Handle type="source" position={Position.Right} />
           <div className="plan-body">
+            <div className="node-presets nodrag nopan">
+              <button
+                className="text-button"
+                disabled={deleted || draft.state.saving || !!generation?.workflow}
+                onClick={() =>
+                  void draft
+                    .save()
+                    .then((n) => n && actions.presets(n))
+                    .catch((e) => actions.toast(e.message))
+                }
+              >
+                预设{content.presetUses?.length ? ` · ${content.presetUses.length}` : ''}
+              </button>
+              {(content.presetUses ?? []).slice(0, 3).map((u) => (
+                <span key={u.id}>{u.title}</span>
+              ))}
+            </div>
             <PromptEditor
               ref={promptEditor}
               className="node-prompt-editor"

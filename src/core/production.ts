@@ -1,3 +1,4 @@
+import { renderPreset } from '../contracts/preset.js';
 import { validateWorkflowGraph } from './workflow.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -44,12 +45,49 @@ export class Production {
   get store() {
     return this.studio.store;
   }
-  private prompt(text: string, references: { asset: { id: string } }[]) {
+  private checkPresetModels(
+    uses: { preset: { id: string; revision: number } }[],
+    references: { subject: { id: string; revision: number } }[],
+    model: z.infer<typeof import('../contracts/workspace.js').Model>,
+  ) {
+    const presets = uses.map((u) => u.preset);
+    for (const r of references) {
+      const subject = this.studio.get(r.subject.id, 'subject', r.subject.revision);
+      if (subject.data.voice) presets.push(subject.data.voice);
+    }
+    for (const ref of presets) {
+      const p = this.studio.get(ref.id, 'style', ref.revision);
+      if (p.data.models?.length && !p.data.models.includes(model))
+        fail('PRESET_MODEL', '所选预设不适用于此模型。');
+    }
+  }
+  private prompt(
+    text: string,
+    references: { asset: { id: string }; subject?: { id: string; revision: number } }[],
+  ) {
     try {
-      return resolvePromptMentions(
+      const body = resolvePromptMentions(
         text,
         references.map((r) => r.asset),
       );
+      const seen = new Set<string>(),
+        voices: string[] = [];
+      for (const [index, r] of references.entries())
+        if (r.subject && !seen.has(r.subject.id)) {
+          seen.add(r.subject.id);
+          const subject = this.studio.get(r.subject.id, 'subject', r.subject.revision);
+          if (subject.data.voice) {
+            const preset = this.studio.get(
+              subject.data.voice.id,
+              'style',
+              subject.data.voice.revision,
+            );
+            voices.push(
+              `${subject.data.title}（@图片${index + 1}）的声音：${renderPreset(preset.data, []).text}`,
+            );
+          }
+        }
+      return [body, ...voices].join('\n\n');
     } catch (error) {
       if (error instanceof PromptReferenceError) fail('PROMPT_REFERENCE', error.message);
       throw error;
@@ -159,9 +197,15 @@ export class Production {
     if (hash(refs) !== hash(s.references))
       fail('SNAPSHOT_REFERENCE', '冻结的素材用途、顺序或摘要与正式版本不符。');
     if (s.kind === 'video') {
+      this.checkPresetModels(s.presetUses ?? [], s.references, s.parameters.model);
       const prompt = this.prompt(version.content.prompt, s.references);
       const expected =
         s.tempo === '1.5x' ? `${prompt}\n\n整体动作与对白以 1.5× 节奏执行。` : prompt;
+      if (
+        hash(s.presetUses ?? []) !==
+        hash(version.content.kind === 'plan' ? (version.content.presetUses ?? []) : [])
+      )
+        fail('SNAPSHOT_PRESETS', '预设来源与方案版本不符。');
       if (s.prompt !== expected) fail('SNAPSHOT_PROMPT', '提示与正式方案版本不符。');
       const spec = MODEL_SPECS.find((m) => m.model === s.parameters.model);
       if (
@@ -400,6 +444,7 @@ export class Production {
         if (i.references.length > spec.maxImages)
           fail('REFERENCE_LIMIT', '超出该版本的图片参考数量上限。');
         const references = await this.references(i.references, i.canvasId);
+        this.checkPresetModels(plan.content.presetUses ?? [], references, i.parameters.model);
         const prompt = this.prompt(plan.content.prompt, references);
         this.plan(i.canvasId, i.plan); // 文件校验期间可能有人编辑。
         return this.commit(name, i, () =>
@@ -412,6 +457,9 @@ export class Production {
             familyId: plan.familyId ?? plan.id,
             prompt: i.tempo === '1.5x' ? `${prompt}\n\n整体动作与对白以 1.5× 节奏执行。` : prompt,
             tempo: i.tempo,
+            ...(plan.content.kind === 'plan' && plan.content.presetUses?.length
+              ? { presetUses: plan.content.presetUses }
+              : {}),
             parameters: i.parameters,
             references,
           }),

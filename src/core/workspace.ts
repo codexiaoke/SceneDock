@@ -1,3 +1,4 @@
+import { renderPreset } from '../contracts/preset.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { inputs, outputs, NodeContent } from '../contracts/workspace.js';
 import type {
@@ -119,6 +120,25 @@ export class Workspace {
         throw new DomainError('MEDIA_TYPE', '参考素材须为独立图片，视频只能作为候选。');
     }
     if (content.kind === 'plan') {
+      const uses = content.presetUses ?? [];
+      if (new Set(uses.map((u) => u.id)).size !== uses.length)
+        throw new DomainError('DUPLICATE_REFERENCE', '预设应用标识不能重复。');
+      for (const use of uses) {
+        const preset = requireRecord(use.preset.id, use.preset.revision, 'style');
+        if (
+          preset.kind !== 'style' ||
+          preset.data.category !== use.category ||
+          preset.data.title !== use.title
+        )
+          throw new DomainError('PRESET_TYPE', '预设类型不符。');
+        try {
+          if (renderPreset(preset.data, use.values).text !== use.text)
+            throw new Error('预设来源文字不符。');
+        } catch (e) {
+          throw new DomainError('PRESET_VALUES', (e as Error).message);
+        }
+      }
+
       if (content.libraryReferences) {
         if (
           new Set(content.libraryReferences.map((r) => r.id)).size !==

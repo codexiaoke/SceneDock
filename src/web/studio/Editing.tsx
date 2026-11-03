@@ -1,3 +1,4 @@
+import { AudioPicker } from './Resources.js';
 import { Select, SelectOption } from '../components/Select.js';
 import { Checkbox, NumberInput, FileInput } from '../components/Inputs.js';
 import { Disclosure, DisclosureTitle } from '../components/Disclosure.js';
@@ -232,6 +233,7 @@ function SequenceEditor({
     [all, setAll] = useState(false),
     [preview, setPreview] = useState<string>(),
     [history, setHistory] = useState(false),
+    [audioPicker, setAudioPicker] = useState(false),
     audioInput = useRef<HTMLInputElement>(null),
     overlayInput = useRef<HTMLInputElement>(null),
     consumed = useRef<string | undefined>(undefined);
@@ -305,6 +307,13 @@ function SequenceEditor({
     [clips[index], clips[index + direction]] = [clips[index + direction]!, clips[index]!];
     draft.setValue({ ...s, clips });
   };
+  const audioSources = useResource(
+    (signal) =>
+      Promise.all(
+        s.audio.filter((a) => a.source).map((a) => api.call('record_read', a.source!, signal)),
+      ),
+    [JSON.stringify(s.audio.map((a) => a.source ?? null))],
+  );
   const audioRecords = useResource(
     (signal) =>
       Promise.all(s.audio.map((a) => api.call('media_read', { mediaId: a.mediaId }, signal))),
@@ -421,6 +430,45 @@ function SequenceEditor({
                     onChange={(e) => changeClip(i, { gain: Number(e.target.value) })}
                   />
                 </Field>
+              </div>
+              <div className="clip-transition">
+                <Field label="画面衔接">
+                  <Select
+                    aria-label={`片段 ${i + 1} 画面衔接`}
+                    value={clip.transition?.kind ?? 'cut'}
+                    onChange={(e) =>
+                      changeClip(i, {
+                        transition: {
+                          kind: e.target.value as 'cut' | 'dip-black' | 'dip-white',
+                          duration: Math.min(0.3, (clip.out - clip.in) / 2),
+                        },
+                      })
+                    }
+                  >
+                    <SelectOption value="cut">直接切换</SelectOption>
+                    <SelectOption value="dip-black" disabled={clip.out - clip.in < 0.2}>
+                      淡入淡出黑场
+                    </SelectOption>
+                    <SelectOption value="dip-white" disabled={clip.out - clip.in < 0.2}>
+                      淡入淡出白场
+                    </SelectOption>
+                  </Select>
+                </Field>
+                {clip.transition && clip.transition.kind !== 'cut' && (
+                  <Field label="单侧时长">
+                    <NumberInput
+                      min={0.1}
+                      max={Math.min(2, (clip.out - clip.in) / 2)}
+                      step="0.1"
+                      value={clip.transition.duration}
+                      onChange={(e) =>
+                        changeClip(i, {
+                          transition: { ...clip.transition!, duration: Number(e.target.value) },
+                        })
+                      }
+                    />
+                  </Field>
+                )}
               </div>
               <div className="row-buttons">
                 <button
@@ -540,16 +588,52 @@ function SequenceEditor({
             新增字幕
           </button>
         </Disclosure>
+        {audioPicker && (
+          <AudioPicker
+            projectId={projectId}
+            onClose={() => setAudioPicker(false)}
+            onPick={async (a) => {
+              const info = await api.call('media_inspect', { mediaId: a.data.mediaId });
+              if (!info.duration) throw new Error('音频真实时长不可用');
+              draft.setValue((v) => ({
+                ...v,
+                audio: [
+                  ...v.audio,
+                  {
+                    mediaId: a.data.mediaId,
+                    at: 0,
+                    in: 0,
+                    duration: Math.min(info.duration!, duration),
+                    gain: 1,
+                    source: { id: a.id, revision: a.revision },
+                  },
+                ],
+              }));
+            }}
+          />
+        )}
         <Disclosure className="editing-section" open={s.audio.length > 0}>
           <DisclosureTitle>
             <Music size={16} />
             附加音轨<span>{s.audio.length}</span>
           </DisclosureTitle>
 
+          <button
+            className="secondary"
+            disabled={!s.clips.length}
+            onClick={() => setAudioPicker(true)}
+          >
+            <Music size={14} />
+            从声音库添加
+          </button>
           {s.audio.map((track, i) => (
             <div className="audio-track-row" key={`${track.mediaId}-${i}`}>
               <strong>
-                {audioRecords.value?.find((a) => a.id === track.mediaId)?.name ?? `音轨 ${i + 1}`}
+                {track.source
+                  ? (audioSources.value?.find((a) => a.id === track.source?.id)?.data.title ??
+                    '声音素材')
+                  : (audioRecords.value?.find((a) => a.id === track.mediaId)?.name ??
+                    `音轨 ${i + 1}`)}
               </strong>
               <AudioPlayer src={`/media/${track.mediaId}`} />
               <div className="field-pair">

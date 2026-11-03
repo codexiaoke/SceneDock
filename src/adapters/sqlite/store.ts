@@ -39,7 +39,7 @@ export class SqliteStore implements WorkspaceStore {
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
     const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number })
       .user_version;
-    if (version > 3) {
+    if (version > 4) {
       this.db.close();
       throw new Error('数据库来自较新版本，请使用相应版本的 SceneDock。');
     }
@@ -76,6 +76,8 @@ export class SqliteStore implements WorkspaceStore {
           'CREATE TABLE activity (sequence INTEGER PRIMARY KEY AUTOINCREMENT, record TEXT NOT NULL); PRAGMA user_version=3;',
         ),
       );
+    // v4 adds audio records and preset provenance; older apps must refuse the new data format.
+    if (version < 4) this.transaction(() => this.db.exec('PRAGMA user_version=4;'));
   }
   providerRecord(id: string) {
     const raw = this.durable('provider', id);
@@ -269,9 +271,9 @@ export class SqliteStore implements WorkspaceStore {
         'INSERT INTO durable(namespace,id,record) VALUES(?,?,?) ON CONFLICT(namespace,id) DO UPDATE SET record=excluded.record',
       )
       .run(namespace, id, JSON.stringify(value));
-    if (['task', 'provider', 'artifact'].includes(namespace))
+    if (['task', 'provider', 'artifact', 'library'].includes(namespace))
       this.activity(
-        namespace as 'task' | 'provider' | 'artifact',
+        namespace as 'task' | 'provider' | 'artifact' | 'library',
         id,
         (value as { revision?: number }).revision ?? 1,
       );

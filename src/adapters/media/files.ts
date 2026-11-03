@@ -30,7 +30,7 @@ export class LocalMediaFiles implements MediaFiles {
     if (!type || !allowed.has(type.mime))
       throw new DomainError(
         'FILE_TYPE',
-        '支持 PNG、JPEG、WebP 图片，以及 MP4、WebM 视频；文件类型以真实文件头为准。',
+        '支持 PNG、JPEG、WebP 图片，MP4、WebM 视频，以及 WAV、MP3 音频；文件类型以真实文件头为准。',
       );
     const kind = type.mime.startsWith('image/')
       ? 'image'

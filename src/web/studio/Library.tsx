@@ -537,14 +537,17 @@ export function Library({
     [history, setHistory] = useState<StudioRecord>(),
     [remove, setRemove] = useState<StudioRecord>();
   const projectId = scope === 'project' ? (project?.id ?? null) : null,
-    subjects = useRecords('subject', projectId, query),
-    looks = useRecords('look', projectId),
-    assets = useRecords('asset', projectId),
+    subjects = useRecords('subject', projectId, query, false, undefined, { excludeBuiltin: true }),
+    looks = useRecords('look', projectId, '', false, undefined, { excludeBuiltin: true }),
+    assets = useRecords('asset', projectId, '', false, undefined, { excludeBuiltin: true }),
     adoptions = useRecords('asset_adoption', projectId),
-    styles = useRecords('style', projectId, query),
+    styles = useRecords('style', projectId, query, false, undefined, { excludeBuiltin: true }),
+    preferences = useResource((signal) => api.call('library_preferences_read', {}, signal)),
     action = useAction(),
     { notify } = useStudio();
-  const identities = subjects.items.filter((s) => s.data.role === tab),
+  const identities = subjects.items.filter(
+      (s) => s.data.role === tab && s.data.origin?.kind !== 'builtin',
+    ),
     subject = identities.find((s) => s.id === selected) ?? identities[0],
     variants = looks.items.filter((l) => l.data.subjectId === subject?.id),
     look = variants.find((l) => l.id === lookId) ?? variants[0],
@@ -608,90 +611,97 @@ export function Library({
       {tab === 'style' ? (
         <>
           <div className="style-grid">
-            {styles.items.map((style) => (
-              <article className="style-card" key={style.id}>
-                {style.data.coverMediaId && (
-                  <img src={`/media/${style.data.coverMediaId}`} alt={style.data.title} />
-                )}
-                <div>
-                  <div className="section-title">
-                    <span className="record-meta">
-                      {
+            {styles.items
+              .filter((s) => s.data.origin?.kind !== 'builtin')
+              .map((style) => (
+                <article className="style-card" key={style.id}>
+                  {style.data.coverMediaId && (
+                    <img src={`/media/${style.data.coverMediaId}`} alt={style.data.title} />
+                  )}
+                  <div>
+                    <div className="section-title">
+                      <span className="record-meta">
                         {
-                          visual: '画面风格',
-                          creative: '创作方法',
-                          camera: '摄影预设',
-                          prompt: '提示预设',
-                        }[style.data.category]
-                      }
-                    </span>
-                    <button
-                      className={`icon-button ${style.data.favorite ? 'favorite' : ''}`}
-                      aria-label={style.data.favorite ? '取消收藏' : '收藏风格'}
-                      onClick={() =>
-                        void action.run(() =>
-                          api.call('style_save', {
-                            mutationId: uuid(),
-                            id: style.id,
-                            projectId: style.projectId,
-                            expectedRevision: style.revision,
-                            data: { ...style.data, favorite: !style.data.favorite },
-                          }),
-                        )
-                      }
-                    >
-                      <Star size={15} />
-                    </button>
-                  </div>
-                  <h3>{style.data.title}</h3>
-                  {style.data.body && <p>{style.data.body}</p>}
-                  <footer>
-                    <button onClick={() => setStyleForm(style)}>编辑</button>
-                    <button
-                      aria-label={`${style.data.title}的历史`}
-                      onClick={() => setHistory(style)}
-                    >
-                      <History size={14} />
-                    </button>
-                    {project && (
+                          {
+                            lighting: '光影',
+                            sound: '声音方法',
+                            voice: '音色',
+                            effect: '特效',
+                            visual: '画面风格',
+                            creative: '创作方法',
+                            camera: '摄影预设',
+                            prompt: '提示预设',
+                          }[style.data.category]
+                        }
+                      </span>
                       <button
+                        className={`icon-button ${preferences.value?.favorites.includes(style.id) ? 'favorite' : ''}`}
+                        aria-label={
+                          preferences.value?.favorites.includes(style.id) ? '取消收藏' : '收藏风格'
+                        }
+                        disabled={preferences.loading || action.busy}
                         onClick={() =>
-                          void action.run(async () => {
-                            await api.call('project_save', {
+                          void action.run(() =>
+                            api.call('library_favorite_set', {
                               mutationId: uuid(),
-                              id: project.id,
-                              projectId: null,
-                              expectedRevision: project.revision,
-                              data: {
-                                ...project.data,
-                                styleVersions: [
-                                  ...project.data.styleVersions.filter((r) => r.id !== style.id),
-                                  { id: style.id, revision: style.revision },
-                                ],
-                              },
-                            });
-                            notify('作品已固定使用这个风格版本，不会自动改写提示。');
-                          })
+                              target: { id: style.id, revision: style.revision },
+                              favorite: !preferences.value?.favorites.includes(style.id),
+                            }),
+                          )
                         }
                       >
-                        {project.data.styleVersions.some(
-                          (r) => r.id === style.id && r.revision === style.revision,
-                        )
-                          ? '已用于作品'
-                          : '用于作品'}
-                        <ArrowRight size={12} />
+                        <Star size={15} />
                       </button>
-                    )}
-                    <button
-                      aria-label={`移除风格 ${style.data.title}`}
-                      onClick={() => setRemove(style)}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </footer>
-                </div>
-              </article>
-            ))}
+                    </div>
+                    <h3>{style.data.title}</h3>
+                    {style.data.body && <p>{style.data.body}</p>}
+                    <footer>
+                      <button onClick={() => setStyleForm(style)}>编辑</button>
+                      <button
+                        aria-label={`${style.data.title}的历史`}
+                        onClick={() => setHistory(style)}
+                      >
+                        <History size={14} />
+                      </button>
+                      {project && (
+                        <button
+                          onClick={() =>
+                            void action.run(async () => {
+                              await api.call('project_save', {
+                                mutationId: uuid(),
+                                id: project.id,
+                                projectId: null,
+                                expectedRevision: project.revision,
+                                data: {
+                                  ...project.data,
+                                  styleVersions: [
+                                    ...project.data.styleVersions.filter((r) => r.id !== style.id),
+                                    { id: style.id, revision: style.revision },
+                                  ],
+                                },
+                              });
+                              notify('作品已固定使用这个风格版本，不会自动改写提示。');
+                            })
+                          }
+                        >
+                          {project.data.styleVersions.some(
+                            (r) => r.id === style.id && r.revision === style.revision,
+                          )
+                            ? '已用于作品'
+                            : '用于作品'}
+                          <ArrowRight size={12} />
+                        </button>
+                      )}
+                      <button
+                        aria-label={`移除风格 ${style.data.title}`}
+                        onClick={() => setRemove(style)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </footer>
+                  </div>
+                </article>
+              ))}
           </div>
           {!styles.items.length && !styles.loading && (
             <Empty
@@ -984,8 +994,26 @@ function IdentityEditor({
   const baseline = useRef(record).current;
   const [title, setTitle] = useState(record?.data.title ?? ''),
     [body, setBody] = useState(record?.data.description ?? ''),
+    [voice, setVoice] = useState(record?.data.voice ?? null),
+    voices = useResource(
+      (signal) =>
+        api.call(
+          'resource_search',
+          {
+            projectId: record?.projectId ?? projectId,
+            kind: 'style',
+            category: 'voice',
+            limit: 60,
+          },
+          signal,
+        ),
+      [projectId],
+    ),
     action = useAction();
-  const dirty = title !== (record?.data.title ?? '') || body !== (record?.data.description ?? '');
+  const dirty =
+    title !== (record?.data.title ?? '') ||
+    body !== (record?.data.description ?? '') ||
+    JSON.stringify(voice) !== JSON.stringify(record?.data.voice ?? null);
   return (
     <FormDialog
       busy={action.busy}
@@ -1014,6 +1042,7 @@ function IdentityEditor({
                 title,
                 role: record?.data.role ?? role,
                 description: body,
+                ...((record?.data.role ?? role) === 'character' ? { voice } : {}),
               },
             });
             onClose();
@@ -1037,6 +1066,27 @@ function IdentityEditor({
             onChange={(e) => setBody(e.target.value)}
           />
         </Field>
+        {(record?.data.role ?? role) === 'character' && (
+          <Field label="声音设定">
+            <Select
+              value={voice?.id ?? ''}
+              onChange={(e) => {
+                const p = voices.value?.items.find((v) => v.id === e.target.value);
+                setVoice(p ? { id: p.id, revision: p.revision } : null);
+              }}
+            >
+              <SelectOption value="">不指定音色</SelectOption>
+              {voice && !voices.value?.items.some((v) => v.id === voice.id) && (
+                <SelectOption value={voice.id}>当前保存的音色</SelectOption>
+              )}
+              {voices.value?.items.map((p) => (
+                <SelectOption key={p.id} value={p.id}>
+                  {p.title}
+                </SelectOption>
+              ))}
+            </Select>
+          </Field>
+        )}
         <footer className="modal-footer">
           <button className="primary" disabled={action.busy}>
             保存身份
@@ -1201,6 +1251,10 @@ function StyleEditor({
             <SelectOption value="creative">创作方法</SelectOption>
             <SelectOption value="camera">摄影预设</SelectOption>
             <SelectOption value="prompt">提示预设</SelectOption>
+            <SelectOption value="lighting">光影</SelectOption>
+            <SelectOption value="sound">声音方法</SelectOption>
+            <SelectOption value="voice">音色</SelectOption>
+            <SelectOption value="effect">特效</SelectOption>
           </Select>
         </Field>
         <Field label="内容">
