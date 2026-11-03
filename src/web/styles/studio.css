@@ -1929,9 +1929,14 @@ input[type='checkbox'] {
 }
 .studio-toast {
   z-index: 100;
+  bottom: 82px;
+  pointer-events: none;
   max-width: min(560px, calc(100vw - 30px));
   line-height: 1.8;
   font-size: 12px;
+}
+.studio-toast button {
+  pointer-events: auto;
 }
 .studio-toast > span {
   overflow-wrap: anywhere;
