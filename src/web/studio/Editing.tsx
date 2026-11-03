@@ -54,7 +54,12 @@ export function Editing({
   useEffect(() => {
     if (pendingCandidate) setTarget(pendingCandidate);
   }, [pendingCandidate?.id]);
-  const record = sequences.items.find((r) => r.id === selected);
+  const current = sequences.items.find((r) => r.id === selected);
+  const retained = useRef<RecordOf<'sequence'> | undefined>(undefined);
+  if (current) retained.current = current;
+  if (retained.current?.id !== selected) retained.current = undefined;
+  const record = current ?? retained.current;
+  const deleted = !!record && !current && !sequences.loading && !sequences.error;
   return (
     <section className="studio-page editing-page">
       <header className="page-heading">
@@ -103,6 +108,8 @@ export function Editing({
               key={record?.id ?? newId}
               id={record?.id ?? newId}
               record={record}
+              deleted={deleted}
+              onDeletedDiscard={() => setSelected(undefined)}
               projectId={projectId}
               snapshot={snapshot}
               append={append}
@@ -181,6 +188,8 @@ export function Editing({
 function SequenceEditor({
   id,
   record,
+  deleted,
+  onDeletedDiscard,
   projectId,
   snapshot,
   append,
@@ -191,6 +200,8 @@ function SequenceEditor({
 }: {
   id: string;
   record?: RecordOf<'sequence'>;
+  deleted: boolean;
+  onDeletedDiscard: () => void;
   projectId: string | null;
   snapshot: SnapshotRecord;
   append?: NodeRecord;
@@ -260,6 +271,7 @@ function SequenceEditor({
     }
   }, [append?.id]);
   async function save() {
+    if (deleted) throw new Error('编排已在别处删除，请先复制草稿。');
     const saved = await api.call('sequence_save', {
       mutationId: uuid(),
       id,
@@ -286,6 +298,28 @@ function SequenceEditor({
   return (
     <div className="sequence-editor">
       <ErrorMessage message={clipNodes.error} />
+      {deleted && (
+        <div className="studio-error" role="alert">
+          <span>编排已在别处删除。此处仅保留未保存草稿。</span>
+          <button
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(JSON.stringify(s, null, 2))
+                .then(() => notify('编排草稿已复制。'))
+            }
+          >
+            复制完整草稿
+          </button>
+          <button
+            onClick={() => {
+              draft.reset();
+              onDeletedDiscard();
+            }}
+          >
+            放弃并离开
+          </button>
+        </div>
+      )}
       <ErrorMessage
         message={draft.conflict ? '编排已在别处更新，你的顺序与剪辑修改仍保留。' : ''}
       />
@@ -762,7 +796,7 @@ function SequenceEditor({
           )}
           <button
             className="secondary"
-            disabled={action.busy || !online || draft.conflict}
+            disabled={action.busy || !online || draft.conflict || deleted}
             onClick={() =>
               void action.run(async () => {
                 await save();
@@ -780,7 +814,7 @@ function SequenceEditor({
           )}
           <button
             className="primary"
-            disabled={action.busy || !online || draft.conflict || !s.clips.length}
+            disabled={action.busy || !online || draft.conflict || deleted || !s.clips.length}
             onClick={() =>
               void action.run(async () => {
                 const saved = await save(),

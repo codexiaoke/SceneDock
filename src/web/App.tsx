@@ -358,19 +358,26 @@ export function App() {
   }, [canvasId, applyChange, toast]);
   useEffect(() => {
     if (!snapshot) return;
-    setFlowNodes((previous) =>
-      snapshot.nodes.map((record) => {
-        const old = previous.find((n) => n.id === record.id);
-        return {
-          id: record.id,
-          type: 'workspace',
-          position: dragging.current.has(record.id) && old ? old.position : record.position,
-          data: { record },
-          selected: old?.selected ?? false,
-        };
-      }),
-    );
-  }, [snapshot?.nodes]);
+    setFlowNodes((previous) => {
+      const present = new Set(snapshot.nodes.map((n) => n.id));
+      const retained = previous
+        .filter((n) => !present.has(n.id) && dirty.current.has(n.id))
+        .map((n) => ({ ...n, data: { ...n.data, deleted: true } }));
+      return [
+        ...snapshot.nodes.map((record) => {
+          const old = previous.find((n) => n.id === record.id);
+          return {
+            id: record.id,
+            type: 'workspace' as const,
+            position: dragging.current.has(record.id) && old ? old.position : record.position,
+            data: { record },
+            selected: old?.selected ?? false,
+          };
+        }),
+        ...retained,
+      ];
+    });
+  }, [snapshot?.nodes, dirtyIds]);
   useEffect(() => {
     if (!canvasId || !snapshot || view !== 'canvas') return;
     const frame = requestAnimationFrame(
@@ -1261,6 +1268,7 @@ export function App() {
               {panel.kind === 'production' && (
                 <Production
                   node={snapshot.nodes.find((n) => n.id === panel.id)}
+                  targetId={panel.id}
                   snapshot={snapshot}
                   projectId={project?.id ?? null}
                   onOpen={(id) => openPanel({ kind: 'production', id })}

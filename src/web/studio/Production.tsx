@@ -41,6 +41,7 @@ import { withoutLibraryReference } from '../canvas/references.js';
 type Plan = Extract<NodeData, { kind: 'plan' }>;
 export function Production({
   node,
+  targetId,
   snapshot,
   projectId,
   onOpen,
@@ -51,6 +52,7 @@ export function Production({
   onCandidate,
 }: {
   node?: NodeRecord;
+  targetId?: string;
   snapshot: SnapshotRecord;
   projectId: string | null;
   onOpen: (id: string) => void;
@@ -60,7 +62,11 @@ export function Production({
   onTask: (id: string) => void;
   onCandidate: (id: string) => void;
 }) {
-  if (!node || node.content.kind !== 'plan')
+  const retained = useRef<NodeRecord | undefined>(undefined);
+  if (node) retained.current = node;
+  if (retained.current?.id !== targetId) retained.current = undefined;
+  const current = node ?? retained.current;
+  if (!current || current.content.kind !== 'plan')
     return (
       <Empty
         title="选一个方案开始制作"
@@ -82,8 +88,9 @@ export function Production({
     );
   return (
     <PlanEditor
-      key={node.id}
-      node={node}
+      key={current.id}
+      node={current}
+      deleted={!node}
       snapshot={snapshot}
       projectId={projectId}
       onSaved={onSaved}
@@ -96,6 +103,7 @@ export function Production({
 }
 function PlanEditor({
   node,
+  deleted,
   snapshot,
   projectId,
   onSaved,
@@ -105,6 +113,7 @@ function PlanEditor({
   onCandidate,
 }: {
   node: NodeRecord;
+  deleted: boolean;
   snapshot: SnapshotRecord;
   projectId: string | null;
   onSaved: (node: NodeRecord) => void;
@@ -204,6 +213,7 @@ function PlanEditor({
     }
   }
   async function save() {
+    if (deleted) throw new Error('方案已在别处删除，请先复制草稿后关闭面板。');
     const value = { ...p, libraryReferences: references, generation };
     const patch = NodePatch.parse(
       Object.fromEntries(
@@ -295,6 +305,20 @@ function PlanEditor({
         <h3>把这一版，准备好。</h3>
         <p>保存不生成。提交前会展示本次准确输入。</p>
       </div>
+      {deleted && (
+        <div className="studio-error" role="alert">
+          <span>方案已在别处删除。此处仅保留草稿，复制后可关闭面板。</span>
+          <button
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(JSON.stringify(p, null, 2))
+                .then(() => notify('方案草稿已复制。'))
+            }
+          >
+            复制完整草稿
+          </button>
+        </div>
+      )}
       {draft.conflict && (
         <div className="studio-error">
           <span>方案已在别处修改，你的草稿仍保留。</span>
@@ -642,7 +666,7 @@ function PlanEditor({
       <footer className="production-footer">
         <button
           className="secondary"
-          disabled={action.busy || !online || draft.conflict}
+          disabled={action.busy || !online || draft.conflict || deleted}
           onClick={() =>
             void action.run(async () => {
               await save();
@@ -659,6 +683,7 @@ function PlanEditor({
             action.busy ||
             !online ||
             draft.conflict ||
+            deleted ||
             !provider ||
             !provider.enabled ||
             (provider.kind !== 'comfy' && (!p.prompt.trim() || invalidDuration))

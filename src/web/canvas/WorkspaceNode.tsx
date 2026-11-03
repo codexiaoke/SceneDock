@@ -18,9 +18,9 @@ import { useActions } from './context.js';
 import { ApiError } from '../client/api.js';
 import { withoutNodeReference } from './references.js';
 
-export type FlowNode = Node<{ record: NodeRecord }, 'workspace'>;
+export type FlowNode = Node<{ record: NodeRecord; deleted?: boolean }, 'workspace'>;
 
-function useDraft(node: NodeRecord) {
+function useDraft(node: NodeRecord, deleted = false) {
   const actions = useActions(),
     [, render] = useReducer((n) => n + 1, 0);
   const state = useRef({
@@ -54,6 +54,7 @@ function useDraft(node: NodeRecord) {
   }
   async function save(): Promise<NodeRecord | undefined> {
     const s = state.current;
+    if (deleted) return;
     if (!s.dirty) return { ...node, content: s.content, contentRevision: s.revision };
     if (s.saving) return;
     const submitted = s.content;
@@ -89,13 +90,18 @@ function useDraft(node: NodeRecord) {
     actions.dirty(node.id, false);
     render();
   }
-  return { state: state.current, change, save, useCurrent };
+  function discard() {
+    state.current.dirty = false;
+    actions.dirty(node.id, false);
+    render();
+  }
+  return { state: state.current, change, save, useCurrent, discard };
 }
 
 export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
-  const { record: node } = data,
+  const { record: node, deleted } = data,
     actions = useActions(),
-    draft = useDraft(node),
+    draft = useDraft(node, deleted),
     content = draft.state.content;
   const media =
     content.kind === 'asset' || content.kind === 'candidate'
@@ -124,7 +130,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
       className={`workspace-node ${content.kind} ${selected ? 'is-selected' : ''}`}
       style={{ width }}
     >
-      {selected && (
+      {selected && !deleted && (
         <div className="node-actions nodrag nopan" onMouseDown={(event) => event.preventDefault()}>
           {content.kind === 'plan' && (
             <button
@@ -255,7 +261,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
               <span>保存与试验不提交生成</span>
               <button
                 className="primary"
-                disabled={draft.state.saving}
+                disabled={draft.state.saving || deleted}
                 onClick={() =>
                   void draft.save().then((saved) => {
                     if (saved) actions.produce(saved);
@@ -304,7 +310,24 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
           </div>
         </>
       )}
-      {draft.state.error && (
+      {deleted && (
+        <div className="node-conflict nodrag">
+          <span>此节点已在别处删除。未保存草稿仍保留在这里。</span>
+          <div>
+            <button
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(JSON.stringify(content, null, 2))
+                  .then(() => actions.toast('草稿已复制。'))
+              }
+            >
+              复制草稿
+            </button>
+            <button onClick={draft.discard}>放弃草稿</button>
+          </div>
+        </div>
+      )}
+      {!deleted && draft.state.error && (
         <div className="node-conflict nodrag">
           <AlertCircle size={14} />
           <span>{draft.state.error}</span>
@@ -329,7 +352,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
           </div>
         </div>
       )}
-      {draft.state.dirty && !draft.state.error && content.kind === 'note' && (
+      {!deleted && draft.state.dirty && !draft.state.error && content.kind === 'note' && (
         <button
           className="inline-save nodrag"
           onClick={() => {
