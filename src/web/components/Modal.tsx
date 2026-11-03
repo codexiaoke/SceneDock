@@ -29,6 +29,7 @@ export function Modal({
       className={`modal ${wide ? 'wide' : ''}`}
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         onClose();
       }}
       onClick={(event) => {
