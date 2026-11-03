@@ -51,6 +51,34 @@ export function TaskBadge({ state }: { state: TaskRecord['state'] }) {
     </span>
   );
 }
+/** Shared frozen workflow preview for submission and exact-candidate provenance. */
+export function ComfyInputs({
+  snapshot: s,
+}: {
+  snapshot: Extract<TaskRecord['snapshot'], { kind: 'comfy' }>;
+}) {
+  return (
+    <section className="frozen-prompt">
+      <h4>本次工作流输入</h4>
+      <p className="studio-help">原始图版本 v{s.workflow.revision}</p>
+      {s.values.map((v) => (
+        <div key={v.name}>
+          <p>
+            <strong>{v.name}</strong> ·{' '}
+            {v.type === 'image' ? `素材 v${v.asset.revision}` : String(v.value)}
+          </p>
+          {v.type === 'image' && (
+            <img
+              className="comfy-frozen-image"
+              src={`/media/${s.references.find((r) => r.asset.id === v.asset.id && r.asset.revision === v.asset.revision)?.mediaId ?? ''}`}
+              alt={v.name}
+            />
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
 export function TaskDetails({
   id,
   onOpenPlan,
@@ -179,25 +207,7 @@ export function TaskDetails({
           )}
         </>
       ) : s.kind === 'comfy' ? (
-        <section className="frozen-prompt">
-          <h4>本次工作流输入</h4>
-          <p className="studio-help">原始图版本 v{s.workflow.revision}</p>
-          {s.values.map((v) => (
-            <div key={v.name}>
-              <p>
-                <strong>{v.name}</strong> ·{' '}
-                {v.type === 'image' ? `素材 v${v.asset.revision}` : String(v.value)}
-              </p>
-              {v.type === 'image' && (
-                <img
-                  className="comfy-frozen-image"
-                  src={`/media/${s.references.find((r) => r.asset.id === v.asset.id && r.asset.revision === v.asset.revision)?.mediaId ?? ''}`}
-                  alt={v.name}
-                />
-              )}
-            </div>
-          ))}
-        </section>
+        <ComfyInputs snapshot={s} />
       ) : (
         <>
           <div className="parameter-strip">
@@ -572,17 +582,7 @@ export function Tasks({
                     </div>
                   </>
                 ) : t.snapshot.kind === 'comfy' ? (
-                  <>
-                    <p className="studio-help">原始工作流 v{t.snapshot.workflow.revision}</p>
-                    <pre>
-                      {t.snapshot.values
-                        .map(
-                          (v) =>
-                            `${v.name}：${v.type === 'image' ? `独立素材 ${v.asset.id} v${v.asset.revision}` : v.value}`,
-                        )
-                        .join('\n')}
-                    </pre>
-                  </>
+                  <ComfyInputs snapshot={t.snapshot} />
                 ) : (
                   <p className="studio-help">
                     编排 v{t.snapshot.sequence.revision} · {t.snapshot.sequence.data.clips.length}{' '}

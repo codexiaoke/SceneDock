@@ -4,6 +4,7 @@ import type { NodeRecord, SnapshotRecord } from '../../contracts/workspace.js';
 import type { RecordOf } from '../../contracts/studio.js';
 import { api, uuid, common, useResource, useRecords, useAction, useStudio } from './state.js';
 import { Busy, Empty, ErrorMessage, Field, LoadMore } from './ui.js';
+import { ComfyInputs } from './Tasks.js';
 
 export function Review({
   snapshot,
@@ -252,6 +253,9 @@ function CandidateReview({
         </p>
         {provenance.value?.task?.snapshot.kind === 'video' && (
           <pre>{provenance.value.task.snapshot.prompt}</pre>
+        )}
+        {provenance.value?.task?.snapshot.kind === 'comfy' && (
+          <ComfyInputs snapshot={provenance.value.task.snapshot} />
         )}
         <button
           className="text-button"
