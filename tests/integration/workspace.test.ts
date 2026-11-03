@@ -359,3 +359,31 @@ test('真实 HTTP MCP 客户端读写同一服务；本机地址、来源和认�
   assert.equal(invalid.isError, true);
   await client.close();
 });
+
+test('大画布概览缩放跨重启保留，非法视口不改变正式版本', async (t) => {
+  const f = await fixture(t);
+  const c = f.workspace.execute('canvas_create', {
+    mutationId: randomUUID(),
+    title: '大型概览',
+  }).canvas;
+  const value = { x: -2048, y: -5000, zoom: 0.03 };
+  const saved = f.workspace.execute('layout_update', {
+    mutationId: randomUUID(),
+    canvasId: c.id,
+    nodes: [],
+    viewport: { expectedRevision: c.viewportRevision, value },
+  });
+  await f.reopen();
+  const current = f.workspace.execute('canvas_read', { canvasId: c.id }).canvas;
+  assert.deepEqual(current.viewport, value);
+  assert.equal(current.viewportRevision, saved.canvas.viewportRevision);
+  assert.throws(() =>
+    f.workspace.execute('layout_update', {
+      mutationId: randomUUID(),
+      canvasId: c.id,
+      nodes: [],
+      viewport: { expectedRevision: current.viewportRevision, value: { ...value, zoom: 0 } },
+    }),
+  );
+  assert.deepEqual(f.workspace.execute('canvas_read', { canvasId: c.id }).canvas, current);
+});

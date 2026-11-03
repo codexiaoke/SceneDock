@@ -11,7 +11,10 @@ export const Position = z
     y: z.number().finite().min(-100000).max(100000),
   })
   .strict();
-export const Viewport = Position.extend({ zoom: z.number().min(0.15).max(2) });
+export const VIEWPORT_ZOOM = { min: 0.03, max: 2 } as const;
+export const Viewport = Position.extend({
+  zoom: z.number().min(VIEWPORT_ZOOM.min).max(VIEWPORT_ZOOM.max),
+});
 export const NoteContent = z
   .object({ kind: z.literal('note'), title: Title, body: z.string().max(20000) })
   .strict();

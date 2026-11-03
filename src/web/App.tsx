@@ -41,6 +41,7 @@ import {
   LayoutGrid,
 } from 'lucide-react';
 import { Change, NodePatch } from '../contracts/workspace.js';
+import { VIEWPORT_ZOOM } from '../contracts/workspace.js';
 import type {
   ChangeRecord,
   HistoryRecord,
@@ -1038,8 +1039,8 @@ export function App() {
             edges={edges}
             nodeTypes={nodeTypes}
             colorMode="dark"
-            minZoom={0.03}
-            maxZoom={2}
+            minZoom={VIEWPORT_ZOOM.min}
+            maxZoom={VIEWPORT_ZOOM.max}
             deleteKeyCode={null}
             selectionOnDrag={tool === 'select'}
             panOnDrag={tool === 'hand' ? true : panButtons}
@@ -1136,7 +1137,7 @@ export function App() {
                   void flow
                     .fitView({
                       padding: 0.15,
-                      minZoom: 0.03,
+                      minZoom: VIEWPORT_ZOOM.min,
                       maxZoom: 1,
                       duration: reduced ? 0 : 220,
                     })
