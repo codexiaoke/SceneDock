@@ -18,6 +18,8 @@ import { X } from 'lucide-react';
 export const api = new SceneDockClient('');
 export const uuid = () => crypto.randomUUID();
 export function errorText(error: unknown) {
+  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message))
+    return '无法连接本机服务，请确认服务已启动后重试。';
   if (error instanceof z.ZodError) {
     const labels: Record<string, string> = {
       title: '名称',

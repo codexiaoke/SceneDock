@@ -261,7 +261,7 @@ export function App() {
       const requested = new URLSearchParams(location.search).get('canvas');
       await loadCanvas(list.find((c) => c.id === requested)?.id ?? list[0]!.id);
     })().catch((error) => {
-      setFatal(error instanceof Error ? error.message : '启动失败');
+      setFatal(errorText(error));
     });
   }, [loadCanvas]);
   const applyChange = useCallback(
