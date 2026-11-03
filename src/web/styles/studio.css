@@ -127,6 +127,10 @@
   line-height: 1.8;
   margin: 0;
 }
+.page-heading-actions > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .page-heading-actions {
   display: flex;
   gap: 10px;
