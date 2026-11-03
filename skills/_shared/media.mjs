@@ -6,9 +6,9 @@ if (!((action === 'import' && args.length === 1) || (action === 'export' && args
   console.error('使用 media.mjs import <绝对路径> 或 export <媒体ID> <新文件绝对路径>');
   process.exitCode = 1;
 } else {
-  const config = JSON.parse(await readFile(new URL('../../mcp.json', import.meta.url), 'utf8'));
+  const config = JSON.parse(await readFile(new URL('../../.mcp.json', import.meta.url), 'utf8'));
   const connection = config.mcpServers.scenedock;
-  if (connection.type !== 'stdio' || connection.args.at(-1) !== 'mcp')
+  if (!Array.isArray(connection.args) || connection.args.at(-1) !== 'mcp')
     throw new Error('插件本机连接格式不匹配，请重新导出。');
   const child = spawn(
     connection.command,

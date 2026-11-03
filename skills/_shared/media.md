@@ -9,7 +9,7 @@ node <插件根目录>/skills/_shared/media.mjs import <本机绝对文件路径
 node <插件根目录>/skills/_shared/media.mjs export <媒体UUID> <新文件绝对路径>
 ```
 
-路径有空格时作为一个参数传递；使用结构化进程参数，不把路径拼成未经转义的 shell 命令。导出助手从插件自己的 mcp.json 取得已配置的 SceneDock 入口，不需要用户复制密钥。也可直接运行已安装的 `scenedock media-import` / `scenedock media-export`。
+路径有空格时作为一个参数传递；使用结构化进程参数，不把路径拼成未经转义的 shell 命令。导出助手从插件自己的 .mcp.json 取得已配置的 SceneDock 入口，不需要用户复制密钥。也可直接运行已安装的 `scenedock media-import` / `scenedock media-export`。
 
 import 通过已认证的本机 HTTP multipart 上传，服务检查真实格式、大小和摘要，返回正式 Media；同文件去重。支持 PNG/JPEG/WebP，图片不超过20MB；MP4/WebM、WAV/MP3 不超过150MB。导入只是媒体落库，仍需 `asset_save` 等建立用途、来源和引用。失败不改成假媒体 ID，也不重建付费生成。
 

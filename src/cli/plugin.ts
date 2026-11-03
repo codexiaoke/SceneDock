@@ -1,5 +1,5 @@
 import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile, lstat } from 'node:fs/promises';
-import { dirname, join, resolve, basename } from 'node:path';
+import { dirname, join, resolve, basename, delimiter } from 'node:path';
 import { VERSION } from '../contracts/version.js';
 
 export interface LocalConnection {
@@ -53,7 +53,17 @@ export async function exportPlugin(
     });
     await json(join(plugin, 'mcp.json'), {
       $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
-      mcpServers: { scenedock: { type: 'stdio', ...connection } },
+      mcpServers: {
+        scenedock: {
+          type: 'stdio',
+          command: basename(process.execPath),
+          args: ['${PLUGIN_ROOT}/skills/_shared/mcp.mjs'],
+          env: {
+            ...connection.env,
+            PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ''}`,
+          },
+        },
+      },
     });
     await json(join(plugin, '.codex-plugin', 'plugin.json'), {
       ...info,
@@ -75,6 +85,7 @@ export async function exportPlugin(
     });
     // 同一份媒体助手随 skills 分发，独立调用固定命令，不充当任意脚本执行器。
     await readFile(join(plugin, 'skills', '_shared', 'media.mjs'));
+    await readFile(join(plugin, 'skills', '_shared', 'mcp.mjs'));
     await rename(stage, destination);
     return {
       directory: destination,

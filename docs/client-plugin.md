@@ -1,24 +1,25 @@
 # 客户端插件与创作技能
 
-日期：2026-11-03；应用与技能资源版本：0.5.1。
+日期：2026-11-03；应用与技能资源版本：0.5.2。
 
 ## 使用方式
 
 已安装 SceneDock 后，一条命令导出独立本地市场目录：
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.1"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.2"
 ```
 
 使用当前支持本地市场的 Codex 客户端添加该目录，例如已核对当前本机 CLI 提供：
 
 ```sh
-codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.1"
+codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.2"
+codex plugin add scenedock@scenedock-local
 ```
 
-随后在客户端插件列表安装/启用 SceneDock。导出本身不安装、启用或改写宿主设置，也不重启宿主。新版指导需要重新导出、刷新安装缓存并在新会话读取；旧聊天已加载的指导不会自动清除。插件连接本机服务，不能直接作为云端公开 HTTP 插件使用。Windows 导出使用实际 Node/入口避免通过 cmd 解释路径，升级应用后应重新导出；本轮仅验证 macOS arm64。
+第二条命令实际安装并启用插件；仅添加市场不等于启用。也可在客户端插件列表完成安装启用。导出本身不安装、启用或改写宿主设置，也不重启宿主。新版指导需要重新导出、刷新安装缓存并在新会话读取；旧聊天已加载的指导不会自动清除。插件连接本机服务，不能直接作为云端公开 HTTP 插件使用。Windows 导出使用实际 Node/入口避免通过 cmd 解释路径，升级应用后应重新导出；本轮仅验证 macOS arm64。
 
-插件封装核对了[OpenAI 当前插件说明](https://developers.openai.com/plugins/build/plugins)：根 `plugin.json`、`mcp.json` 使用标准清单，同时提供 `.codex-plugin/plugin.json`、`.mcp.json` 兼容入口。无生命周期钩子、自动安装脚本、工作区应用映射或虚构公网地址。
+插件封装核对了[OpenAI 当前插件说明](https://developers.openai.com/plugins/build/plugins)：根 `plugin.json`、`mcp.json` 使用标准清单，同时提供 `.codex-plugin/plugin.json`、`.mcp.json` 兼容入口。标准格式的 stdio command 使用可执行文件名，通过插件内入口读取 `.mcp.json` 的本机连接；不能直接把本机绝对路径作为标准 command，否则当前 Codex 会忽略该服务器。Node 运行时目录显式加入插件进程 PATH。无生命周期钩子、工作区应用映射或虚构公网地址。
 
 ```text
 导出目录/
@@ -88,4 +89,12 @@ scenedock media-export <媒体UUID> <新文件绝对路径>
 
 资源校验说明格式与引用可解析；本机HTTP/stdio测试说明服务契约、文件传输与版本链可运行。二者都不证明客户端会自然选择正确技能、图片符合身份/空间要求、供应商已真实受理或成片质量通过。确切检查结果见[验收记录](verification.md)。
 
-本轮未生成新人物/场景、未提交付费视频或进行Seedance实际声画验收，也未把插件自动安装/启用到当前聊天。真实生图能力、技能选择、媒体展示和四模型效果需在对应客户端及已有授权范围内分别验证。
+本轮未生成新人物/场景、未提交付费视频或进行Seedance实际声画验收，当前本机已按用户要求安装启用；正在执行的旧聊天尚未确认热加载，需要客户端刷新。真实生图能力、技能选择、媒体展示和四模型效果需在对应客户端及已有授权范围内分别验证。
+
+## 安装后的 Codex 加载检查
+
+```sh
+npm run test:codex-plugin -- /本机插件市场根目录
+```
+
+需要本机已有 Codex CLI 且插件已安装启用。此检查启动独立的官方 app-server stdio 进程，调用 skills/list、plugin/read 和 mcpServerStatus/list，核对六项技能、MCP声明和实际工具目录；不创建聊天、启动模型回合或提交生成。它验证 Codex 加载器，SDK直连与源文件存在无法替代这项检查。它也不证明旧聊天本回合已热加载、桌面选择器已刷新或AI能自然选对技能。

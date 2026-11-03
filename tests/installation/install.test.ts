@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -50,7 +50,10 @@ test(
     );
     const pluginConfig = JSON.parse(await readFile(join(exported.plugin, 'mcp.json'), 'utf8'))
       .mcpServers.scenedock;
-    assert.equal(pluginConfig.command, launcher);
+    assert.equal(pluginConfig.command, basename(process.execPath));
+    const legacyConfig = JSON.parse(await readFile(join(exported.plugin, '.mcp.json'), 'utf8'))
+      .mcpServers.scenedock;
+    assert.equal(legacyConfig.command, launcher);
     assert.equal(pluginConfig.type, 'stdio');
     assert.equal(JSON.parse((await exec(launcher, ['doctor'], { env })).stdout).running, false);
     const ffmpeg = join(prefix, 'current', 'app', 'runtime', 'ffmpeg'),
@@ -77,7 +80,9 @@ test(
     const client = new Client({ name: 'installation-smoke', version: '1.0.0' });
     const transport = new StdioClientTransport({
       command: pluginConfig.command,
-      args: pluginConfig.args,
+      args: pluginConfig.args.map((arg: string) =>
+        arg.replaceAll('${PLUGIN_ROOT}', exported.plugin),
+      ),
       env: { ...pluginConfig.env, SCENEDOCK_PORT: '0' },
       stderr: 'pipe',
     });

@@ -1,6 +1,6 @@
 {
   "name": "scenedock",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "人与外部 AI 客户端共用的本地媒体制作画布",
   "type": "module",
@@ -11,6 +11,7 @@
     "format": "prettier --write src scripts tests skills docs README.md package.json tsconfig.json vite.config.ts",
     "test": "tsx --test --test-timeout=20000 tests/integration/*.test.ts",
     "test:install": "tsx --test tests/installation/*.test.ts",
+    "test:codex-plugin": "tsx scripts/check-codex-plugin.ts",
     "start": "node dist/cli/main.mjs start",
     "package": "tsx scripts/package.ts",
     "pretest": "tsx scripts/media-runtime.ts"
