@@ -827,6 +827,11 @@ function WorkflowImport({
                   setBindings([]);
                   setError('');
                 } catch (err) {
+                  setText('');
+                  setNodes({});
+                  setTitle('');
+                  setOutput('');
+                  setBindings([]);
                   setError(
                     err instanceof SyntaxError
                       ? '文件不是有效 JSON，请重新导出 API 格式的工作流。'
