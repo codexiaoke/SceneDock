@@ -1038,7 +1038,7 @@ export function App() {
             edges={edges}
             nodeTypes={nodeTypes}
             colorMode="dark"
-            minZoom={0.15}
+            minZoom={0.03}
             maxZoom={2}
             deleteKeyCode={null}
             selectionOnDrag={tool === 'select'}
@@ -1134,7 +1134,12 @@ export function App() {
                 aria-label="适应全部内容"
                 onClick={() => {
                   void flow
-                    .fitView({ padding: 0.15, maxZoom: 1, duration: reduced ? 0 : 220 })
+                    .fitView({
+                      padding: 0.15,
+                      minZoom: 0.03,
+                      maxZoom: 1,
+                      duration: reduced ? 0 : 220,
+                    })
                     .then(() => onMoveEnd(true, flow.getViewport()));
                 }}
               >
