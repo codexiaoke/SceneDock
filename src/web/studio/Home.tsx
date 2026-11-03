@@ -88,7 +88,7 @@ export function Home({
         <h2>作品</h2>
         <small>{projects.length} 部</small>
       </div>
-      <div className="project-grid">
+      <div className={`project-grid ${projects.length ? '' : 'no-projects'}`}>
         {projects.map((project) => {
           const first = project.data.canvasIds.find((id) => canvases.some((c) => c.id === id));
           return (

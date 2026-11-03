@@ -507,6 +507,26 @@ input[type='checkbox'] {
   font-size: 11px;
   color: var(--muted);
 }
+.project-grid.no-projects .new-project-card {
+  min-height: 125px;
+  grid-column: 1/-1;
+  max-width: 600px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  justify-content: start;
+  align-content: center;
+  justify-items: start;
+  gap: 8px 20px;
+  padding: 25px;
+  text-align: left;
+}
+.project-grid.no-projects .new-project-card svg {
+  grid-row: 1/3;
+  align-self: center;
+}
+.project-grid.no-projects .new-project-card span {
+  grid-column: 2;
+}
 .home-section {
   margin: 38px 0 18px;
 }
