@@ -383,6 +383,54 @@ export function RemoveRecord({ record, onClose }: { record: StudioRecord; onClos
   const action = useAction();
   const related = useResource(
     async (signal) => {
+      if (['series', 'season', 'episode'].includes(record.kind)) {
+        const rows: StudioRecord[] = [];
+        let after: string | undefined;
+        for (let page = 0; page < 10; page++) {
+          const result = await api.call(
+            'library_search',
+            { projectId: record.projectId, limit: 100, after },
+            signal,
+          );
+          rows.push(
+            ...(await Promise.all(
+              result.items.map((r) => api.call('record_read', { id: r.id }, signal)),
+            )),
+          );
+          if (!result.next) break;
+          if (page === 9) throw Error('资料较多，请先逐项清理分集资料，再删除整个季或系列。');
+          after = result.next;
+        }
+        const ids = new Set([record.id]);
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (const r of rows) {
+            const child =
+              r.kind === 'season'
+                ? ids.has(r.data.seriesId)
+                : r.kind === 'episode'
+                  ? !!(
+                      (r.data.seasonId && ids.has(r.data.seasonId)) ||
+                      (r.data.seriesId && ids.has(r.data.seriesId))
+                    )
+                  : r.kind === 'document' || r.kind === 'scene'
+                    ? !!r.data.episodeId && ids.has(r.data.episodeId)
+                    : r.kind === 'shot'
+                      ? !!r.data.sceneId && ids.has(r.data.sceneId)
+                      : r.kind === 'character_state'
+                        ? ids.has(r.data.episode.id)
+                        : r.kind === 'binding'
+                          ? ids.has(r.data.targetId)
+                          : false;
+            if (child && !ids.has(r.id)) {
+              ids.add(r.id);
+              changed = true;
+            }
+          }
+        }
+        return [record, ...rows.filter((r) => r.id !== record.id && ids.has(r.id))];
+      }
       if (!['subject', 'look', 'asset'].includes(record.kind)) return [record];
       const list = async (kind: 'look' | 'asset' | 'asset_adoption') => {
         const rows: StudioRecord[] = [];
@@ -438,6 +486,11 @@ export function RemoveRecord({ record, onClose }: { record: StudioRecord; onClos
           将“{record.data.title}
           ”及以下附属内容一起移至回收站。仍被其他方案或作品引用时，服务会阻止整组删除。
         </p>
+        {['series', 'season', 'episode'].includes(record.kind) && (
+          <p className="studio-help">
+            本次只移除列出的季集与附属创作记录。共享人物、造型、素材、编排和实际画布会保留；恢复时整组核对。
+          </p>
+        )}
         <ErrorMessage message={related.error} />
         {!targets && !related.error && <Busy text="正在核对附属内容…" />}
         {targets && (
