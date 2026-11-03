@@ -144,6 +144,8 @@ export const productionInputs = {
       after: Id.optional(),
       limit: z.number().int().min(1).max(100).default(30),
       state: Task.shape.state.optional(),
+      view: z.enum(['all', 'active', 'prepared', 'attention']).default('all'),
+      order: z.enum(['id', 'recent']).default('id'),
     })
     .strict(),
   task_submit: z

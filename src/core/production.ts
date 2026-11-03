@@ -460,9 +460,28 @@ export class Production {
         return this.task(productionInputs.task_read.parse(raw).taskId);
       case 'task_list': {
         const i = productionInputs.task_list.parse(raw),
-          items = this.tasks().filter(
-            (t) => (!i.after || t.id > i.after) && (!i.state || t.state === i.state),
-          );
+          all = this.tasks();
+        const recent = (a: TaskRecord, b: TaskRecord) =>
+          b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+        const cursor =
+          i.order === 'recent' && i.after ? all.find((t) => t.id === i.after) : undefined;
+        if (i.order === 'recent' && i.after && !cursor)
+          fail('TASK_CURSOR', '分页位置已失效，请重新读取任务。');
+        const items = all
+          .filter(
+            (t) =>
+              (!i.state || t.state === i.state) &&
+              (i.view === 'all' ||
+                (i.view === 'active' &&
+                  ['queued', 'submitting', 'reconciling', 'running', 'collecting'].includes(
+                    t.state,
+                  )) ||
+                (i.view === 'prepared' && t.state === 'prepared') ||
+                (i.view === 'attention' &&
+                  (t.state === 'failed' || t.state === 'reconciling' || t.failure !== null))) &&
+              (!i.after || (i.order === 'recent' ? recent(t, cursor!) > 0 : t.id > i.after)),
+          )
+          .sort(i.order === 'recent' ? recent : (a, b) => a.id.localeCompare(b.id));
         return {
           items: items.slice(0, i.limit).map((t) => {
             const { snapshot, ...rest } = t;

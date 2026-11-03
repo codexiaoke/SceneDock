@@ -26,6 +26,7 @@ import {
   taskLabels,
   activeStates,
   type TaskBrief,
+  type TaskFilter,
 } from './state.js';
 import { Busy, Empty, ErrorMessage, Field, LoadMore } from './ui.js';
 
@@ -394,9 +395,9 @@ export function Tasks({
   onSettings: () => void;
   onCandidate: (id: string) => void;
 }) {
-  const tasks = useTasks(),
+  const [filter, setFilter] = useState<TaskFilter>('all'),
+    tasks = useTasks(filter),
     [selected, setSelected] = useState(initialId),
-    [filter, setFilter] = useState('all'),
     [checked, setChecked] = useState<string[]>([]),
     [review, setReview] = useState<TaskRecord[]>(),
     action = useAction(),
@@ -423,12 +424,14 @@ export function Tasks({
   return (
     <>
       <div className="segmented small">
-        {[
-          ['all', '全部'],
-          ['active', '进行中'],
-          ['prepared', '待提交'],
-          ['attention', '需处理'],
-        ].map(([value, label]) => (
+        {(
+          [
+            ['all', '全部'],
+            ['active', '进行中'],
+            ['prepared', '待提交'],
+            ['attention', '需处理'],
+          ] as const
+        ).map(([value, label]) => (
           <button
             key={value}
             className={filter === value ? 'active' : ''}

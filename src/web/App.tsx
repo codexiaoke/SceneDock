@@ -112,7 +112,7 @@ export function App() {
   dirty.current = dirtyIds;
   const { notify: toast, epoch, online, refresh } = useStudio();
   const projects = useRecords('project', null),
-    tasks = useTasks();
+    tasks = useTasks('active');
   useEffect(() => {
     if (projects.more && !projects.loading && !projects.error) projects.loadMore();
   }, [projects.more, projects.items.length, projects.loading]);
@@ -953,7 +953,12 @@ export function App() {
             >
               <ListTodo size={17} />
               <span>任务</span>
-              {activeCount > 0 && <small>{activeCount}</small>}
+              {activeCount > 0 && (
+                <small>
+                  {activeCount}
+                  {tasks.more ? '+' : ''}
+                </small>
+              )}
             </button>
             <button
               className="icon-button"

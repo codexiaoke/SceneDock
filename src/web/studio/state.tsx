@@ -12,7 +12,7 @@ import { SceneDockClient } from '../../client/client.js';
 import { Activity, type KindName, type RecordOf } from '../../contracts/studio.js';
 import type { TaskRecord } from '../../contracts/production.js';
 import { Provider, TaskSummary } from '../../contracts/production.js';
-import type { Output } from '../../contracts/api.js';
+import type { Input, Output } from '../../contracts/api.js';
 import { X } from 'lucide-react';
 
 export const api = new SceneDockClient('');
@@ -236,15 +236,21 @@ export function useRecords<K extends KindName>(
 export function useProviders() {
   return useResource((signal) => api.call('provider_list', {}, signal));
 }
-export function useTasks() {
+export type TaskFilter = NonNullable<Input<'task_list'>['view']>;
+export function useTasks(view: TaskFilter = 'all') {
   const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [view]);
   const r = useResource(
     async (signal) => {
       const items: TaskBrief[] = [];
       let after: string | undefined,
         next: string | null = null;
       for (let n = 0; n < page; n++) {
-        const result = await api.call('task_list', { after, limit: 50 }, signal);
+        const result = await api.call(
+          'task_list',
+          { after, limit: 50, view, order: 'recent' },
+          signal,
+        );
         items.push(...result.items);
         next = result.next;
         if (!next) break;
@@ -252,7 +258,7 @@ export function useTasks() {
       }
       return { items, next };
     },
-    [page],
+    [page, view],
   );
   return {
     ...r,
