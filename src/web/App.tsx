@@ -363,8 +363,11 @@ export function App() {
     );
   }, [snapshot?.nodes]);
   useEffect(() => {
-    if (!canvasId || !snapshot) return;
-    void flow.setViewport(snapshot.canvas.viewport, { duration: reduced ? 0 : 180 });
+    if (!canvasId || !snapshot || view !== 'canvas') return;
+    const frame = requestAnimationFrame(
+      () => void flow.setViewport(snapshot.canvas.viewport, { duration: 0 }),
+    );
+    return () => cancelAnimationFrame(frame);
   }, [canvasId, snapshot?.canvas.viewportRevision, view]);
 
   const busy = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
@@ -1087,7 +1090,14 @@ export function App() {
               >
                 <ZoomOut size={16} />
               </button>
-              <span>{Math.round(currentViewport.zoom * 100)}%</span>
+              <span>
+                {Math.round(
+                  (Number.isFinite(currentViewport.zoom)
+                    ? currentViewport.zoom
+                    : snapshot.canvas.viewport.zoom) * 100,
+                )}
+                %
+              </span>
               <button
                 aria-label="放大"
                 onClick={() => {
