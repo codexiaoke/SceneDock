@@ -1,5 +1,6 @@
 import { VideoPlayer } from '../components/MediaPlayer.js';
 import { Select, SelectOption } from '../components/Select.js';
+import { PromptEditor, type PromptEditorHandle } from '../components/PromptEditor.js';
 import { MODEL_SPECS } from '../../contracts/generation.js';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
@@ -126,6 +127,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
     draft = useDraft(node, deleted),
     content = draft.state.content;
   const [preparing, setPreparing] = useState(false);
+  const promptEditor = useRef<PromptEditorHandle>(null);
   const media =
     content.kind === 'asset' || content.kind === 'candidate'
       ? actions.media.get(content.mediaId)
@@ -155,6 +157,23 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                 n.content.libraryAsset.revision === r.revision,
             ),
         )
+      : [];
+  const promptMaterials =
+    content.kind === 'plan'
+      ? planLibraryReferences(content, actions.snapshot.nodes).map((r, index) => {
+          const source = referenceNodes.find(
+            (n) =>
+              n.content.kind === 'asset' &&
+              n.content.libraryAsset?.id === r.id &&
+              n.content.libraryAsset.revision === r.revision,
+          );
+          return {
+            id: r.id,
+            index,
+            title: source?.content.title ?? `素材参考 ${index + 1}`,
+            mediaId: source?.content.kind === 'asset' ? source.content.mediaId : undefined,
+          };
+        })
       : [];
   const spec =
     MODEL_SPECS.find((s) => content.kind === 'plan' && s.model === content.model) ?? MODEL_SPECS[3];
@@ -285,81 +304,107 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
           />
           <Handle type="source" position={Position.Right} />
           <div className="plan-body">
-            <div className="reference-chips nodrag">
-              {referenceNodes.map((ref) => {
-                const id = ref.id,
-                  picture =
-                    ref?.content.kind === 'asset'
-                      ? actions.media.get(ref.content.mediaId)
-                      : undefined;
-                return (
-                  <span className="reference-chip" key={id}>
-                    {picture ? <img src={`/media/${picture.id}`} alt="" /> : <FileText size={13} />}
-                    <span>{ref?.content.title ?? '引用'}</span>
-                    <button
-                      aria-label={`移除引用${ref?.content.title}`}
-                      onClick={() => {
-                        draft.change(withoutNodeReference(content, id, actions.snapshot.nodes));
-                        void draft.save();
-                      }}
-                    >
-                      <X size={11} />
-                    </button>
-                  </span>
-                );
-              })}
-              {missingReferences.map((r, i) => {
-                const asset = actions.snapshot.nodes.find(
-                  (n) =>
-                    n.content.kind === 'asset' &&
-                    n.content.libraryAsset?.id === r.id &&
-                    n.content.libraryAsset.revision === r.revision,
-                );
-                const picture =
-                  asset?.content.kind === 'asset'
-                    ? actions.media.get(asset.content.mediaId)
-                    : undefined;
-                return (
-                  <span className="reference-chip" key={r.id}>
-                    {picture ? <img src={`/media/${picture.id}`} alt="" /> : <Image size={13} />}
-                    <span>{asset?.content.title ?? `素材参考 ${i + 1}`}</span>
-                    <button
-                      aria-label={`移除引用${asset?.content.title ?? `素材参考 ${i + 1}`}`}
-                      onClick={() => {
-                        draft.change(
-                          withoutLibraryReference(content, r.id, actions.snapshot.nodes),
-                        );
-                        void draft.save();
-                      }}
-                    >
-                      <X size={11} />
-                    </button>
-                  </span>
-                );
-              })}
-              {!referenceNodes.length && !missingReferences.length && (
-                <span className="reference-hint">拖线连接独立素材</span>
-              )}
-              {!!missingReferences.length && (
-                <button
-                  className="reference-reveal"
-                  onClick={() =>
-                    void actions.showReferences(node).catch((e) => actions.toast(e.message))
-                  }
-                >
-                  显示素材节点
-                </button>
-              )}
-            </div>
-            <textarea
-              className="plan-prompt-input nodrag nopan nowheel"
+            <PromptEditor
+              ref={promptEditor}
+              className="node-prompt-editor"
               aria-label="生成提示词"
-              placeholder="输入画面、动作与声音"
-              maxLength={20000}
               value={content.prompt}
               disabled={deleted}
-              onChange={(e) => draft.change({ ...content, prompt: e.target.value })}
+              materials={generation?.workflow ? [] : promptMaterials}
+              onChange={(prompt) => draft.change({ ...content, prompt })}
               onBlur={() => void draft.save()}
+              attachments={
+                <div className="reference-chips nodrag">
+                  {referenceNodes.map((ref) => {
+                    const id = ref.id,
+                      picture =
+                        ref?.content.kind === 'asset'
+                          ? actions.media.get(ref.content.mediaId)
+                          : undefined;
+                    return (
+                      <span className="reference-chip" key={id}>
+                        <button
+                          className="reference-insert"
+                          disabled={
+                            !!generation?.workflow ||
+                            ref.content.kind !== 'asset' ||
+                            !ref.content.libraryAsset
+                          }
+                          aria-label={`插入素材${ref.content.title}`}
+                          data-tooltip="插入提示词"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (ref.content.kind === 'asset' && ref.content.libraryAsset)
+                              promptEditor.current?.insert(ref.content.libraryAsset.id);
+                          }}
+                        >
+                          {picture ? (
+                            <img src={`/media/${picture.id}`} alt="" />
+                          ) : (
+                            <FileText size={13} />
+                          )}
+                          <span>{ref.content.title}</span>
+                        </button>
+                        <button
+                          aria-label={`移除引用${ref?.content.title}`}
+                          onClick={() => {
+                            draft.change(withoutNodeReference(content, id, actions.snapshot.nodes));
+                            void draft.save();
+                          }}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                  {missingReferences.map((r, i) => {
+                    const asset = actions.snapshot.nodes.find(
+                      (n) =>
+                        n.content.kind === 'asset' &&
+                        n.content.libraryAsset?.id === r.id &&
+                        n.content.libraryAsset.revision === r.revision,
+                    );
+                    const picture =
+                      asset?.content.kind === 'asset'
+                        ? actions.media.get(asset.content.mediaId)
+                        : undefined;
+                    return (
+                      <span className="reference-chip" key={r.id}>
+                        {picture ? (
+                          <img src={`/media/${picture.id}`} alt="" />
+                        ) : (
+                          <Image size={13} />
+                        )}
+                        <span>{asset?.content.title ?? `素材参考 ${i + 1}`}</span>
+                        <button
+                          aria-label={`移除引用${asset?.content.title ?? `素材参考 ${i + 1}`}`}
+                          onClick={() => {
+                            draft.change(
+                              withoutLibraryReference(content, r.id, actions.snapshot.nodes),
+                            );
+                            void draft.save();
+                          }}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                  {!referenceNodes.length && !missingReferences.length && (
+                    <span className="reference-hint">拖线连接独立素材</span>
+                  )}
+                  {!!missingReferences.length && (
+                    <button
+                      className="reference-reveal"
+                      onClick={() =>
+                        void actions.showReferences(node).catch((e) => actions.toast(e.message))
+                      }
+                    >
+                      显示素材节点
+                    </button>
+                  )}
+                </div>
+              }
             />
             <div className="node-quick-parameters nodrag nopan nowheel">
               <label>

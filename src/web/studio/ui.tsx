@@ -108,7 +108,7 @@ export function Drawer({
       if (e.key === 'Tab' && matchMedia('(max-width:760px)').matches) {
         const fields = Array.from(
           ref.current?.querySelectorAll<HTMLElement>(
-            'button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href]',
+            'button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href],[contenteditable=true]',
           ) ?? [],
         ).filter((e) => e.getClientRects().length);
         const first = fields[0],

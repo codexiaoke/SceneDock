@@ -31,7 +31,12 @@ export const PlanContent = z
   .object({
     kind: z.literal('plan'),
     title: Title,
-    prompt: z.string().max(20000),
+    prompt: z
+      .string()
+      .max(20000)
+      .describe(
+        '提示正文；可用 @[素材名](asset:素材UUID) 保存稳定素材标签，准备时按真实输入顺序转换为 @图片N。',
+      ),
     model: Model.nullable(),
     duration: z.number().int().min(1).max(15).nullable(),
     aspectRatio: Parameters.shape.ratio,

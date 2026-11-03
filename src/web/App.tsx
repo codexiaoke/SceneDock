@@ -456,6 +456,7 @@ export function App() {
         ...snapshot.nodes.map((record) => {
           const old = previous.find((n) => n.id === record.id);
           return {
+            ...old,
             id: record.id,
             type: 'workspace' as const,
             position: dragging.current.has(record.id) && old ? old.position : record.position,

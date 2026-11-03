@@ -40,6 +40,7 @@ import { TaskDetails } from './Tasks.js';
 import { Modal } from '../components/Modal.js';
 import { withoutLibraryReference } from '../canvas/references.js';
 import { preparePlan } from '../client/prepare-plan.js';
+import { PromptEditor, type PromptEditorHandle } from '../components/PromptEditor.js';
 
 type Plan = Extract<NodeData, { kind: 'plan' }>;
 export function Production({
@@ -123,6 +124,7 @@ function PlanEditor({
   onTask: (id: string) => void;
   onCandidate: (id: string) => void;
 }) {
+  const promptEditor = useRef<PromptEditorHandle>(null);
   const content = node.content as Plan,
     draft = useDraft(node.id, content, node.contentRevision, onDirty),
     action = useAction(),
@@ -309,13 +311,26 @@ function PlanEditor({
               />
             </Field>
             <Field label="画面、动作与声音">
-              <textarea
-                className="production-prompt"
-                rows={8}
-                maxLength={20000}
+              <PromptEditor
+                ref={promptEditor}
+                className="production-prompt-editor"
+                aria-label="画面、动作与声音"
                 value={p.prompt}
-                onChange={(e) => change({ prompt: e.target.value })}
-                placeholder="输入提示词"
+                onChange={(prompt) => change({ prompt })}
+                disabled={deleted || action.busy}
+                materials={
+                  provider?.kind === 'comfy'
+                    ? []
+                    : references.map((ref, index) => {
+                        const asset = assets.value?.find((a) => a.id === ref.id);
+                        return {
+                          id: ref.id,
+                          index,
+                          title: asset?.data.title ?? `素材参考 ${index + 1}`,
+                          mediaId: asset?.data.mediaId,
+                        };
+                      })
+                }
               />
             </Field>
             <div className="section-title">
@@ -349,6 +364,16 @@ function PlanEditor({
                       </small>
                     </div>
                     <div className="reference-controls">
+                      {provider?.kind !== 'comfy' && (
+                        <button
+                          aria-label={`插入参考 ${i + 1}`}
+                          data-tooltip="插入提示词"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => promptEditor.current?.insert(ref.id)}
+                        >
+                          <Plus size={13} />
+                        </button>
+                      )}
                       <button
                         aria-label={`上移参考 ${i + 1}`}
                         disabled={provider?.kind === 'comfy' || i === 0}

@@ -79,4 +79,6 @@ JSON 必须符合对应操作的契约，不是任意 JSON 执行器。`scenedoc
 
 AutoDL 视频和云机请求按原软件已有适配逻辑逐项审查后在 SceneDock 重写；没有迁移旧数据库、作品、媒体、凭证或工具集。补充对照了 [Seedance 2.5 官方说明](https://docs.volcengine.com/docs/ark/seedance-2-5?lang=zh)、[Seedance 2.0 官方说明](https://docs.byteplus.com/en/docs/ModelArk/seedance-2-0)、[ComfyUI 原始服务协议](https://github.com/Comfy-Org/ComfyUI/blob/master/server.py)。AutoDL 的[托管 ComfyUI API](https://www.autodl.art/docs/comfyui_api/)是另一种协议，不能当作原始 `/prompt` 服务。
 
+提示词可通过 `@[素材名](asset:素材UUID)` 引用已连接的素材。名称内 `\` 与 `]` 分别写成 `\\` 与 `\]`；普通文本、手写 `@图片N` 保持原样。`task_prepare` 按本次实际输入顺序将正式标签转换为 `@图片N（素材名）` 并冻结，缺少对应输入返回 `PROMPT_REFERENCE`，客户端不能自行填写编号跳过检查。图号规则对照 [Seedance 2.0](https://docs.volcengine.com/docs/ark/seedance-2-0?lang=zh) 与 [2.5](https://docs.volcengine.com/docs/ark/seedance-2-5?lang=zh) 官方参考指代说明；尚未据此验收真实供应商出片。ComfyUI 仍只使用原图声明的输入。
+
 macOS arm64 发行构建使用固定并核对发布方 SHA-256 的 [FFmpeg 9.0.2 构建](https://ffmpeg.martin-riedl.de/)，FFprobe 来自锁定的 `@ffprobe-installer/darwin-arm64` 5.0.1（实际 4.4.1）。二进制、版本、许可和来源说明进入发行包；含 nonfree 选项的构建会被打包检查拒绝。Windows/Linux/Intel macOS 需各自构建和真实验收，不能沿用本机结果。

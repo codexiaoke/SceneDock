@@ -25,6 +25,7 @@ import type {
 } from './ports.js';
 import { SubmitError } from './errors.js';
 import { AUTODL } from '../contracts/production.js';
+import { PromptReferenceError, resolvePromptMentions } from '../contracts/prompt.js';
 
 export class Production {
   private timer?: ReturnType<typeof setInterval>;
@@ -42,6 +43,17 @@ export class Production {
   ) {}
   get store() {
     return this.studio.store;
+  }
+  private prompt(text: string, references: { asset: { id: string } }[]) {
+    try {
+      return resolvePromptMentions(
+        text,
+        references.map((r) => r.asset),
+      );
+    } catch (error) {
+      if (error instanceof PromptReferenceError) fail('PROMPT_REFERENCE', error.message);
+      throw error;
+    }
   }
   provider(id: string) {
     const raw = this.store.durable('provider', id);
@@ -147,10 +159,9 @@ export class Production {
     if (hash(refs) !== hash(s.references))
       fail('SNAPSHOT_REFERENCE', '冻结的素材用途、顺序或摘要与正式版本不符。');
     if (s.kind === 'video') {
+      const prompt = this.prompt(version.content.prompt, s.references);
       const expected =
-        s.tempo === '1.5x'
-          ? `${version.content.prompt}\n\n整体动作与对白以 1.5× 节奏执行。`
-          : version.content.prompt;
+        s.tempo === '1.5x' ? `${prompt}\n\n整体动作与对白以 1.5× 节奏执行。` : prompt;
       if (s.prompt !== expected) fail('SNAPSHOT_PROMPT', '提示与正式方案版本不符。');
       const spec = MODEL_SPECS.find((m) => m.model === s.parameters.model);
       if (
@@ -388,8 +399,8 @@ export class Production {
           fail('MODEL_RESOLUTION', '该版本不支持所选分辨率。');
         if (i.references.length > spec.maxImages)
           fail('REFERENCE_LIMIT', '超出该版本的图片参考数量上限。');
-        const prompt = plan.content.prompt;
         const references = await this.references(i.references, i.canvasId);
+        const prompt = this.prompt(plan.content.prompt, references);
         this.plan(i.canvasId, i.plan); // 文件校验期间可能有人编辑。
         return this.commit(name, i, () =>
           this.create({
