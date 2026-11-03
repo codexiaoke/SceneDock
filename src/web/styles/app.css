@@ -214,9 +214,9 @@ a {
   font-size: 11px;
   pointer-events: none;
 }
-.eyebrow {
+.record-meta {
   font-size: 9px;
-  letter-spacing: 2.1px;
+  letter-spacing: 0;
   color: #9ba28e;
 }
 .canvas-top-actions {
@@ -363,10 +363,7 @@ a {
   color: var(--accent);
   font-weight: 200;
 }
-.empty-canvas .eyebrow {
-  color: #909c7c;
-  font-size: 10px;
-}
+
 .empty-canvas h1 {
   font-size: 34px;
   font-weight: 500;
@@ -644,7 +641,7 @@ a {
 .plan-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding-bottom: 15px;
 }
 .plan-footer > span {

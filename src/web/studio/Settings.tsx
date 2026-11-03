@@ -1,7 +1,7 @@
 import { Select, SelectOption } from '../components/Select.js';
 import { NumberInput, Form } from '../components/Inputs.js';
 import { useRef, useState } from 'react';
-import { KeyRound, Plus, Server, Check, Pause } from 'lucide-react';
+import { Plus, Server, Check, Pause } from 'lucide-react';
 import { AUTODL } from '../../contracts/production.js';
 import { Modal } from '../components/Modal.js';
 import { api, uuid, useProviders, useAction, useStudio, type ProviderRecord } from './state.js';
@@ -94,9 +94,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
               />
             </button>
           ))}
-          {!providers.value?.length && !editing && (
-            <Empty title="添加一个生成渠道">凭证保存在本机，作品中只保留渠道与输入信息。</Empty>
-          )}
+          {!providers.value?.length && !editing && <Empty title="暂无生成渠道" />}
         </section>
         <section className="connection-editor">
           {editing ? (
@@ -182,15 +180,12 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   maxLength={120}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="为这个连接命名"
+                  placeholder="连接名称"
                   disabled={action.busy}
                 />
               </Field>
               {kind === 'comfy' && (
-                <Field
-                  label="ComfyUI 服务地址"
-                  hint="连接现有服务，工作流使用你提供的原始 API 图。"
-                >
+                <Field label="ComfyUI 服务地址">
                   <input
                     required
                     type="url"
@@ -201,14 +196,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   />
                 </Field>
               )}
-              <Field
-                label={kind === 'autodl' ? 'AutoDL API 密钥' : '连接凭证（可选）'}
-                hint={
-                  record?.hasCredential
-                    ? '留空保持原凭证。不会在界面回显。'
-                    : '只保存在本机受控配置，不随作品导出。'
-                }
-              >
+              <Field label={kind === 'autodl' ? 'AutoDL 密钥' : '连接凭证（可选）'}>
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -300,16 +288,11 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   移除凭证
                 </button>
               )}
-              <p className="studio-help">
-                <KeyRound size={13} />
-                保存凭证表示已配置连接，不代表模型已完成出片验证。
-              </p>
             </Form>
           ) : (
             <div className="settings-intro">
               <Server size={28} />
-              <h3>使用你的生成渠道</h3>
-              <p>先配置 AutoDL，再从方案准备任务。保存配置不会发起生成。</p>
+
               <button className="primary" onClick={() => edit()}>
                 <Plus size={15} />
                 添加渠道

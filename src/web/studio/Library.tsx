@@ -169,7 +169,7 @@ export function AssetImport({
             maxLength={120}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="例如：林夏 / 雨夜街口 / 铜钥匙"
+            placeholder="名称"
           />
         </Field>
         {!subject && (
@@ -192,7 +192,6 @@ export function AssetImport({
                 value={description}
                 maxLength={20000}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="先保存名字，设定可以之后继续补充。"
               />
             </Field>
           </>
@@ -210,8 +209,8 @@ export function AssetImport({
         <label className="check-field">
           <Checkbox checked={eligible} onChange={(e) => setEligible(e.target.checked)} />
           <span>
-            作为视频的独立参考图片
-            <small>{formats[role]}。分镜、合成、首尾帧和视频抽帧不能用于此用途。</small>
+            用作视频参考
+            <small>{formats[role]}</small>
           </span>
         </label>
         <footer className="modal-footer">
@@ -273,7 +272,7 @@ export function AssetPicker({
               </div>
               <strong>{a.data.title}</strong>
               <small>
-                {a.projectId ? '本作品' : '全局素材'} · v{a.revision}
+                {a.projectId ? '本作品' : '全局素材'} · 版本 {a.revision}
               </small>
             </button>
           ))}
@@ -288,11 +287,7 @@ export function AssetPicker({
               </button>
             ) : undefined
           }
-        >
-          {query
-            ? '换一个名称，或清除搜索查看已登记的独立参考。'
-            : '先在“素材与风格”导入并登记用途，也可以登记画布中已有的素材。'}
-        </Empty>
+        />
       )}
       {assets.loading && !assets.items.length && <Busy />}
       <LoadMore show={assets.more} onClick={assets.loadMore} />
@@ -337,7 +332,7 @@ export function RecordHistory({ record, onClose }: { record: StudioRecord; onClo
             <Busy text="正在读取这个版本…" />
           ) : preview ? (
             <>
-              <span className="eyebrow">
+              <span className="record-meta">
                 正在查看版本 {preview.revision}
                 {preview.revision === record.revision ? ' · 当前版本' : ''}
               </span>
@@ -368,9 +363,7 @@ export function RecordHistory({ record, onClose }: { record: StudioRecord; onClo
                 以此内容恢复新版本
               </button>
             </>
-          ) : (
-            <p className="studio-help">选择一个版本查看内容。恢复不会覆盖历史版本。</p>
-          )}
+          ) : null}
         </section>
       </div>
     </Modal>
@@ -481,13 +474,9 @@ export function RemoveRecord({ record, onClose }: { record: StudioRecord; onClos
       <div className="confirm-body">
         <p>
           将“{record.data.title}
-          ”及以下附属内容一起移至回收站。仍被其他方案或作品引用时，服务会阻止整组删除。
+          ”及以下内容移至回收站？
         </p>
-        {['series', 'season', 'episode'].includes(record.kind) && (
-          <p className="studio-help">
-            本次只移除列出的季集与附属创作记录。共享人物、造型、素材、编排和实际画布会保留；恢复时整组核对。
-          </p>
-        )}
+
         <ErrorMessage message={related.error} />
         {!targets && !related.error && <Busy text="正在核对附属内容…" />}
         {targets && (
@@ -496,11 +485,11 @@ export function RemoveRecord({ record, onClose }: { record: StudioRecord; onClos
               {targets.map((r) => (
                 <li key={r.id}>
                   {r.data.title}
-                  <small> v{r.revision}</small>
+                  <small> 版本 {r.revision}</small>
                 </li>
               ))}
             </ul>
-            <p className="studio-help">共 {targets.length} 项，恢复时也会整组核对。</p>
+            <p className="studio-help">共 {targets.length} 项</p>
           </>
         )}
         <button className="secondary" disabled={action.busy} onClick={onClose}>
@@ -565,9 +554,7 @@ export function Library({
     <section className="studio-page library-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">YOUR REFERENCE LIBRARY</span>
           <h1>素材与风格</h1>
-          <p>身份、造型与候选分开保存，让每一次试验都有准确依据。</p>
         </div>
         <div className="page-heading-actions">
           <Select
@@ -628,7 +615,7 @@ export function Library({
                 )}
                 <div>
                   <div className="section-title">
-                    <span className="eyebrow">
+                    <span className="record-meta">
                       {
                         {
                           visual: '画面风格',
@@ -657,7 +644,7 @@ export function Library({
                     </button>
                   </div>
                   <h3>{style.data.title}</h3>
-                  <p>{style.data.body || '暂无说明'}</p>
+                  {style.data.body && <p>{style.data.body}</p>}
                   <footer>
                     <button onClick={() => setStyleForm(style)}>编辑</button>
                     <button
@@ -708,7 +695,7 @@ export function Library({
           </div>
           {!styles.items.length && !styles.loading && (
             <Empty
-              title={query ? `没有匹配“${query}”的风格与方法` : '建立自己的风格与方法库'}
+              title={query ? `没有匹配“${query}”的风格与方法` : '暂无风格与方法'}
               action={
                 query ? (
                   <button className="secondary" onClick={() => setQuery('')}>
@@ -721,11 +708,7 @@ export function Library({
                   </button>
                 )
               }
-            >
-              {query
-                ? '换一个名称，或清除搜索查看已有风格。'
-                : '保存画面方向、创作方法或摄影约定，作品固定使用明确版本。'}
-            </Empty>
+            />
           )}
           <LoadMore show={styles.more} onClick={styles.loadMore} />
         </>
@@ -758,9 +741,9 @@ export function Library({
               <>
                 <div className="identity-heading">
                   <div>
-                    <span className="eyebrow">{roleLabels[subject.data.role]} · IDENTITY</span>
+                    <span className="record-meta">{roleLabels[subject.data.role]}</span>
                     <h2>{subject.data.title}</h2>
-                    <p>{subject.data.description || '还可以继续补充身份说明。'}</p>
+                    {subject.data.description && <p>{subject.data.description}</p>}
                   </div>
                   <div>
                     <button className="secondary" onClick={() => setSubjectForm(subject)}>
@@ -890,22 +873,20 @@ export function Library({
                     </div>
                     {!images.length && (
                       <Empty
-                        title="为这个造型加入第一张图片"
+                        title="暂无图片"
                         action={
                           <button className="secondary" onClick={() => setImporting(true)}>
                             <ImagePlus size={15} />
                             导入图片
                           </button>
                         }
-                      >
-                        候选图会保留，采用结果由你明确选择。
-                      </Empty>
+                      />
                     )}
                     <LoadMore show={assets.more} onClick={assets.loadMore} />
                   </>
                 ) : (
                   <Empty
-                    title="先建立一套造型或视觉状态"
+                    title="暂无造型"
                     action={
                       <button className="secondary" onClick={() => setLookForm('new')}>
                         <Plus size={14} />
@@ -934,11 +915,7 @@ export function Library({
                     </button>
                   )
                 }
-              >
-                {query.trim()
-                  ? '换个关键词，或清除搜索查看已有素材。'
-                  : '可以先保存名字与用途，图片和详细设定稍后再补。'}
-              </Empty>
+              />
             )}
           </div>
         </div>
@@ -1058,7 +1035,6 @@ function IdentityEditor({
             maxLength={20000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="允许先留空，之后逐步整理。"
           />
         </Field>
         <footer className="modal-footer">
@@ -1130,7 +1106,7 @@ function LookEditor({
             maxLength={120}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="例如：日常便装 / 雨夜状态"
+            placeholder="造型名称"
           />
         </Field>
         <Field label="视觉说明">

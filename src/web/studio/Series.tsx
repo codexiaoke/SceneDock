@@ -144,18 +144,16 @@ export function Series({
     <section className="studio-page series-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">A WORLD WORTH RETURNING TO</span>
-          <h1>IP 与分集</h1>
-          <p>共享世界与人物，把每一季、每一集接着做下去。</p>
+          <h1>作品与分集</h1>
         </div>
         <div className="page-heading-actions">
           <Select
-            aria-label="选择 IP 或作品"
+            aria-label="选择作品"
             value={project?.id ?? ''}
             onChange={(e) => onSelectProject(e.target.value)}
           >
             <SelectOption value="" disabled>
-              选择 IP / 作品
+              选择作品
             </SelectOption>
             {projects.map((p) => (
               <SelectOption key={p.id} value={p.id}>
@@ -165,34 +163,31 @@ export function Series({
           </Select>
           <button className="primary" onClick={() => setCreateIP(true)}>
             <FolderPlus size={16} />
-            新建 IP
+            新建作品
           </button>
         </div>
       </header>
       <ErrorMessage message={series.error || seasons.error || episodes.error || exact.error} />
       {!project ? (
         <Empty
-          title="先建立一个可以持续创作的世界"
+          title={projects.length ? '选择作品' : '暂无作品'}
           action={
             <button className="primary" onClick={() => setCreateIP(true)}>
               <Plus size={16} />
-              新建 IP
+              新建作品
             </button>
           }
-        >
-          已有作品也可以从上方选择，再逐步添加季、集和共享素材。
-        </Empty>
+        />
       ) : (
         <>
           <div className="ip-overview">
             <div>
-              <span className="eyebrow">IP / WORKSPACE</span>
               <h2>{project.data.title}</h2>
-              <p>{project.data.description || '简介和世界设定可以逐步补充。'}</p>
+              {project.data.description && <p>{project.data.description}</p>}
             </div>
             <div className="ip-actions">
               <button className="secondary" onClick={() => setEditProject(true)}>
-                整理 IP
+                整理作品
               </button>
               <button className="secondary" onClick={onLibrary}>
                 <Users size={15} />
@@ -200,7 +195,7 @@ export function Series({
               </button>
               <button className="secondary" onClick={() => setNotebook(true)}>
                 <BookOpen size={15} />
-                IP 创作资料
+                作品创作资料
               </button>
             </div>
           </div>
@@ -234,7 +229,7 @@ export function Series({
               {active && (
                 <>
                   <div className="series-premise">
-                    <p>{active.data.premise || '写下这个系列的核心设定。'}</p>
+                    {active.data.premise && <p>{active.data.premise}</p>}
                     <div className="row-buttons">
                       <button onClick={() => setForm({ kind: 'series', record: active })}>
                         编辑设定
@@ -312,16 +307,14 @@ export function Series({
             <div className="episode-content">
               {!active && seasonId !== 'orphans' && !episode ? (
                 <Empty
-                  title="为这个 IP 建立系列设定"
+                  title="暂无系列设定"
                   action={
                     <button className="primary" onClick={() => setForm({ kind: 'series' })}>
                       <Plus size={15} />
                       建立系列设定
                     </button>
                   }
-                >
-                  可以只写一个名字，剧情和人物不必一次填完。
-                </Empty>
+                />
               ) : episode ? (
                 <EpisodeDetail
                   key={episode.id}
@@ -389,13 +382,13 @@ export function Series({
                         key={e.id}
                         onClick={() => onSelectEpisode(e.id)}
                       >
-                        <span className="eyebrow">
-                          EPISODE {String(e.data.order + 1).padStart(2, '0')} ·{' '}
+                        <span className="record-meta">
+                          第 {e.data.order + 1} 集 ·{' '}
                           {seasonChoices.find((s) => s.id === e.data.seasonId)?.data.title ??
                             (!e.data.seasonId ? '未分季' : '所属季')}
                         </span>
                         <h3>{e.data.title}</h3>
-                        <p>{e.data.synopsis || '故事尚在开始。'}</p>
+                        {e.data.synopsis && <p>{e.data.synopsis}</p>}
                         <footer>
                           <span>
                             {e.data.canvasIds?.length ?? 0} 张画布 ·{' '}
@@ -408,15 +401,13 @@ export function Series({
                   </div>
                   {!rows.length && !episodes.loading && (
                     <Empty
-                      title="第一集，从一个想法开始"
+                      title="暂无分集"
                       action={
                         <button className="secondary" onClick={() => setForm({ kind: 'episode' })}>
                           新建分集
                         </button>
                       }
-                    >
-                      可以先保存标题和梗概，也可以直接开始本集制作。
-                    </Empty>
+                    />
                   )}
                   <LoadMore show={episodes.more} onClick={episodes.loadMore} />
                 </>
@@ -504,7 +495,7 @@ function IPCreate({
     draft = useDraft(ids.current.project, { title: '', description: '', premise: '' }, 0, onDirty),
     action = useAction();
   return (
-    <FormDialog title="新建 IP / 作品" dirty={draft.dirty} busy={action.busy} onClose={onClose}>
+    <FormDialog title="新建作品" dirty={draft.dirty} busy={action.busy} onClose={onClose}>
       <Form
         onSubmit={(e) => {
           e.preventDefault();
@@ -519,7 +510,7 @@ function IPCreate({
           });
         }}
       >
-        <Field label="IP / 作品名称">
+        <Field label="作品名称">
           <input
             autoFocus
             required
@@ -540,14 +531,14 @@ function IPCreate({
           <textarea
             rows={5}
             maxLength={20000}
-            placeholder="世界、人物目标或这个系列想持续讲的事，可留空。"
+
             value={draft.value.premise}
             onChange={(e) => draft.setValue({ ...draft.value, premise: e.target.value })}
           />
         </Field>
         <footer className="modal-footer">
           <button className="primary" disabled={action.busy}>
-            建立 IP
+            建立作品
           </button>
         </footer>
       </Form>

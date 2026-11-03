@@ -71,7 +71,7 @@ export function Production({
   if (!current || current.content.kind !== 'plan')
     return (
       <Empty
-        title="选一个方案开始制作"
+        title="选择方案"
         action={
           <div className="plan-shortcuts">
             {snapshot.nodes
@@ -84,9 +84,7 @@ export function Production({
               ))}
           </div>
         }
-      >
-        可以从一条独立方案开始，不要求先创建剧本或镜头。
-      </Empty>
+      />
     );
   return (
     <PlanEditor
@@ -304,11 +302,6 @@ function PlanEditor({
     <>
       <div className="production-workbench">
         <div className="production-scroll">
-          <div className="production-intro">
-            <span className="eyebrow">FROM IDEA TO MOTION</span>
-            <h3>把这一版，准备好。</h3>
-            <p>保存不生成。提交前会展示本次准确输入。</p>
-          </div>
           {deleted && (
             <div className="studio-error" role="alert">
               <span>方案已在别处删除。此处仅保留草稿，复制后可关闭面板。</span>
@@ -355,7 +348,7 @@ function PlanEditor({
                 maxLength={20000}
                 value={p.prompt}
                 onChange={(e) => change({ prompt: e.target.value })}
-                placeholder="写下这次的画面、人物行动、调度、镜头和声音。"
+                placeholder="输入提示词"
               />
             </Field>
             <div className="section-title">
@@ -385,7 +378,7 @@ function PlanEditor({
                     <div>
                       <strong>{asset?.data.title ?? '正在读取参考…'}</strong>
                       <small>
-                        参考 {i + 1} · v{ref.revision}
+                        参考 {i + 1} · 版本 {ref.revision}
                       </small>
                     </div>
                     <div className="reference-controls">
@@ -422,14 +415,10 @@ function PlanEditor({
                 );
               })}
               {!references.length &&
-                (provider?.kind === 'comfy' ? (
-                  <p className="studio-help">在下方工作流输入中选择独立图片。</p>
-                ) : (
+                (provider?.kind === 'comfy' ? null : (
                   <button className="reference-add" onClick={() => setPicker(true)}>
                     <ImagePlus size={20} />
-                    <span>
-                      人物设定板、无人场景或独立道具<small>也可以不加图片，直接进行独立试验</small>
-                    </span>
+                    <span>添加参考图片</span>
                   </button>
                 ))}
             </div>
@@ -439,9 +428,7 @@ function PlanEditor({
                 <button onClick={() => setRegister(n)}>登记素材</button>
               </div>
             ))}
-            <p className="studio-help">
-              参考顺序会保存到方案。动作、调度和摄影写入文字，不使用分镜或视频抽帧凑参考。
-            </p>
+
             <div className="section-title">
               <h4>生成设置</h4>
               <button className="text-button" onClick={onSettings}>
@@ -482,7 +469,7 @@ function PlanEditor({
                       });
                     }}
                   >
-                    <SelectOption value="">选择原始 API 图</SelectOption>
+                    <SelectOption value="">选择工作流</SelectOption>
                     {workflows.items.map((w) => (
                       <SelectOption value={w.id} key={w.id}>
                         {w.data.title}
@@ -490,14 +477,10 @@ function PlanEditor({
                     ))}
                   </Select>
                 </Field>
-                {workflow && (
-                  <p className="studio-help">
-                    使用“{workflow.data.title}”的 v{workflow.revision}，输入绑定按这个准确版本保存。
-                  </p>
-                )}
+                {workflow && <p className="studio-help">工作流版本 {workflow.revision}</p>}
                 <button className="text-button" onClick={() => setWorkflowImport(true)}>
                   <Plus size={13} />
-                  导入原始 API 图
+                  导入工作流
                 </button>
                 {workflow?.data.inputs.map((input) => {
                   const value = generation.comfyValues.find((v) => v.name === input.name);
@@ -606,7 +589,9 @@ function PlanEditor({
                       }
                     >
                       {Parameters.shape.ratio.options.map((r) => (
-                        <SelectOption key={r}>{r}</SelectOption>
+                        <SelectOption key={r} value={r}>
+                          {r === 'adaptive' ? '自适应' : r}
+                        </SelectOption>
                       ))}
                     </Select>
                   </Field>
@@ -665,9 +650,7 @@ function PlanEditor({
                   </label>
                 </div>
                 {invalidDuration && p.duration !== null && (
-                  <p className="studio-help warning">
-                    方案可保存为草稿；当前渠道生成需要 4–15 秒。
-                  </p>
+                  <p className="studio-help warning">生成片长需为 4–15 秒。</p>
                 )}
               </>
             )}
@@ -783,7 +766,7 @@ function WorkflowImport({
   return (
     <FormDialog
       busy={action.busy}
-      title="导入原始 ComfyUI API 图"
+      title="导入 ComfyUI 工作流"
       dirty={!!text || !!title}
       onClose={onClose}
       wide
@@ -807,10 +790,10 @@ function WorkflowImport({
       >
         <label className="file-drop">
           <Plus size={24} />
-          <strong>选择你导出的 API JSON 图</strong>
+          <strong>选择工作流文件</strong>
           <span>只绑定已有输入，不修改节点、连线或工作流</span>
           <FileInput
-            aria-label="选择 API 图文件"
+            aria-label="选择工作流文件"
             accept="application/json,.json"
             onChange={(e) =>
               void (async () => {

@@ -182,7 +182,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
           <textarea
             className="nodrag nowheel"
             aria-label="文字内容"
-            placeholder="记下一个想法、动作，或一段对白…"
+            placeholder="输入文字"
             value={content.body}
             onChange={(event) => draft.change({ ...content, body: event.target.value })}
             onBlur={() => {
@@ -244,22 +244,19 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                   );
                 })
               ) : (
-                <span className="reference-hint">从素材右侧连接到这里，添加参考</span>
+                <span className="reference-hint">添加参考</span>
               )}
             </div>
-            <p className="plan-prompt-preview">
-              {content.prompt || '写下画面、动作与声音，从一条独立方案开始。'}
-            </p>
+            <p className="plan-prompt-preview">{content.prompt || '暂无提示词'}</p>
             <div className="plan-meta-chips">
               <span>{content.model?.replace('seedance-', 'Seedance ') ?? '选择模型'}</span>
               <span>{content.duration ? `${content.duration} 秒` : '未定片长'}</span>
-              <span>{content.aspectRatio}</span>
+              <span>{content.aspectRatio === 'adaptive' ? '自适应' : content.aspectRatio}</span>
               {!!content.libraryReferences?.length && (
                 <span>{content.libraryReferences.length} 张独立参考</span>
               )}
             </div>
             <div className="plan-footer nodrag">
-              <span>保存与试验不提交生成</span>
               <button
                 className="primary"
                 disabled={draft.state.saving || deleted}
@@ -275,7 +272,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
             </div>
           </div>
           {node.source && (
-            <div className="source-caption">源自方案版本 v{node.source.revision} · 独立试验</div>
+            <div className="source-caption">源自方案版本 {node.source.revision} · 独立试验</div>
           )}
         </>
       )}

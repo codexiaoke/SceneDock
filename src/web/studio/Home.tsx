@@ -48,9 +48,7 @@ export function Home({
     <section className="studio-page home-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">MAKE ROOM FOR YOUR NEXT IDEA</span>
-          <h1>继续，把想法做出来。</h1>
-          <p>从一张自由画布开始，也可以把它整理成一部作品。</p>
+          <h1>工作台</h1>
         </div>
         <div className="page-heading-actions">
           <button
@@ -101,12 +99,12 @@ export function Home({
                   <Folder size={28} />
                   <ArrowUpRight className="project-arrow" size={19} />
                 </div>
-                <span className="eyebrow">
+                <span className="record-meta">
                   {project.data.canvasIds.length} 张画布 ·{' '}
                   {new Date(project.updatedAt).toLocaleDateString('zh-CN')}
                 </span>
                 <h3>{project.data.title}</h3>
-                <p>{project.data.description || '故事、人物与制作记录，逐步完善。'}</p>
+                {project.data.description && <p>{project.data.description}</p>}
               </button>
               <footer>
                 <button onClick={() => setNotebook(project)}>
@@ -138,7 +136,7 @@ export function Home({
                   aria-label={`查看${project.data.title}版本`}
                   onClick={() => setHistory(project)}
                 >
-                  v{project.revision}
+                  版本 {project.revision}
                 </button>
               </footer>
             </article>
@@ -146,15 +144,13 @@ export function Home({
         })}
         <button className="new-project-card" onClick={() => setEditor('new')}>
           <Plus size={26} />
-          <strong>新的作品，新的可能</strong>
-          <span>先取个名字，其余慢慢来</span>
+          <strong>新建作品</strong>
         </button>
       </div>
       <LoadMore show={more} onClick={onMore} />
       <div className="section-title home-section">
         <div>
           <h2>自由画布</h2>
-          <p className="studio-help">未归属作品的试验也会保留在这里。</p>
         </div>
         <button className="secondary" onClick={() => onNewCanvas()}>
           <Plus size={15} />
@@ -177,7 +173,7 @@ export function Home({
           </button>
         ))}
       </div>
-      {!loose.length && <div className="quiet-empty">直接新建空白画布，或进入作品继续创作。</div>}
+      {!loose.length && <div className="quiet-empty">暂无独立画布</div>}
       {editor && (
         <ProjectEditor
           key={editor === 'new' ? 'new' : editor.id}
@@ -274,7 +270,7 @@ export function ProjectEditor({
             maxLength={20000}
             value={draft.value.description}
             onChange={(e) => draft.setValue({ ...draft.value, description: e.target.value })}
-            placeholder="可先留空，创作无需一开始就完整。"
+
             disabled={action.busy}
           />
         </Field>
@@ -320,7 +316,7 @@ export function ProjectEditor({
               </label>
             ))}
         </div>
-        <p className="studio-help">已有制作引用的画布不能直接更改归属，服务会保护这些关系。</p>
+
         <footer className="modal-footer">
           <button type="button" className="secondary" onClick={onClose}>
             取消
@@ -373,7 +369,7 @@ export function Notebook({
           value={scopeEpisode}
           onChange={(e) => setScopeEpisode(e.target.value)}
         >
-          <SelectOption value="all">整个 IP 的资料</SelectOption>
+          <SelectOption value="all">整个作品的资料</SelectOption>
           {scopeEpisode !== 'all' && !episodes.items.some((e) => e.id === scopeEpisode) && (
             <SelectOption value={scopeEpisode}>当前分集</SelectOption>
           )}
@@ -383,7 +379,7 @@ export function Notebook({
             </SelectOption>
           ))}
         </Select>
-        <p className="studio-help">手写或让外部客户端整理，普通编辑不调用语言模型。</p>
+
         <button className="primary" onClick={() => setEditing('new')}>
           <Plus size={14} />
           新建记录
@@ -396,12 +392,12 @@ export function Notebook({
           <article key={record.id}>
             <div>
               <small>
-                {labels[record.data.category]} · v{record.revision}
+                {labels[record.data.category]} · 版本 {record.revision}
               </small>
               <button onClick={() => setEditing(record)}>
                 <h3>{record.data.title}</h3>
               </button>
-              <p>{record.data.body.slice(0, 180) || '空白草稿'}</p>
+              {record.data.body.slice(0, 180) && <p>{record.data.body.slice(0, 180)}</p>}
             </div>
             <button className="text-button" onClick={() => setHistory(record)}>
               历史
@@ -418,16 +414,14 @@ export function Notebook({
       </div>
       {!records.items.length && !records.loading && (
         <Empty
-          title="先留下一点想法"
+          title="暂无记录"
           action={
             <button className="secondary" onClick={() => setEditing('new')}>
               <Plus size={14} />
               新建记录
             </button>
           }
-        >
-          方向、剧本、导演说明或原文都可以独立保存。
-        </Empty>
+        />
       )}
       <LoadMore show={records.more} onClick={records.loadMore} />
       {editing && (
@@ -558,7 +552,7 @@ function DocumentEditor({
             value={draft.value.episodeId ?? ''}
             onChange={(e) => draft.setValue({ ...draft.value, episodeId: e.target.value || null })}
           >
-            <SelectOption value="">IP 共享资料</SelectOption>
+            <SelectOption value="">作品共享资料</SelectOption>
             {draft.value.episodeId && !episodes.some((e) => e.id === draft.value.episodeId) && (
               <SelectOption value={draft.value.episodeId}>已关联分集</SelectOption>
             )}

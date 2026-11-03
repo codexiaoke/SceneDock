@@ -76,14 +76,8 @@ export function Review({
         />
       ) : (
         <Empty
-          title={
-            selected && candidates.length
-              ? '指定候选暂不可用，请选择其他候选'
-              : '还没有可审看的候选'
-          }
-        >
-          生成结果回收后会出现在这里，也可以先导入已有视频候选。
-        </Empty>
+          title={selected && candidates.length ? '指定候选暂不可用，请选择其他候选' : '暂无候选'}
+        />
       )}
     </>
   );
@@ -231,7 +225,7 @@ function CandidateReview({
       />
       <div className="review-controls">
         <span className="timecode">
-          {time.toFixed(2)}s {duration != null && `/ ${duration.toFixed(2)}s`}
+          {time.toFixed(2)} 秒 {duration != null && `/ ${duration.toFixed(2)} 秒`}
         </span>
         <button
           className={adoption?.candidateId === node.id ? 'adoption-button active' : 'secondary'}
@@ -249,11 +243,7 @@ function CandidateReview({
       <ErrorMessage message={media.error || info.error} />
       <Disclosure className="source-details">
         <DisclosureTitle>来源与本次输入</DisclosureTitle>
-        <p>
-          {provenance.value?.origin === 'task'
-            ? '来自已保存的生成任务。'
-            : '这是导入候选，关联方案不代表它的真实生成参数。'}
-        </p>
+        <p>{provenance.value?.origin === 'task' ? '生成任务' : '导入候选'}</p>
         {provenance.value?.task?.snapshot.kind === 'video' && (
           <pre>{provenance.value.task.snapshot.prompt}</pre>
         )}
@@ -365,7 +355,7 @@ function CandidateReview({
         <div className="section-title">
           <h4>记录一个问题</h4>
           <button type="button" className="text-button" onClick={() => setAt(point())}>
-            标记此刻 {time.toFixed(2)}s
+            标记此刻 {time.toFixed(2)} 秒
           </button>
         </div>
         <div className="field-pair">
@@ -423,9 +413,9 @@ function CandidateReview({
                 if (video.current) video.current.currentTime = issue.data.at;
               }}
             >
-              {issue.data.at.toFixed(2)}s
+              {issue.data.at.toFixed(2)} 秒
             </button>
-            <span>v{issue.revision}</span>
+            <span>版本 {issue.revision}</span>
           </header>
           <p>{issue.data.observation}</p>
           <div>
@@ -450,9 +440,7 @@ function CandidateReview({
         </article>
       ))}
       <LoadMore show={issues.more} onClick={issues.loadMore} />
-      {!ownIssues.length && (
-        <p className="studio-help">尚未记录问题。任务完成与质量通过分别判断。</p>
-      )}
+
       {otherIssues.length > 0 && (
         <section className="recheck-section">
           <div className="section-title">

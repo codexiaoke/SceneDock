@@ -73,9 +73,7 @@ export function Editing({
     <section className="studio-page editing-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">THE CUT MAKES THE STORY</span>
           <h1>编排与导出</h1>
-          <p>顺序、入出点与声音，以保存的编排为准。</p>
         </div>
         <button
           className="primary"
@@ -132,7 +130,7 @@ export function Editing({
             />
           ) : (
             <Empty
-              title="把选好的片段，连成作品"
+              title="暂无编排"
               action={
                 <button
                   className="primary"
@@ -145,9 +143,7 @@ export function Editing({
                   新建编排
                 </button>
               }
-            >
-              选取候选片段，设置入出点，保存后在后台导出。
-            </Empty>
+            />
           )}
         </div>
       </div>
@@ -374,7 +370,7 @@ function SequenceEditor({
             >
               <span>{String(i + 1).padStart(2, '0')}</span>
               <strong>{byId.get(clip.candidateId)?.content.title ?? '候选片段'}</strong>
-              <small>{(clip.out - clip.in).toFixed(2)}s</small>
+              <small>{(clip.out - clip.in).toFixed(2)} 秒</small>
             </button>
           ))}
           {!s.clips.length && <span className="timeline-placeholder">将候选片段加入这里</span>}
@@ -469,9 +465,6 @@ function SequenceEditor({
               {node.content.title}
             </button>
           ))}
-          {!candidates.length && (
-            <p className="studio-help">先在画布采用一个候选，或勾选“包含未采用候选”明确选择。</p>
-          )}
         </div>
         <Disclosure className="editing-section" open={s.captions.length > 0}>
           <DisclosureTitle>
@@ -552,7 +545,7 @@ function SequenceEditor({
             <Music size={16} />
             附加音轨<span>{s.audio.length}</span>
           </DisclosureTitle>
-          <p className="studio-help">使用真实音频。原片声音默认保留，可在片段增益中明确调整。</p>
+
           {s.audio.map((track, i) => (
             <div className="audio-track-row" key={`${track.mediaId}-${i}`}>
               <strong>
@@ -792,7 +785,7 @@ function SequenceEditor({
           {draft.dirty
             ? '有未保存的编排修改'
             : record
-              ? `已保存 · v${record.revision}`
+              ? `已保存 · 版本 ${record.revision}`
               : '空白编排'}
         </span>
         <div>

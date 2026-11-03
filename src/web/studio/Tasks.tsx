@@ -63,12 +63,12 @@ export function ComfyInputs({
   return (
     <section className="frozen-prompt">
       <h4>本次工作流输入</h4>
-      <p className="studio-help">原始图版本 v{s.workflow.revision}</p>
+      <p className="studio-help">原始图版本 {s.workflow.revision}</p>
       {s.values.map((v) => (
         <div key={v.name}>
           <p>
             <strong>{v.name}</strong> ·{' '}
-            {v.type === 'image' ? `素材 v${v.asset.revision}` : String(v.value)}
+            {v.type === 'image' ? `素材版本 ${v.asset.revision}` : String(v.value)}
           </p>
           {v.type === 'image' && (
             <img
@@ -142,7 +142,7 @@ export function TaskDetails({
       )}
       <div className="task-detail-heading">
         <div>
-          <span className="eyebrow">{s.kind === 'export' ? 'LOCAL EXPORT' : 'GENERATION'}</span>
+          <span className="record-meta">{s.kind === 'export' ? '本地导出' : '生成任务'}</span>
           <h3>
             {s.kind === 'export'
               ? s.sequence.data.title
@@ -182,7 +182,7 @@ export function TaskDetails({
           <section className="frozen-prompt">
             <div className="section-title">
               <span>本次实际提示</span>
-              <span className="subtle">方案 v{s.plan.revision}</span>
+              <span className="subtle">方案版本 {s.plan.revision}</span>
             </div>
             <p>{s.prompt}</p>
           </section>
@@ -218,11 +218,8 @@ export function TaskDetails({
             <span>
               {s.sequence.data.width} × {s.sequence.data.height}
             </span>
-            <span>{s.sequence.data.fps} fps</span>
+            <span>{s.sequence.data.fps} 帧/秒</span>
           </div>
-          <p className="studio-help">
-            按已保存的片段顺序、字幕和声音导出。你可以关闭页面，任务会继续运行。
-          </p>
         </>
       )}
       {task.outputMediaId && (
@@ -254,9 +251,7 @@ export function TaskDetails({
               </button>
             )}
             <p className="studio-help">
-              {s.kind === 'export'
-                ? '在本机生成 MP4、字幕和工程包。'
-                : '本次只提交 1 个任务。渠道费用暂无法准确报价，提交后将由你的渠道计费。'}
+              {s.kind === 'export' ? '本地导出' : '提交 1 个任务，由渠道计费。'}
             </p>
           </>
         )}
@@ -317,9 +312,7 @@ export function TaskDetails({
         )}
         {task.state === 'reconciling' && (
           <>
-            <p className="studio-help">
-              请先在渠道核对任务。已发送的请求不能直接重试，避免重复计费。
-            </p>
+            <p className="studio-help">提交状态未知，请先核对远端任务。</p>
             <button
               className="primary"
               onClick={() => {
@@ -410,9 +403,7 @@ export function TaskDetails({
           复制任务编号
         </button>
         {task.remoteId && <p>远端编号：{task.remoteId}</p>}
-        {task.binding === 'user-bound' && (
-          <p>此远端编号由人工核对关联，远端实际输入仍需自行确认。</p>
-        )}
+        {task.binding === 'user-bound' && <p>人工关联的远端任务</p>}
         <p>输入摘要：{task.snapshotHash.slice(0, 16)}</p>
       </Disclosure>
     </div>
@@ -532,9 +523,7 @@ export function Tasks({
           </button>
         </article>
       ))}
-      {!items.length && !tasks.loading && (
-        <Empty title="这里还没有任务">在方案中准备一次生成，或从编排页面准备本地导出。</Empty>
-      )}
+      {!items.length && !tasks.loading && <Empty title="暂无任务" />}
       {tasks.loading && !tasks.items.length && <Busy />}
       <LoadMore show={tasks.more} onClick={tasks.loadMore} />
       {review && (
@@ -564,7 +553,7 @@ export function Tasks({
                       <span>{t.snapshot.parameters.ratio}</span>
                       <span>{t.snapshot.parameters.resolution}</span>
                       <span>{t.snapshot.parameters.audio ? '生成声音' : '无原生声音'}</span>
-                      <span>方案 v{t.snapshot.plan.revision}</span>
+                      <span>方案版本 {t.snapshot.plan.revision}</span>
                     </div>
                     <pre>{t.snapshot.prompt}</pre>
                     <div className="frozen-references">
@@ -576,7 +565,7 @@ export function Tasks({
                             alt={`任务 ${t.id.slice(0, 8)} 第 ${i + 1} 张独立参考`}
                           />
                           <figcaption>
-                            {i + 1} · 素材 v{r.asset.revision}
+                            {i + 1} · 素材版本 {r.asset.revision}
                           </figcaption>
                         </figure>
                       ))}
@@ -586,16 +575,14 @@ export function Tasks({
                   <ComfyInputs snapshot={t.snapshot} />
                 ) : (
                   <p className="studio-help">
-                    编排 v{t.snapshot.sequence.revision} · {t.snapshot.sequence.data.clips.length}{' '}
-                    个片段 · {t.snapshot.sequence.data.width} × {t.snapshot.sequence.data.height}
+                    编排版本 {t.snapshot.sequence.revision} ·{' '}
+                    {t.snapshot.sequence.data.clips.length} 个片段 ·{' '}
+                    {t.snapshot.sequence.data.width} × {t.snapshot.sequence.data.height}
                   </p>
                 )}
               </article>
             ))}
-            <p>
-              仅提交以上 {review.length}{' '}
-              个准确输入。视频生成由对应渠道计费，当前没有可靠金额报价。已发生状态变化的任务会被服务拒绝。
-            </p>
+            <p>提交 {review.length} 个任务；视频生成由渠道计费。</p>
             <button
               className="primary"
               disabled={action.busy || !online || review.some((t) => t.state !== 'prepared')}
@@ -661,13 +648,9 @@ function Delivery({ id }: { id: string }) {
               download={a.name}
             >
               <Download size={14} />
-              {a === m.bundle ? '完整交付包' : a === m.subtitles ? '字幕 SRT' : '剪辑工程 OTIO'}
+              {a === m.bundle ? '完整交付包' : a === m.subtitles ? '字幕' : '剪辑工程'}
             </a>
           ))}
-          <p className="studio-help">
-            OTIO
-            保存视频片段顺序；额外声音、字幕与叠图同时写入工程元数据。导入其他剪辑软件后请核对。
-          </p>
         </>
       ) : (
         <Busy text="正在读取交付文件…" />

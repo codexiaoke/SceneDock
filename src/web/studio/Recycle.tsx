@@ -30,7 +30,6 @@ export function Recycle() {
   );
   return (
     <>
-      <p className="studio-help">整组恢复会重新检查引用。画布节点可通过撤销删除恢复。</p>
       <ErrorMessage message={resource.error} />
       {resource.value
         ?.filter((r) => !r.group.restored)
@@ -59,7 +58,7 @@ export function Recycle() {
         ))}
       {resource.loading && !resource.value && <Busy />}
       {resource.value && !resource.value.some((r) => !r.group.restored) && (
-        <Empty title="回收站是空的">仍被引用的内容会保留，版本历史不随编辑丢失。</Empty>
+        <Empty title="回收站为空" />
       )}
       <LoadMore
         show={(resource.value?.length ?? 0) >= pages * 30}

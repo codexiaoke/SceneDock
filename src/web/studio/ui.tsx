@@ -44,20 +44,11 @@ export function Field({
     </label>
   );
 }
-export function Empty({
-  title,
-  children,
-  action,
-}: {
-  title: string;
-  children?: ReactNode;
-  action?: ReactNode;
-}) {
+export function Empty({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="studio-empty">
       <div className="empty-orbit" />
       <h3>{title}</h3>
-      {children && <p>{children}</p>}
       {action}
     </div>
   );
@@ -80,13 +71,11 @@ export function Busy({ text = '正在读取…' }: { text?: string }) {
 }
 export function Drawer({
   title,
-  eyebrow,
   children,
   onClose,
   dirty = false,
 }: {
   title: string;
-  eyebrow?: string;
   children: ReactNode;
   onClose: () => void;
   dirty?: boolean;
@@ -160,7 +149,6 @@ export function Drawer({
       >
         <header className="drawer-heading">
           <div>
-            {eyebrow && <span className="eyebrow">{eyebrow}</span>}
             <h2>{title}</h2>
           </div>
           <button className="icon-button" aria-label={`关闭${title}`} onClick={close}>

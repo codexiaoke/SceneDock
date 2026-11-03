@@ -112,13 +112,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 28px;
-  margin-bottom: 42px;
+  margin-bottom: 28px;
 }
 .page-heading h1 {
   font-size: 30px;
   letter-spacing: -1px;
   font-weight: 550;
-  margin: 13px 0;
+  margin: 0;
   line-height: 1.4;
 }
 .page-heading p {
@@ -137,9 +137,9 @@
   align-items: center;
   flex-shrink: 0;
 }
-.eyebrow {
+.record-meta {
   font-size: 10px;
-  letter-spacing: 1.8px;
+  letter-spacing: 0;
   color: #a9ad9e;
 }
 .section-title {
@@ -994,7 +994,7 @@ input[type='checkbox'] {
   flex-direction: column;
 }
 .drawer-heading {
-  height: 83px;
+  height: 64px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1005,12 +1005,9 @@ input[type='checkbox'] {
 .drawer-heading h2 {
   font-size: 18px;
   font-weight: 500;
-  margin: 8px 0 0;
+  margin: 0;
 }
-.drawer-heading .eyebrow {
-  font-size: 9px;
-  color: #b8c99a;
-}
+
 .drawer-body {
   padding: 22px 26px 40px;
   overflow: auto;
@@ -1064,30 +1061,14 @@ input[type='checkbox'] {
 .discard-dialog > button {
   margin-right: 20px;
 }
-.production-intro {
-  display: block;
-  margin-bottom: 18px;
-}
-.production-intro h3 {
-  margin: 12px 0 !important;
-}
-.production-intro p {
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.8;
-}
-.production-intro h3 {
-  font-size: 16px;
-  font-weight: 500;
-  margin: 0;
-}
+
 .production-prompt {
   min-height: 200px !important;
   font-size: 13px;
   line-height: 2 !important;
 }
 .production-fields {
-  margin-top: 22px;
+  margin-top: 0;
 }
 .production-footer {
   display: flex;
@@ -2178,7 +2159,7 @@ input[type='checkbox'] {
     z-index: 30;
   }
   .drawer-heading {
-    height: 77px;
+    height: 64px;
     padding: 0 20px;
   }
   .drawer-body {
@@ -2504,7 +2485,7 @@ input[type='checkbox'] {
   border-color: #84995c;
   background: #272d22;
 }
-.episode-card .eyebrow {
+.episode-card .record-meta {
   font-size: 9px;
   line-height: 1.7;
   overflow-wrap: anywhere;

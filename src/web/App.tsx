@@ -908,7 +908,7 @@ export function App() {
   };
   const placeAsset = async (asset: RecordOf<'asset'>) => {
     if (project && !project.data.canvasIds.includes(snapshot.canvas.id))
-      throw Error('请先打开这个 IP 的制作画布，再放入素材。');
+      throw Error('请先打开这个作品的制作画布，再放入素材。');
     if (focusedEpisode && !focusedEpisode.data.canvasIds?.includes(snapshot.canvas.id))
       throw Error('请先打开本集画布，再放入素材，避免加入其他分集。');
     let role: 'character' | 'scene' | 'prop' = 'prop';
@@ -976,7 +976,7 @@ export function App() {
       toast(
         focusedEpisode
           ? '本集还没有画布，请在分集的“画布与编排”中新建或关联。'
-          : '这个 IP 还没有画布，可在分集中新建，或整理作品时关联已有画布。',
+          : '这个作品还没有画布，可在分集中新建，或整理作品时关联已有画布。',
       );
       return;
     }
@@ -1012,7 +1012,7 @@ export function App() {
                   </small>
                 )}
                 {project && !project.data.canvasIds.includes(snapshot.canvas.id)
-                  ? 'IP 工作区'
+                  ? '作品工作区'
                   : snapshot.canvas.title}
               </span>
               <ChevronDown size={13} />
@@ -1052,7 +1052,7 @@ export function App() {
               onClick={() => navigate('series')}
             >
               <BookOpen size={15} />
-              IP 与分集
+              作品与分集
             </button>
             <button
               disabled={busyEditing}
@@ -1203,6 +1203,7 @@ export function App() {
           }}
         >
           <ReactFlow<FlowNode>
+            proOptions={{ hideAttribution: true }}
             nodes={flowNodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -1237,11 +1238,10 @@ export function App() {
           >
             <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#343636" />
             <Panel position="top-left" className="canvas-caption">
-              <span className="eyebrow">YOUR CREATIVE SPACE</span>
               <span>
                 {snapshot.nodes.length
                   ? `${snapshot.nodes.length} 个节点 · ${plans.length} 个方案`
-                  : '从一个想法开始'}
+                  : '空白画布'}
               </span>
             </Panel>
             <Panel position="top-right" className="canvas-top-actions">
@@ -1368,9 +1368,9 @@ export function App() {
                 <span />
                 <span />
               </div>
-              <span className="eyebrow">映台 · SCENEDOCK</span>
-              <h1>把想法，放到画布上。</h1>
-              <p>整理文字与参考素材，写下方案，留住每一次试验。</p>
+
+              <h1>空白画布</h1>
+
               <div className="empty-actions">
                 <button className="primary" onClick={() => addPlan()}>
                   <Plus size={16} />
@@ -1381,7 +1381,6 @@ export function App() {
                   导入素材
                 </button>
               </div>
-              <small>手动创作，直接保存。与外部客户端共用同一张画布。</small>
             </div>
           )}
           {contextMenu && view === 'canvas' && contextMenu.canvasId === canvasId && (
@@ -1473,14 +1472,7 @@ export function App() {
                   panel.kind
                 ]
               }
-              eyebrow={
-                {
-                  production: 'FROM IDEA TO TAKE',
-                  tasks: 'WORK CONTINUES HERE',
-                  review: 'WATCH · LISTEN · REFINE',
-                  recycle: 'NOTHING LOST',
-                }[panel.kind]
-              }
+
               dirty={panelDirty}
               onClose={() => {
                 setPanelDirty(false);
@@ -1577,7 +1569,7 @@ export function App() {
                   maxLength={120}
                   value={canvasTitle}
                   onChange={(event) => setCanvasTitle(event.target.value)}
-                  placeholder="为这次创作取个名字"
+                  placeholder="画布名称"
                 />
               </label>
               <footer className="modal-footer">
@@ -1671,9 +1663,6 @@ export function App() {
                       <SelectOption value="prop">独立道具</SelectOption>
                     </Select>
                   </label>
-                  <p className="form-help">
-                    人物使用脸部特写与正侧背全身设定板；场景使用同一地点的无人空间四宫格。动作与摄影写入提示词。
-                  </p>
                 </>
               ) : (
                 <label className="form-field">

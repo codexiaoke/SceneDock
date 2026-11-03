@@ -115,9 +115,9 @@ export function EpisodeDetail({
       </button>
       <header className="episode-heading">
         <div>
-          <span className="eyebrow">EPISODE {String(current.data.order + 1).padStart(2, '0')}</span>
+          <span className="record-meta">第 {current.data.order + 1} 集</span>
           <h2>{current.data.title}</h2>
-          <small>v{current.revision}</small>
+          <small>版本 {current.revision}</small>
         </div>
         <div className="ip-actions">
           <button className="secondary" onClick={onEdit}>
@@ -145,14 +145,11 @@ export function EpisodeDetail({
       <ErrorMessage message={versions.error || states.error || subjects.error || sequences.error} />
       {tab === 'overview' && (
         <>
-          <div className="episode-synopsis">
-            {current.data.synopsis || '本集梗概还没有填写，可以从一段文字或一次独立试验开始。'}
-          </div>
+          {current.data.synopsis && <div className="episode-synopsis">{current.data.synopsis}</div>}
           <button className="secondary" onClick={() => setNotebook(true)}>
             <BookOpen size={16} />
             本集创作资料
           </button>
-          <p className="studio-help">剧本、剧情、导演说明和创作决定按本集整理，IP 资料仍可共享。</p>
         </>
       )}
       {tab === 'assets' && (
@@ -160,7 +157,6 @@ export function EpisodeDetail({
           <div className="section-title">
             <div>
               <h3>出场人物与造型</h3>
-              <p className="studio-help">固定本集使用的造型版本，人物、场景与道具可跨集复用。</p>
             </div>
             <button className="secondary" onClick={() => setRefs('look')}>
               <Plus size={14} />
@@ -174,14 +170,14 @@ export function EpisodeDetail({
                 (r) =>
                   r.kind === 'look' && (
                     <article className="episode-resource" key={r.id}>
-                      <span className="eyebrow">
+                      <span className="record-meta">
                         {subjects.value?.find(
                           (s) => s.id === r.data.subjectId && s.kind === 'subject',
                         )?.data.title ?? '共享身份'}{' '}
-                        · v{r.revision}
+                        · 版本 {r.revision}
                       </span>
                       <h3>{r.data.title}</h3>
-                      <p>{r.data.description || '暂无视觉说明'}</p>
+                      {r.data.description && <p>{r.data.description}</p>}
                       <button
                         className="text-button danger-text"
                         disabled={action.busy}
@@ -200,12 +196,10 @@ export function EpisodeDetail({
                   ),
               )}
           </div>
-          {!current.data.lookVersions?.length && (
-            <p className="studio-help">尚未关联造型。可以先创建共享人物，图片稍后补充。</p>
-          )}
+
           <button className="text-button" onClick={onLibrary}>
             <Users size={14} />
-            管理 IP 共享人物与素材
+            管理作品共享人物与素材
           </button>
           <div className="section-title">
             <h3>人物在本集的状态</h3>
@@ -221,8 +215,8 @@ export function EpisodeDetail({
                   {subjects.value?.find((p) => p.id === s.data.subjectId)?.data.title ??
                     s.data.title}
                 </strong>
-                <small>基于分集 v{s.data.episode.revision}</small>
-                <p>{s.data.state || '状态待补充'}</p>
+                <small>基于分集版本 {s.data.episode.revision}</small>
+                {s.data.state && <p>{s.data.state}</p>}
               </div>
               <div className="row-buttons">
                 <button onClick={() => setStage(s)}>编辑</button>
@@ -252,7 +246,7 @@ export function EpisodeDetail({
                     <article className="episode-resource" key={r.id}>
                       <img src={`/media/${r.data.mediaId}`} alt={r.data.title} />
                       <h3>{r.data.title}</h3>
-                      <small>素材 v{r.revision}</small>
+                      <small>素材版本 {r.revision}</small>
                       <button
                         className="text-button danger-text"
                         disabled={action.busy}
@@ -273,9 +267,6 @@ export function EpisodeDetail({
                   ),
               )}
           </div>
-          <p className="studio-help">
-            本集关联不会自动放入生成输入。视频与声音保存在本集画布的候选及编排中。
-          </p>
         </>
       )}
       {tab === 'production' && (
@@ -324,11 +315,7 @@ export function EpisodeDetail({
               </article>
             ))}
           </div>
-          {!current.data.canvasIds?.length && (
-            <Empty title="开始本集的画面试验">
-              新建画布后，文字、参考和候选会在同一份正式数据中保存。
-            </Empty>
-          )}
+          {!current.data.canvasIds?.length && <Empty title="暂无画布" />}
           <div className="section-title">
             <h3>编排与成片</h3>
             <button className="secondary" onClick={() => setSequenceForm(true)}>
@@ -369,9 +356,6 @@ export function EpisodeDetail({
                 </article>
               ),
           )}
-          <p className="studio-help">
-            候选在关联画布中审看、采用；成片按关联编排导出，导出结果保留在任务中。
-          </p>
         </>
       )}
       {refs && (
@@ -544,10 +528,10 @@ function EpisodeReferences({
                 </div>
               )}
               <strong>{r.data.title}</strong>
-              {r.kind === 'look' && <p>{r.data.description || '暂无视觉说明'}</p>}
+              {r.kind === 'look' && r.data.description && <p>{r.data.description}</p>}
               <small>
-                {r.projectId ? '本 IP' : '全局共享'} · v{r.revision}
-                {picked && ` · 本集 v${picked.revision}`}
+                {r.projectId ? '本作品' : '全局共享'} · 版本 {r.revision}
+                {picked && ` · 本集版本 ${picked.revision}`}
               </small>
               <span>
                 {picked?.revision === r.revision
@@ -560,11 +544,7 @@ function EpisodeReferences({
           );
         })}
       </div>
-      {!choices.items.length && !choices.loading && (
-        <Empty title="没有匹配的共享资料">
-          先在“人物与素材”建立身份、造型或导入图片，再回到本集关联。
-        </Empty>
-      )}
+      {!choices.items.length && !choices.loading && <Empty title="没有匹配的共享资料" />}
       <LoadMore show={choices.more} onClick={choices.loadMore} />
       <footer className="modal-footer">
         <span>已选 {selected.length} 项</span>
@@ -671,9 +651,6 @@ function StageEditor({
             onChange={(e) => draft.setValue({ ...draft.value, state: e.target.value })}
           />
         </Field>
-        <p className="studio-help">
-          本次基于分集 v{episode.revision} 保存；共享人物身份不会被改写。
-        </p>
         <button className="primary" disabled={action.busy || draft.conflict}>
           保存人物状态
         </button>
@@ -705,7 +682,6 @@ function CanvasLinks({
   );
   return (
     <FormDialog title="关联本集画布" dirty={draft.dirty} busy={action.busy} onClose={onClose}>
-      <p className="studio-help">只关联本 IP 的画布；已属于其他分集的画布需先解除原关联。</p>
       <ErrorMessage
         message={other.error || (draft.conflict ? '分集已更新，请关闭后重新核对。' : '')}
       />
@@ -798,9 +774,7 @@ function SequenceLinks({
           </label>
         ))}
       </div>
-      {!rows.items.length && !rows.loading && (
-        <p className="studio-help">先在“编排与导出”创建并保存本 IP 的编排，再回到这里关联。</p>
-      )}
+
       <LoadMore show={rows.more} onClick={rows.loadMore} />
       <footer className="modal-footer">
         <button
