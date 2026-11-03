@@ -221,7 +221,7 @@ function SequenceEditor({
       height: 720,
       fps: '24',
     },
-    draft = useDraft(id, record?.data ?? defaults, record?.revision ?? 0, onDirty),
+    draft = useDraft(id, record?.data ?? defaults, record?.revision ?? 0),
     action = useAction(),
     { notify, online } = useStudio(),
     [all, setAll] = useState(false),
@@ -230,6 +230,12 @@ function SequenceEditor({
     audioInput = useRef<HTMLInputElement>(null),
     overlayInput = useRef<HTMLInputElement>(null),
     consumed = useRef<string | undefined>(undefined);
+  const dirtyCallback = useRef(onDirty);
+  dirtyCallback.current = onDirty;
+  useEffect(() => {
+    dirtyCallback.current(draft.dirty || action.busy);
+    return () => dirtyCallback.current(false);
+  }, [draft.dirty, action.busy]);
   const s = draft.value,
     duration = s.clips.reduce((n, c) => n + c.out - c.in, 0),
     candidates = snapshot.nodes.filter(
@@ -265,7 +271,11 @@ function SequenceEditor({
     }));
   }
   useEffect(() => {
-    if (append && consumed.current !== append.id) {
+    if (!append) {
+      consumed.current = undefined;
+      return;
+    }
+    if (consumed.current !== append.id) {
       consumed.current = append.id;
       void action.run(() => add(append)).finally(onAppendConsumed);
     }
