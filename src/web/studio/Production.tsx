@@ -147,11 +147,15 @@ function PlanEditor({
   );
   const workflow = frozenWorkflow.value;
   const references =
-    p.libraryReferences ??
-    p.referenceNodeIds.flatMap((id) => {
-      const n = snapshot.nodes.find((n) => n.id === id);
-      return n?.content.kind === 'asset' && n.content.libraryAsset ? [n.content.libraryAsset] : [];
-    });
+    provider?.kind === 'comfy'
+      ? generation.comfyValues.flatMap((v) => (v.type === 'image' ? [v.asset] : []))
+      : (p.libraryReferences ??
+        p.referenceNodeIds.flatMap((id) => {
+          const n = snapshot.nodes.find((n) => n.id === id);
+          return n?.content.kind === 'asset' && n.content.libraryAsset
+            ? [n.content.libraryAsset]
+            : [];
+        }));
   const assets = useResource(
     async (signal) =>
       Promise.all(
@@ -325,17 +329,21 @@ function PlanEditor({
         </Field>
         <div className="section-title">
           <h4>独立参考</h4>
-          <button
-            className="text-button"
-            type="button"
-            onClick={() => {
-              setImagePort(undefined);
-              setPicker(true);
-            }}
-          >
-            <Plus size={14} />
-            选择素材
-          </button>
+          {provider?.kind === 'comfy' ? (
+            <small>按工作流输入顺序</small>
+          ) : (
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => {
+                setImagePort(undefined);
+                setPicker(true);
+              }}
+            >
+              <Plus size={14} />
+              选择素材
+            </button>
+          )}
         </div>
         <div className="reference-editor">
           {references.map((ref, i) => {
@@ -352,7 +360,7 @@ function PlanEditor({
                 <div className="reference-controls">
                   <button
                     aria-label={`上移参考 ${i + 1}`}
-                    disabled={i === 0}
+                    disabled={provider?.kind === 'comfy' || i === 0}
                     onClick={() => {
                       const next = [...references];
                       [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
@@ -363,7 +371,7 @@ function PlanEditor({
                   </button>
                   <button
                     aria-label={`下移参考 ${i + 1}`}
-                    disabled={i === references.length - 1}
+                    disabled={provider?.kind === 'comfy' || i === references.length - 1}
                     onClick={() => {
                       const next = [...references];
                       [next[i + 1], next[i]] = [next[i]!, next[i + 1]!];
@@ -375,7 +383,13 @@ function PlanEditor({
                   <button
                     aria-label={`移除参考 ${i + 1}`}
                     onClick={() =>
-                      change({ libraryReferences: references.filter((r) => r.id !== ref.id) })
+                      provider?.kind === 'comfy'
+                        ? configure({
+                            comfyValues: generation.comfyValues.filter(
+                              (v) => v.type !== 'image' || v.asset.id !== ref.id,
+                            ),
+                          })
+                        : change({ libraryReferences: references.filter((r) => r.id !== ref.id) })
                     }
                   >
                     <X size={13} />
@@ -384,14 +398,17 @@ function PlanEditor({
               </div>
             );
           })}
-          {!references.length && (
-            <button className="reference-add" onClick={() => setPicker(true)}>
-              <ImagePlus size={20} />
-              <span>
-                人物设定板、无人场景或独立道具<small>也可以不加图片，直接进行独立试验</small>
-              </span>
-            </button>
-          )}
+          {!references.length &&
+            (provider?.kind === 'comfy' ? (
+              <p className="studio-help">在下方工作流输入中选择独立图片。</p>
+            ) : (
+              <button className="reference-add" onClick={() => setPicker(true)}>
+                <ImagePlus size={20} />
+                <span>
+                  人物设定板、无人场景或独立道具<small>也可以不加图片，直接进行独立试验</small>
+                </span>
+              </button>
+            ))}
         </div>
         {legacy.map((n) => (
           <div className="legacy-reference" key={n.id}>
@@ -488,7 +505,17 @@ function PlanEditor({
                       step="any"
                       value={value?.type === 'number' ? value.value : ''}
                       onChange={(e) =>
-                        update({ name: input.name, type: 'number', value: Number(e.target.value) })
+                        e.target.value === ''
+                          ? configure({
+                              comfyValues: generation.comfyValues.filter(
+                                (v) => v.name !== input.name,
+                              ),
+                            })
+                          : update({
+                              name: input.name,
+                              type: 'number',
+                              value: Number(e.target.value),
+                            })
                       }
                     />
                   ) : (
@@ -782,7 +809,15 @@ function WorkflowImport({
                   setBindings([]);
                   setError('');
                 } catch (err) {
-                  setError(err instanceof Error ? err.message : '文件无法读取');
+                  setError(
+                    err instanceof SyntaxError
+                      ? '文件不是有效 JSON，请重新导出 API 格式的工作流。'
+                      : err instanceof z.ZodError
+                        ? '需要包含节点和输入信息的原始 API JSON 图。'
+                        : err instanceof Error
+                          ? err.message
+                          : '文件无法读取',
+                  );
                 }
               })()
             }

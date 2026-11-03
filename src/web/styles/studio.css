@@ -1298,6 +1298,16 @@ input[type='checkbox'] {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.comfy-frozen-image {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: contain;
+  background: #12190e;
+  border: 1px solid #4c5a39;
+  border-radius: 7px;
+  margin: 12px 0 18px;
+}
 .frozen-references {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

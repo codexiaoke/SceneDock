@@ -31,6 +31,7 @@ import {
 import { Busy, Empty, ErrorMessage, Field, LoadMore } from './ui.js';
 
 const failures: Record<string, string> = {
+  SUBMISSION_REJECTED: '渠道已拒绝本次请求，尚未生成结果。请核对渠道信息后再决定是否重试。',
   COLLECTION_FAILED: '结果下载未完成，可以重试回收。',
   POLL_FAILED: '暂时无法查询，后台会继续尝试。',
   SUBMISSION_UNKNOWN: '提交结果未知，请先核对远端任务。',
@@ -121,6 +122,17 @@ export function TaskDetails({
         </div>
         <TaskBadge state={task.state} />
       </div>
+      {provider && <p className="studio-help">生成渠道：{provider.title}</p>}
+      {provider && !provider.enabled && activeStates.has(task.state) && (
+        <p className="studio-help warning">
+          {task.state === 'queued'
+            ? '渠道已暂停，本任务尚未发送。可在渠道设置中启用，或取消未发送任务。'
+            : '渠道已暂停本机发送与轮询，远端任务仍可能运行。'}
+          <button className="text-button" onClick={onSettings}>
+            渠道设置
+          </button>
+        </p>
+      )}
       <ErrorMessage
         message={
           resource.error ||
@@ -169,10 +181,21 @@ export function TaskDetails({
       ) : s.kind === 'comfy' ? (
         <section className="frozen-prompt">
           <h4>本次工作流输入</h4>
+          <p className="studio-help">原始图版本 v{s.workflow.revision}</p>
           {s.values.map((v) => (
-            <p key={v.name}>
-              <strong>{v.name}</strong> · {v.type === 'image' ? '独立图片参考' : String(v.value)}
-            </p>
+            <div key={v.name}>
+              <p>
+                <strong>{v.name}</strong> ·{' '}
+                {v.type === 'image' ? `素材 v${v.asset.revision}` : String(v.value)}
+              </p>
+              {v.type === 'image' && (
+                <img
+                  className="comfy-frozen-image"
+                  src={`/media/${s.references.find((r) => r.asset.id === v.asset.id && r.asset.revision === v.asset.revision)?.mediaId ?? ''}`}
+                  alt={v.name}
+                />
+              )}
+            </div>
           ))}
         </section>
       ) : (
