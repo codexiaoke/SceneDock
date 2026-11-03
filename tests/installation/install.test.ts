@@ -45,6 +45,14 @@ test(
     const initial = JSON.parse((await exec(launcher, ['doctor'], { env })).stdout);
     assert.equal(initial.running, false);
     assert.match(initial.node, /^v24\./);
+    const exported = JSON.parse(
+      (await exec(launcher, ['plugin-export', join(root, 'plugin with spaces')], { env })).stdout,
+    );
+    const pluginConfig = JSON.parse(await readFile(join(exported.plugin, 'mcp.json'), 'utf8'))
+      .mcpServers.scenedock;
+    assert.equal(pluginConfig.command, launcher);
+    assert.equal(pluginConfig.type, 'stdio');
+    assert.equal(JSON.parse((await exec(launcher, ['doctor'], { env })).stdout).running, false);
     const ffmpeg = join(prefix, 'current', 'app', 'runtime', 'ffmpeg'),
       probe = join(prefix, 'current', 'app', 'runtime', 'ffprobe');
     assert.ok(!(await exec(ffmpeg, ['-version'])).stdout.includes('--enable-nonfree'));
@@ -68,9 +76,9 @@ test(
     ]);
     const client = new Client({ name: 'installation-smoke', version: '1.0.0' });
     const transport = new StdioClientTransport({
-      command: launcher,
-      args: ['mcp'],
-      env: { SCENEDOCK_PORT: '0' },
+      command: pluginConfig.command,
+      args: pluginConfig.args,
+      env: { ...pluginConfig.env, SCENEDOCK_PORT: '0' },
       stderr: 'pipe',
     });
     try {
@@ -112,6 +120,17 @@ test(
       });
       assert.equal(uploaded.status, 200);
       const imported = await uploaded.json();
+      const mediaHelper = join(exported.plugin, 'skills', '_shared', 'media.mjs');
+      const helperImport = JSON.parse(
+        (await exec(process.execPath, [mediaHelper, 'import', mediaPath], { env })).stdout,
+      );
+      assert.equal(helperImport.id, imported.result.id);
+      const recovered = join(root, 'download with spaces.mp4');
+      await exec(process.execPath, [mediaHelper, 'export', helperImport.id, recovered], { env });
+      assert.deepEqual(await readFile(recovered), await readFile(mediaPath));
+      await assert.rejects(
+        exec(process.execPath, [mediaHelper, 'export', helperImport.id, recovered], { env }),
+      );
       const inspected = await client.callTool({
         name: 'media_inspect',
         arguments: { mediaId: imported.result.id },

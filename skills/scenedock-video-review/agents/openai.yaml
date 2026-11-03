@@ -1,0 +1,3 @@
+interface:
+  display_name: '审片与剪辑'
+  short_description: '查看映台真实视频和原声，记录问题、返修并组织剪辑导出'

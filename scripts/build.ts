@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { build as viteBuild } from 'vite';
 import { prepareMediaRuntime } from './media-runtime.js';
-import { cp, mkdir, readdir } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 await viteBuild();
@@ -26,3 +26,5 @@ for (const file of await readdir(mediaRuntime))
   if (!file.endsWith('.zip')) await cp(join(mediaRuntime, file), join('dist/runtime', file));
 
 await cp('assets/builtin', 'dist/builtin', { recursive: true });
+await rm('dist/skills', { recursive: true, force: true });
+await cp('skills', 'dist/skills', { recursive: true });

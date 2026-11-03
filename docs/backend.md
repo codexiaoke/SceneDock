@@ -1,6 +1,6 @@
 # 0.4 后端与接入约定
 
-2026-11-03。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 81 项 Schema 明确的业务操作，80 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
+2026-11-03。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 91 项 Schema 明确的业务操作，90 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
 
 ## 业务范围
 

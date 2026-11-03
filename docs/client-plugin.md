@@ -1,0 +1,91 @@
+# 客户端插件与创作技能
+
+日期：2026-11-03；应用与技能资源版本：0.5.1。
+
+## 使用方式
+
+已安装 SceneDock 后，一条命令导出独立本地市场目录：
+
+```sh
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.1"
+```
+
+使用当前支持本地市场的 Codex 客户端添加该目录，例如已核对当前本机 CLI 提供：
+
+```sh
+codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.1"
+```
+
+随后在客户端插件列表安装/启用 SceneDock。导出本身不安装、启用或改写宿主设置，也不重启宿主。新版指导需要重新导出、刷新安装缓存并在新会话读取；旧聊天已加载的指导不会自动清除。插件连接本机服务，不能直接作为云端公开 HTTP 插件使用。Windows 导出使用实际 Node/入口避免通过 cmd 解释路径，升级应用后应重新导出；本轮仅验证 macOS arm64。
+
+插件封装核对了[OpenAI 当前插件说明](https://developers.openai.com/plugins/build/plugins)：根 `plugin.json`、`mcp.json` 使用标准清单，同时提供 `.codex-plugin/plugin.json`、`.mcp.json` 兼容入口。无生命周期钩子、自动安装脚本、工作区应用映射或虚构公网地址。
+
+```text
+导出目录/
+  .agents/plugins/marketplace.json
+  plugins/scenedock/
+    plugin.json
+    mcp.json
+    .codex-plugin/plugin.json
+    .mcp.json
+    skills/
+      scenedock-workspace/
+      scenedock-storycraft/
+      scenedock-shot-planning/
+      scenedock-visual-assets/
+      scenedock-seedance-video/
+      scenedock-video-review/
+      _shared/                  按需读取的规则、模型分支与媒体助手
+```
+
+插件中只有本机入口、数据目录位置和版本化技能，不读取或携带 runtime token、供应商密钥、作品正文或媒体。新目录完成后才整体落位；已有目标拒绝覆盖。MCP 仍是当前固定业务工具集合，没有新增万能执行器、隐藏提示增强模型或客户端“已通过”开关。
+
+## 技能范围与单一源
+
+源码在顶层 [skills](../skills/scenedock-workspace/SKILL.md)，构建复制到 `dist/skills`，发行包随应用提供；导出复制该版本的同一份资源。共享资料在 `_shared`，入口按任务和实际模型分支读取，不将全套技能、素材目录和旧项目资料一次塞进上下文。
+
+| 技能                                                         | 实际用途                                                         |
+| ------------------------------------------------------------ | ---------------------------------------------------------------- |
+| [画布操作](../skills/scenedock-workspace/SKILL.md)           | 定位作品与保存选区、有界读取、局部修改、版本冲突、分支和正式引用 |
+| [故事与剧本](../skills/scenedock-storycraft/SKILL.md)        | 原创方向、中文正文、角色行动、系列/季/集连续性与来源             |
+| [分镜与摄影](../skills/scenedock-shot-planning/SKILL.md)     | 场面调度、镜头顺序、动作交接、摄影与声音、实际生成分段           |
+| [人物与场景素材](../skills/scenedock-visual-assets/SKILL.md) | 保存真实生图提示，客户端生成/编辑，查看原图，导入和绑定用途      |
+| [Seedance 视频](../skills/scenedock-seedance-video/SKILL.md) | 按2.0系列或2.5成文，稳定素材标签、显式参数、冻结方案与执行边界   |
+| [审片与剪辑](../skills/scenedock-video-review/SKILL.md)      | 实际视频和原声、准确候选问题、返修复查、采用与编排导出           |
+
+方法来自定向审阅 NarrativeOS 相关技能及2026-11-02的既有调研，再按 SceneDock 的真实契约独立编写；没有复制整套旧规则或旧工具。引用只涉及所需方法，不迁移作品、数据库、媒体和凭证。所有故事与声画判断仍由客户端完成，技能也不保证宿主有图像模型、播放器或本地文件执行能力。
+
+## Seedance 与素材规范
+
+2026-11-03通过 ego-browser 重读[2.0官方指南](https://docs.volcengine.com/docs/ark/seedance-2-0-prompt-guide?lang=zh)、[2.5官方指南](https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide?lang=zh)，并核对[官方技能目录](https://docs.volcengine.com/docs/ark/ark-document-skills?lang=zh)的 sd2-pe / sd25-pe；未安装或宣称取得完整托管技能包。
+
+- 2.0正文按镜头序号表达观看顺序，精确秒点不作为可靠控制。Fast/Mini暂以2.0方法起步，单独响应仍待实测。2.5按实际需要选择镜头顺序或整数秒区间，不固定所有任务15秒，也不强制每段逐秒切片。
+- 人物基准是同张板左侧大幅脸部特写、右侧正/侧/背完整全身三视图；场景基准是同一地点、同一时间/布置/光线的无人静态2×2，各格提供新的空间信息；道具独立。要求写进实际生图正文，并在出图后看原图核对。整板计一张图片，不裁板、拆格或重复凑数。
+- 这是项目素材规范，不能说成Seedance官方强制排版。2.0多视图风险、2.5多主体建议单独记录；官方主体多视图支持不证明无人场景四格已经专项验证，也不保证任意人数稳定。禁止自行换模型、改板式或改用人物场景合成、分镜、动作帧和视频抽帧。
+- 当前AutoDL只传文本或独立图片。官方的音视频参考、编辑/延长、首尾帧等不进入本轮适配。镜头、对白、调度、原生声音意图写成中文正文，API的时长/比例/清晰度/声音开关仍由参数传入，不套H3多字段/标签和英文模板。
+- 默认 `tempo=1.5x` 在准备时追加一次整体动作与对白节奏；正文已经有准确速度或用户另有要求时 `as-written` 保留所写要求。服务不做隐藏关键词改写，客户端检查最后的冻结正文，倍率不是效果保证或后期加速授权。
+
+模型写法、素材要求、可用工具和证据分别有一份共享源，详见[素材规范](../skills/_shared/reference-assets.md)、[当前适配](../skills/_shared/seedance.md)、[核对记录](../skills/_shared/seedance-sources.md)。
+
+## 真实图片如何进入画布
+
+用户委托生成并放入指定位置时，客户端读取必要人物/场景/风格，保存 direction 文档记录实际图片提示和引用，使用自己真正可用的生图工具，查看原图，然后传输文件。当前没有新增正式图片生成计划类型，不能用视频plan冒充，也不能调用NarrativeOS的 `image_prepare` 等旧接口。
+
+同机文件可直接：
+
+```text
+scenedock media-import <本机绝对路径>
+scenedock media-export <媒体UUID> <新文件绝对路径>
+```
+
+插件自带的 `skills/_shared/media.mjs` 仅包装这两个固定命令，调用自己的连接配置，不把令牌打印到对话。导入经当前认证HTTP媒体入口，由服务检查实际格式/大小/摘要；导出按正式ID取回并校验摘要和大小，拒绝覆盖已有文件。不是MCP任意读本机路径接口。
+
+取得媒体后，MCP按 `subject_save` → `look_save` → `asset_save` 建立身份、造型、图片候选；实际图片提示文档写入 asset.references，编辑来源写入 parentAssetId，source保留真实工具或用户导入说明。再用带 libraryAsset 的画布资产节点展示，plan.libraryReferences 引用准确资产版本，提示用稳定素材标签。各操作有版本和幂等检查，但这不是跨工具整体事务；中途失败复用已成功回执继续，不重复建身份或假称整体已经完成。
+
+已有锁定采用保留；入库与放入画布不等于用户采用。图片和原声查看使用客户端真实能力，当前MCP结构化元数据没有自动内嵌声画。不同机器或云沙箱必须先完成正式文件传输，不能把 `/mnt/data` 假称为用户电脑路径，也不将用户素材上传额外网盘绕过限制。
+
+## 验收界限
+
+资源校验说明格式与引用可解析；本机HTTP/stdio测试说明服务契约、文件传输与版本链可运行。二者都不证明客户端会自然选择正确技能、图片符合身份/空间要求、供应商已真实受理或成片质量通过。确切检查结果见[验收记录](verification.md)。
+
+本轮未生成新人物/场景、未提交付费视频或进行Seedance实际声画验收，也未把插件自动安装/启用到当前聊天。真实生图能力、技能选择、媒体展示和四模型效果需在对应客户端及已有授权范围内分别验证。

@@ -7,6 +7,8 @@ import { homePath, type Runtime } from '../server/config.js';
 import { runMcpBridge } from './mcp-bridge.js';
 import { inputs, type Operation } from '../contracts/api.js';
 import { SceneDockClient } from '../client/client.js';
+import { exportPlugin, type LocalConnection } from './plugin.js';
+import { importLocalMedia, exportLocalMedia } from './media.js';
 
 const entry = fileURLToPath(import.meta.url);
 async function runtime(): Promise<Runtime | undefined> {
@@ -87,6 +89,44 @@ async function configureHome() {
 async function main() {
   await configureHome();
   const [command = 'start', ...args] = process.argv.slice(2);
+  const connection = (): LocalConnection => ({
+    // Windows 的 .cmd 需要 shell；插件助手始终使用结构化 spawn 参数。
+    command:
+      process.env.SCENEDOCK_INSTALL_ROOT && process.platform !== 'win32'
+        ? join(process.env.SCENEDOCK_INSTALL_ROOT, 'bin', 'scenedock')
+        : process.execPath,
+    args:
+      process.env.SCENEDOCK_INSTALL_ROOT && process.platform !== 'win32' ? ['mcp'] : [entry, 'mcp'],
+    env: { SCENEDOCK_HOME: homePath() },
+  });
+  if (command === 'plugin-export') {
+    if (args.length !== 1) throw new Error('使用 scenedock plugin-export <新目录>。');
+    console.log(
+      JSON.stringify(
+        await exportPlugin(
+          args[0]!,
+          fileURLToPath(new URL('../skills', import.meta.url)),
+          connection(),
+        ),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+  if (command === 'media-import') {
+    if (args.length !== 1) throw new Error('使用 scenedock media-import <本机绝对文件路径>。');
+    console.log(JSON.stringify(await importLocalMedia(await ensureService(), args[0]!), null, 2));
+    return;
+  }
+  if (command === 'media-export') {
+    if (args.length !== 2)
+      throw new Error('使用 scenedock media-export <媒体ID> <新文件的绝对路径>。');
+    console.log(
+      JSON.stringify(await exportLocalMedia(await ensureService(), args[0]!, args[1]!), null, 2),
+    );
+    return;
+  }
   if (command in inputs) {
     const inputFlag = args.indexOf('--input'),
       inputPath = inputFlag >= 0 ? args[inputFlag + 1] : undefined;
@@ -251,7 +291,7 @@ async function main() {
     return;
   }
   console.log(
-    'SceneDock\n  start [--no-open]   启动本地工作区\n  stop                停止服务\n  status / doctor     查看状态与诊断\n  backup              备份数据库，媒体原件保留原位\n  mcp                 stdio MCP 桥接\n  mcp-config          输出客户端配置\n  update [--bundle 文件] 升级并保留数据',
+    'SceneDock\n  start [--no-open]   启动本地工作区\n  stop                停止服务\n  status / doctor     查看状态与诊断\n  backup              备份数据库，媒体原件保留原位\n  mcp                 stdio MCP 桥接\n  mcp-config          输出客户端配置\n  plugin-export 目录   导出本机插件与创作技能\n  media-import 文件    导入本机媒体\n  media-export ID 文件 取回媒体原件，不覆盖文件\n  update [--bundle 文件] 升级并保留数据',
   );
 }
 async function readStdin() {

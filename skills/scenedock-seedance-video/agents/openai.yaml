@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Seedance 视频提示词'
+  short_description: '按实际 Seedance 版本编写中文提示词并保存映台生成方案'

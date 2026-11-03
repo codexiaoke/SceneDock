@@ -1,0 +1,3 @@
+interface:
+  display_name: '映台操作'
+  short_description: '定位映台作品与画布，按真实选区协作并保存版本和来源'
