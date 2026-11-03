@@ -153,29 +153,73 @@ export class MediaEngine {
       fail('FRAME_RANGE', '抽帧时间超出视频范围。');
     return this.temporary(async (dir) => {
       const path = join(dir, 'frame.png');
-      await run(
-        mediaBinary('ffmpeg'),
-        [
-          '-v',
-          'error',
-          '-nostdin',
-          '-ss',
-          String(at),
-          '-i',
-          this.workspace.files.path(media),
-          '-frames:v',
-          '1',
-          path,
-        ],
-        { timeout: 30000 },
-      );
+      const extract = async (time: number) =>
+        run(
+          mediaBinary('ffmpeg'),
+          [
+            '-y',
+            '-v',
+            'error',
+            '-nostdin',
+            '-ss',
+            String(time),
+            '-i',
+            this.workspace.files.path(media),
+            '-map',
+            '0:v:0',
+            '-frames:v',
+            '1',
+            path,
+          ],
+          { timeout: 30000 },
+        );
+      await extract(at);
+      let actualAt = at;
+      if (!existsSync(path)) {
+        // A valid selection near EOF can lie after the last frame timestamp.
+        // Read bounded tail packet metadata, then seek to that real frame.
+        try {
+          const probe = await run(
+            mediaBinary('ffprobe'),
+            [
+              '-v',
+              'error',
+              '-select_streams',
+              'v:0',
+              '-read_intervals',
+              `${Math.max(0, at - 5)}%`,
+              '-show_entries',
+              'packet=pts_time:stream=start_time',
+              '-of',
+              'json',
+              this.workspace.files.path(media),
+            ],
+            { timeout: 30000, maxBuffer: 4 * 1024 * 1024 },
+          );
+          const raw = JSON.parse(probe.stdout) as {
+            streams?: { start_time?: string }[];
+            packets?: { pts_time?: string }[];
+          };
+          const offset = Number(raw.streams?.[0]?.start_time ?? 0) || 0;
+          const times = (raw.packets ?? [])
+            .map((p) => Number(p.pts_time) - offset)
+            .filter((t) => Number.isFinite(t) && t >= 0 && t <= at + 1e-6);
+          if (!times.length)
+            fail('FRAME_UNAVAILABLE', '这个时间点没有可读取的画面，请选择视频内的其他位置。');
+          actualAt = Math.max(...times);
+          await extract(Math.max(0, actualAt - 1e-6));
+        } catch {
+          fail('FRAME_UNAVAILABLE', '无法读取这个时间点的画面，请选择视频内的其他位置。');
+        }
+      }
+      if (!existsSync(path)) fail('FRAME_UNAVAILABLE', '这个时间点没有可读取的视频帧。');
       return this.importEvidence(
         await readFile(path),
-        `审片帧 ${at}s.png`,
+        `审片帧 ${actualAt}s.png`,
         {
           sourceMediaId: id,
           sourceHash: media.sha256,
-          at,
+          at: actualAt,
           kind: 'frame',
         },
         receipt,

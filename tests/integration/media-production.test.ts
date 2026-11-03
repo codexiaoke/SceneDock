@@ -12,7 +12,7 @@ import { uuid, projectFixture, setup, prepare, submit } from '../helpers/fixture
 import { DeliveryManifest } from '../../src/contracts/api.js';
 const run = promisify(execFile),
   common = { tags: [], references: [] };
-async function video(color = 'red', sound = true) {
+async function video(color = 'red', sound = true, rate = 24) {
   const dir = await mkdtemp(join(tmpdir(), 'scenedock-source-'));
   try {
     const file = join(dir, 'fixture.mp4'),
@@ -23,7 +23,7 @@ async function video(color = 'red', sound = true) {
         '-f',
         'lavfi',
         '-i',
-        `color=c=${color}:size=320x256:rate=24`,
+        `color=c=${color}:size=320x256:rate=${rate}`,
       ];
     if (sound) args.push('-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000');
     args.push('-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p');
@@ -35,6 +35,30 @@ async function video(color = 'red', sound = true) {
     await rm(dir, { recursive: true, force: true });
   }
 }
+test('片尾选择落在最后一帧之后时仍返回真实帧并记录实际来源时间', async (t) => {
+  const f = await setup(t);
+  for (const rate of [24, 1]) {
+    const media = await f.current.workspace.importMedia(
+      await video('red', true, rate),
+      `tail-${rate}.mp4`,
+    );
+    const frame = await f.current.backend.execute('media_frame', {
+      mutationId: uuid(),
+      mediaId: media.id,
+      at: 1.999,
+    });
+    assert.equal(frame.kind, 'image');
+    const provenance = await f.current.backend.execute('media_provenance', { mediaId: frame.id });
+    assert.ok(
+      provenance.sources.some(
+        (s) =>
+          s.kind === 'frame' &&
+          s.sourceMediaId === media.id &&
+          Math.abs(s.at - (2 - 1 / rate)) < 0.001,
+      ),
+    );
+  }
+});
 test('真实媒体回收不重发；候选冻结生成版本，后续编辑与采用分别保存', async (t) => {
   const bytes = await video();
   let submits = 0,
