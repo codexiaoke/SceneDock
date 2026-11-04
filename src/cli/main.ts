@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { homePath, type Runtime } from '../server/config.js';
+import { readRuntime as runtime } from './runtime.js';
 import { runMcpBridge } from './mcp-bridge.js';
 import { inputs, type Operation } from '../contracts/api.js';
 import { SceneDockClient } from '../client/client.js';
@@ -11,26 +12,6 @@ import { exportPlugin, type LocalConnection } from './plugin.js';
 import { importLocalMedia, exportLocalMedia } from './media.js';
 
 const entry = fileURLToPath(import.meta.url);
-async function runtime(): Promise<Runtime | undefined> {
-  try {
-    const value: Runtime = JSON.parse(await readFile(join(homePath(), 'runtime.json'), 'utf8'));
-    if (
-      !Number.isInteger(value.port) ||
-      value.port < 1 ||
-      value.port > 65535 ||
-      !/^[a-f0-9]{64}$/.test(value.token)
-    )
-      return;
-    const response = await fetch(`http://127.0.0.1:${value.port}/health`, {
-      signal: AbortSignal.timeout(1200),
-    });
-    const health = await response.json();
-    if (response.ok && health.app === 'scenedock' && health.instanceId === value.instanceId)
-      return value;
-  } catch {
-    /* 正常的未启动状态。 */
-  }
-}
 export async function ensureService(): Promise<Runtime> {
   const previous = await runtime();
   if (previous) return previous;
@@ -156,7 +137,8 @@ async function main() {
     return;
   }
   if (command === 'mcp') {
-    await runMcpBridge(await ensureService());
+    await ensureService();
+    await runMcpBridge();
     return;
   }
   if (command === 'start') {
