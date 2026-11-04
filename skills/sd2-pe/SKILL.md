@@ -1,6 +1,6 @@
 ---
 name: sd2-pe
-description: 火山官方 sd2-pe 的 SceneDock 适配入口，用于 Seedance 2.0 视频提示编写与返修；Fast/Mini 仅参考其写法，实际响应待验证。
+description: 火山官方 sd2-pe 的 SceneDock 适配入口，用于 Seedance 2.0 视频提示编写与返修；Fast/Mini参考其写法，效果按各自实际验证范围判断。
 ---
 
 # Seedance 2.0 官方指导：SceneDock 接入
