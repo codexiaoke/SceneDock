@@ -26,7 +26,6 @@ async function json(url: string, init: RequestInit = {}) {
   try {
     body = JSON.parse(text);
   } catch {
-    if (response.ok) throw new Error('供应商响应无法识别。');
     body = null;
   }
   return { response, body };
@@ -35,6 +34,31 @@ function endpoint(connection: Connection, path: string) {
   return `${connection.baseUrl.replace(/\/$/, '')}${path}`;
 }
 const RemoteId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+function diagnostic(result: Awaited<ReturnType<typeof json>>, token: string | null) {
+  const field = (value: unknown, max: number) =>
+    typeof value === 'string' &&
+    value.length <= max &&
+    /^[a-zA-Z0-9_.:-]+$/.test(value) &&
+    !(token && value.includes(token))
+      ? value
+      : null;
+  const body = result.body as {
+    error?: { code?: unknown };
+    code?: unknown;
+    request_id?: unknown;
+  } | null;
+  return {
+    httpStatus: result.response.status,
+    code: field(body?.error?.code ?? body?.code, 120),
+    requestId: field(
+      result.response.headers.get('x-request-id') ??
+        result.response.headers.get('request-id') ??
+        result.response.headers.get('x-tt-logid') ??
+        body?.request_id,
+      200,
+    ),
+  };
+}
 export class NetworkProvider implements ProviderClient {
   async check(c: Connection, signal?: AbortSignal) {
     if (c.kind !== 'autodl') fail('PROVIDER_TYPE', '此连接检测仅适用于 AutoDL。');
@@ -161,7 +185,11 @@ export class NetworkProvider implements ProviderClient {
       });
     } catch (error) {
       if (error instanceof SubmitError) throw error;
-      throw new SubmitError(true);
+      throw new SubmitError(true, 'SUBMISSION_REJECTED', {
+        httpStatus: null,
+        code: 'NETWORK_OR_RESPONSE_ERROR',
+        requestId: null,
+      });
     }
     if (!result.response.ok) {
       if (s.kind === 'video') {
@@ -172,16 +200,19 @@ export class NetworkProvider implements ProviderClient {
           404: 'PROVIDER_ENDPOINT_UNAVAILABLE',
         } as const;
         const reason = code[result.response.status as keyof typeof code];
-        if (reason) throw new SubmitError(false, reason);
+        if (reason) throw new SubmitError(false, reason, diagnostic(result, c.token));
       }
       throw new SubmitError(
         result.response.status >= 500 || [408, 429].includes(result.response.status),
+        'SUBMISSION_REJECTED',
+        diagnostic(result, c.token),
       );
     }
-    const id = (result.body as { id?: unknown; prompt_id?: unknown })[
+    const id = (result.body as { id?: unknown; prompt_id?: unknown } | null)?.[
       s.kind === 'video' ? 'id' : 'prompt_id'
     ];
-    if (!RemoteId.safeParse(id).success) throw new SubmitError(true);
+    if (!RemoteId.safeParse(id).success)
+      throw new SubmitError(true, 'SUBMISSION_REJECTED', diagnostic(result, c.token));
     return id as string;
   }
   private bindings = new Map<string, { name: string; nodeId: string; input: string }[]>();

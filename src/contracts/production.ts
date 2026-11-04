@@ -110,6 +110,20 @@ export const Snapshot = z.discriminatedUnion('kind', [
   ComfySnapshot,
   ExportSnapshot,
 ]);
+export const ProviderDiagnostic = z
+  .object({
+    httpStatus: z.number().int().min(100).max(599).nullable(),
+    code: z
+      .string()
+      .regex(/^[a-zA-Z0-9_.:-]{1,120}$/)
+      .nullable(),
+    requestId: z
+      .string()
+      .regex(/^[a-zA-Z0-9_.:-]{1,200}$/)
+      .nullable(),
+  })
+  .strict();
+export type ProviderDiagnosticRecord = z.infer<typeof ProviderDiagnostic>;
 export const Task = z
   .object({
     id: Id,
@@ -134,6 +148,7 @@ export const Task = z
     artifactId: Id.nullable(),
     authorizationId: Id.nullable(),
     failure: z.string().nullable(),
+    providerDiagnostic: ProviderDiagnostic.optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })

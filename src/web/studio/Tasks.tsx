@@ -175,6 +175,16 @@ export function TaskDetails({
           ''
         }
       />
+      {task.providerDiagnostic && (
+        <p className="studio-help">
+          供应商响应：
+          {task.providerDiagnostic.httpStatus === null
+            ? '未收到可识别响应'
+            : `HTTP ${task.providerDiagnostic.httpStatus}`}
+          {task.providerDiagnostic.code && ` · 错误码：${task.providerDiagnostic.code}`}
+          {task.providerDiagnostic.requestId && ` · 请求编号：${task.providerDiagnostic.requestId}`}
+        </p>
+      )}
       {s.kind === 'video' ? (
         <>
           <div className="parameter-strip">

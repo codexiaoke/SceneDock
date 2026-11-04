@@ -188,3 +188,70 @@ test('查询恢复后清除旧失败提示，仍监控同一远端任务而不�
   assert.equal(current.remoteId, 'existing-remote');
   assert.equal(submits, 1);
 });
+
+test('供应商诊断持久保存 HTTP、错误码与请求编号，未知提交重启后不重发且不保存远端正文', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t, new NetworkProvider()),
+    { task } = await prepare(f, canvas.id, plan.id);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let calls = 0;
+  globalThis.fetch = async (_url, options) => {
+    calls++;
+    assert.equal(options?.method, 'POST');
+    return Response.json(
+      { error: { code: 'upstream_timeout', message: 'fake-test-token private upstream body' } },
+      { status: 502, headers: { 'x-request-id': 'req-fixture-502' } },
+    );
+  };
+  await f.current.backend.execute('task_submit', submit(task));
+  await f.current.production.tick();
+  const failed = f.current.production.task(task.id);
+  assert.equal(failed.state, 'reconciling');
+  assert.deepEqual(failed.providerDiagnostic, {
+    httpStatus: 502,
+    code: 'upstream_timeout',
+    requestId: 'req-fixture-502',
+  });
+  assert.equal(JSON.stringify(failed).includes('fake-test-token'), false);
+  assert.equal(JSON.stringify(failed).includes('private upstream body'), false);
+  await f.reopen();
+  await f.current.production.tick();
+  assert.deepEqual(
+    f.current.production.task(task.id).providerDiagnostic,
+    failed.providerDiagnostic,
+  );
+  assert.equal(calls, 1);
+});
+
+test('成功状态但正文无法识别仍待对账，诊断不回显凭证或冒充远端任务号', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t),
+    { task } = await prepare(f, canvas.id, plan.id);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  const client = new NetworkProvider(),
+    connection = { kind: 'autodl' as const, baseUrl: AUTODL, token: 'private-token' };
+  globalThis.fetch = async () =>
+    new Response('unrecognized body private-token', {
+      status: 200,
+      headers: { 'x-request-id': 'req-fixture-200' },
+    });
+  await assert.rejects(client.submit(task, connection, []), (e: unknown) => {
+    assert.ok(e instanceof SubmitError && e.uncertain);
+    assert.deepEqual(e.diagnostic, { httpStatus: 200, code: null, requestId: 'req-fixture-200' });
+    return true;
+  });
+  globalThis.fetch = async () =>
+    Response.json(
+      { error: { code: 'private-token' } },
+      { status: 500, headers: { 'x-request-id': 'req-private-token' } },
+    );
+  await assert.rejects(client.submit(task, connection, []), (e: unknown) => {
+    assert.ok(e instanceof SubmitError && e.uncertain);
+    assert.deepEqual(e.diagnostic, { httpStatus: 500, code: null, requestId: null });
+    return true;
+  });
+});

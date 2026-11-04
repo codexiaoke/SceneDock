@@ -84,3 +84,5 @@ AutoDL 视频和云机请求按原软件已有适配逻辑逐项审查后在 Sce
 提示词可通过 `@[素材名](asset:素材UUID)` 引用已连接的素材。名称内 `\` 与 `]` 分别写成 `\\` 与 `\]`；普通文本、手写 `@图片N` 保持原样。`task_prepare` 按本次实际输入顺序将正式标签转换为 `@图片N（素材名）` 并冻结，缺少对应输入返回 `PROMPT_REFERENCE`，客户端不能自行填写编号跳过检查。图号规则对照 [Seedance 2.0](https://docs.volcengine.com/docs/ark/seedance-2-0?lang=zh) 与 [2.5](https://docs.volcengine.com/docs/ark/seedance-2-5?lang=zh) 官方参考指代说明；尚未据此验收真实供应商出片。ComfyUI 仍只使用原图声明的输入。
 
 macOS arm64 发行构建使用固定并核对发布方 SHA-256 的 [FFmpeg 9.0.2 构建](https://ffmpeg.martin-riedl.de/)，FFprobe 来自锁定的 `@ffprobe-installer/darwin-arm64` 5.0.1（实际 4.4.1）。二进制、版本、许可和来源说明进入发行包；含 nonfree 选项的构建会被打包检查拒绝。Windows/Linux/Intel macOS 需各自构建和真实验收，不能沿用本机结果。
+
+任务响应可包含服务端填写的 `providerDiagnostic={httpStatus,code,requestId}`，用于查询供应商提交失败与未知响应。字段有界且不含原始正文或凭证；旧任务未记录时省略，不能事后以新查询冒充原提交响应。该字段不证明远端是否受理，也不解除未知提交的对账要求。

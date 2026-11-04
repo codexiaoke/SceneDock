@@ -980,6 +980,9 @@ export class Production {
         } catch (error) {
           this.save(t, {
             state: error instanceof SubmitError && !error.uncertain ? 'failed' : 'reconciling',
+            ...(error instanceof SubmitError && error.diagnostic
+              ? { providerDiagnostic: error.diagnostic }
+              : {}),
             failure:
               error instanceof SubmitError && !error.uncertain
                 ? error.failureCode

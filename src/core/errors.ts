@@ -1,4 +1,5 @@
 import type { NodeRecord } from '../contracts/workspace.js';
+import type { ProviderDiagnosticRecord } from '../contracts/production.js';
 
 export class DomainError extends Error {
   constructor(
@@ -19,6 +20,7 @@ export class SubmitError extends Error {
       | 'PROVIDER_ACCESS_DENIED'
       | 'PROVIDER_BALANCE_LOW'
       | 'PROVIDER_ENDPOINT_UNAVAILABLE' = 'SUBMISSION_REJECTED',
+    readonly diagnostic?: ProviderDiagnosticRecord,
   ) {
     super(uncertain ? '提交结果未知，须先对账。' : '供应商拒绝提交。');
   }
