@@ -1,6 +1,6 @@
 # Seedance 2.0 / Fast / Mini：镜头顺序
 
-2026-11-03 重读[2.0官方提示指南](https://docs.volcengine.com/docs/ark/seedance-2-0-prompt-guide?lang=zh)，并以[2.5指南的版本差异](https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide?lang=zh)交叉核对：2.0 使用镜头序号表达顺序，精确秒点不作为可靠控制。Fast / Mini 暂以此为写作起点，尚未取得各自单独导演规范或实片响应结论。
+2026-11-03 重读[2.0官方提示指南](https://docs.volcengine.com/docs/ark/seedance-2-0-prompt-guide?lang=zh)，并以[2.5指南的版本差异](https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide?lang=zh)交叉核对：2.0 使用镜头序号表达顺序，精确秒点不作为可靠控制。Fast / Mini 暂以此为写作起点，未取得各自独立导演规范。2026-11-04 Mini已有单组半写实人物板及无人全景的4秒实片，另有场景/道具参考的双镜头实片；它们不构成完整导演能力验收，Fast仍待实测。
 
 已安装的[官方 sd2-pe 原文](../sd2-pe/references/official-guide.md)按事件与空间复杂度分流：单场景连续事件用路径A的一段；多事件/多机位用路径B的三部分——整体与主体定义、镜头顺序、贯穿的风格约束。原生三部分不是H3字段，也不要求把简单动作硬拆成多镜。
 
