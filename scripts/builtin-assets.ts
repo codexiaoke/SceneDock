@@ -93,6 +93,7 @@ const templates: {
   role: 'character' | 'scene' | 'prop';
   file: string;
   description: string;
+  retired?: boolean;
 }[] = [];
 for (const p of people) {
   const file = `v1-character-${p.key}.png`;
@@ -268,6 +269,254 @@ for (const s of scenes) {
     file,
     description:
       '项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。',
+    retired: true,
+  });
+}
+// 旧图保留原始字节与标识供历史引用；新目录使用独立版本的单幅空间全景。
+function panorama(boxes: Box[]) {
+  const project = ([x, y, z]: number[]) => {
+    const depth = 4.3 - y!;
+    return [640 + (x! * 760) / depth, 315 - ((z! - 1.65) * 760) / depth];
+  };
+  const poly = (vertices: number[][], color: string, opacity = 1) =>
+    `<polygon points="${vertices.map((v) => project(v).join(',')).join(' ')}" fill="${color}" opacity="${opacity}" stroke="#58635c" stroke-opacity=".16" stroke-width="1.3"/>`;
+  const wall = (vertices: number[][], color: string) => poly(vertices, color);
+  const parts = [
+    '<rect width="1280" height="720" fill="#e5e5dc"/>',
+    wall(
+      [
+        [-4, -3, 0],
+        [4, -3, 0],
+        [4, -3, 3],
+        [-4, -3, 3],
+      ],
+      '#e4e7de',
+    ),
+    wall(
+      [
+        [-4, -3, 0],
+        [-4, 4, 0],
+        [-4, 4, 3],
+        [-4, -3, 3],
+      ],
+      '#cbd8d1',
+    ),
+    wall(
+      [
+        [4, -3, 0],
+        [4, 4, 0],
+        [4, 4, 3],
+        [4, -3, 3],
+      ],
+      '#dedfd5',
+    ),
+    wall(
+      [
+        [-4, -3, 3],
+        [4, -3, 3],
+        [4, 4, 3],
+        [-4, 4, 3],
+      ],
+      '#f5f3e9',
+    ),
+    wall(
+      [
+        [-4, -3, 0],
+        [4, -3, 0],
+        [4, 4, 0],
+        [-4, 4, 0],
+      ],
+      '#c3b39a',
+    ),
+  ];
+  for (let x = -4; x <= 4; x++)
+    parts.push(
+      poly(
+        [
+          [x, -3, 0.001],
+          [x + 0.012, -3, 0.001],
+          [x + 0.012, 4, 0.001],
+          [x, 4, 0.001],
+        ],
+        '#a79884',
+      ),
+    );
+  for (let y = -2; y <= 3; y++)
+    parts.push(
+      poly(
+        [
+          [-4, y, 0.002],
+          [4, y, 0.002],
+          [4, y + 0.012, 0.002],
+          [-4, y + 0.012, 0.002],
+        ],
+        '#ae9f8a',
+      ),
+    );
+  // 左墙窗与后墙门：普通机位观察，完整房间墙体，不做撤墙鸟瞰。
+  parts.push(
+    wall(
+      [
+        [-3.99, -2.2, 0.9],
+        [-3.99, 0.8, 0.9],
+        [-3.99, 0.8, 2.5],
+        [-3.99, -2.2, 2.5],
+      ],
+      '#eff4e9',
+    ),
+    wall(
+      [
+        [-3.98, -2.06, 1.04],
+        [-3.98, 0.66, 1.04],
+        [-3.98, 0.66, 2.36],
+        [-3.98, -2.06, 2.36],
+      ],
+      '#a8c8ce',
+    ),
+    wall(
+      [
+        [-3.97, -0.77, 0.99],
+        [-3.97, -0.67, 0.99],
+        [-3.97, -0.67, 2.4],
+        [-3.97, -0.77, 2.4],
+      ],
+      '#eef0e4',
+    ),
+    wall(
+      [
+        [2.6, -2.99, 0],
+        [3.65, -2.99, 0],
+        [3.65, -2.99, 2.4],
+        [2.6, -2.99, 2.4],
+      ],
+      '#a98d6b',
+    ),
+    wall(
+      [
+        [2.66, -2.98, 0.06],
+        [3.59, -2.98, 0.06],
+        [3.59, -2.98, 2.34],
+        [2.66, -2.98, 2.34],
+      ],
+      '#bca27b',
+    ),
+    wall(
+      [
+        [2.78, -2.97, 1],
+        [2.9, -2.97, 1],
+        [2.9, -2.97, 1.06],
+        [2.78, -2.97, 1.06],
+      ],
+      '#68726b',
+    ),
+    poly(
+      [
+        [-3.9, -2.1, 0.01],
+        [-3.9, 0.7, 0.01],
+        [-0.4, 2.3, 0.01],
+        [0.3, 1, 0.01],
+      ],
+      '#f6f0d1',
+      0.28,
+    ),
+  );
+  const faces: { points: number[][]; color: string; depth: number; shade: string | null }[] = [];
+  for (const b of boxes) {
+    const { x, y, z, w, d, h } = b;
+    for (const [points, shade, visible] of [
+      [
+        [
+          [x, y, z + h],
+          [x + w, y, z + h],
+          [x + w, y + d, z + h],
+          [x, y + d, z + h],
+        ],
+        '#ffffff',
+        1.65 > z + h,
+      ],
+      [
+        [
+          [x, y + d, z],
+          [x + w, y + d, z],
+          [x + w, y + d, z + h],
+          [x, y + d, z + h],
+        ],
+        null,
+        true,
+      ],
+      [
+        [
+          [x, y, z],
+          [x, y + d, z],
+          [x, y + d, z + h],
+          [x, y, z + h],
+        ],
+        '#23352f',
+        0 < x,
+      ],
+      [
+        [
+          [x + w, y, z],
+          [x + w, y + d, z],
+          [x + w, y + d, z + h],
+          [x + w, y, z + h],
+        ],
+        '#23352f',
+        0 > x + w,
+      ],
+    ] as [number[][], string | null, boolean][]) {
+      if (!visible) continue;
+      faces.push({
+        points,
+        color: b.color,
+        shade,
+        depth: points.reduce((sum, p) => sum + 4.3 - p[1]!, 0) / points.length,
+      });
+    }
+  }
+  faces.sort((a, b) => b.depth - a.depth);
+  for (const face of faces) {
+    parts.push(poly(face.points, face.color));
+    if (face.shade) parts.push(poly(face.points, face.shade, 0.13));
+  }
+  return svg(parts.join(''), 1280, 720);
+}
+for (const s of scenes) {
+  const file = `v2-scene-${s.key}-panorama.png`;
+  // 新机位朝向后墙，会议室白板移到可见墙面；旧版空间与文件保持原样。
+  const layout =
+    s.key === 'meeting' ? s.boxes.map((b) => (b.h === 1.7 ? { ...b, y: -2.9 } : b)) : s.boxes;
+  const boxes = layout.flatMap((b, index): Box[] => {
+    if (b.z > 0) return [b];
+    const slab = (z: number, h: number, patch: Partial<Box> = {}) => ({ ...b, z, h, ...patch });
+    if (s.key === 'living' && index === 0)
+      return [
+        slab(0.22, 0.3),
+        slab(0.52, 0.36, { d: 0.16 }),
+        slab(0.3, 0.35, { w: 0.15 }),
+        slab(0.3, 0.35, { x: b.x + b.w - 0.15, w: 0.15 }),
+      ];
+    if (b.h > 1.3)
+      return [
+        slab(0, b.h, { w: 0.08 }),
+        slab(0, b.h, { x: b.x + b.w - 0.08, w: 0.08 }),
+        ...[0, 0.55, 1.1, 1.65, 2.15].filter((z) => z < b.h).map((z) => slab(z, 0.05)),
+      ];
+    const top = b.h - 0.07;
+    const legs = [b.x + 0.06, b.x + b.w - 0.12].flatMap((x) =>
+      [b.y + 0.06, b.y + b.d - 0.12].map((y) => ({ ...b, x, y, w: 0.06, d: 0.06, h: top })),
+    );
+    if (b.h === 0.55) return [slab(top, 0.07), ...legs, slab(b.h, 0.45, { d: 0.09 })];
+    return [slab(top, 0.07), ...legs];
+  });
+  await png(file, panorama(boxes));
+  templates.push({
+    key: `v2-scene-${s.key}-panorama`,
+    title: `插画·${s.title}全景`,
+    role: 'scene',
+    file,
+    description:
+      '项目原创矢量插画单幅无人空间全景。普通室内透视，左墙窗、后墙门、家具与可行走区域同处连续视野；不拼格，不是球形全景、灰模动作帧或人物场景合成。',
   });
 }
 const props: [string, string, string][] = [
@@ -542,6 +791,6 @@ await writeFile(
 );
 await writeFile(
   `${root}/README.md`,
-  '# SceneDock 原创内置内容\n\n本目录由 scripts/builtin-assets.ts 生成。图形、人物、空间、道具和合成音频均为本项目编写，没有下载对标平台的封面、样音或模型。资源随本软件安装，版权归项目权利人。\n\n人物板使用独立插画身份；场景板来自同一空间模型的四个无人视角。风格和摄影封面为图形示意，不是生成质量或供应商执行效果的承诺。音频是原创合成WAV，不宣称为真人音色或现场录音。\n',
+  '# SceneDock 原创内置内容\n\n本目录由 scripts/builtin-assets.ts 生成。图形、人物、空间、道具和合成音频均为本项目编写，没有下载对标平台的封面、样音或模型。资源随本软件安装，版权归项目权利人。\n\n人物板使用独立插画身份；当前场景为v2单幅无人空间全景、普通室内透视。v1四视图仅保留原始文件和身份供历史引用，已退出新建素材目录。风格和摄影封面为图形示意，不是生成质量或供应商执行效果的承诺。音频是原创合成WAV，不宣称为真人音色或现场录音。\n',
 );
 console.log({ presets: builtinPresets.length, templates: templates.length, audio: audios.length });

@@ -72,6 +72,7 @@ export class Library {
           .filter(
             (r) =>
               !r.deleted &&
+              !store.durable<{ retired: boolean }>('builtin-retired', r.id)?.retired &&
               ['style', 'audio', 'asset'].includes(r.kind) &&
               (i.projectId === undefined || r.projectId === null || r.projectId === i.projectId),
           )
@@ -273,6 +274,8 @@ export class Library {
       case 'library_template_use': {
         const i = libraryInputs.library_template_use.parse(raw),
           a = this.studio.require(i.asset.id, i.projectId, 'asset', i.asset.revision);
+        if (store.durable<{ retired: boolean }>('builtin-retired', a.id)?.retired)
+          fail('TEMPLATE_RETIRED', '此旧版内置素材已退出新建目录，请选择单幅全景版本。');
         if (a.kind !== 'asset' || !a.data.lookId) fail('LOOK_REQUIRED', '素材缺少身份设定。');
         const l = this.studio.get(a.data.lookId, 'look'),
           s = this.studio.get(l.data.subjectId, 'subject');

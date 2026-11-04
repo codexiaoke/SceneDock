@@ -705,6 +705,7 @@ export class Studio {
           .filter(
             (r) =>
               (i.includeDeleted || !r.deleted) &&
+              !this.store.durable<{ retired: boolean }>('builtin-retired', r.id)?.retired &&
               (!i.kind || r.kind === i.kind) &&
               (i.projectId === undefined || r.projectId === i.projectId || r.id === i.projectId) &&
               (!i.canvasId ||

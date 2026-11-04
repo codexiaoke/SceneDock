@@ -21,6 +21,7 @@ const Manifest = z.object({
       role: z.enum(['character', 'scene', 'prop']),
       file: FileName,
       description: z.string(),
+      retired: z.boolean().default(false),
     }),
   ),
   audios: z.array(
@@ -47,6 +48,7 @@ export async function installBuiltin(studio: Studio, root: string) {
   });
   const time = '2026-11-03T00:00:00.000Z';
   const pending: StudioRecord[] = [];
+  const retired: string[] = [];
   const record = (kind: KindName, key: string, data: unknown) => {
     const id = builtinId(key);
     const value = records[kind].parse({
@@ -100,7 +102,7 @@ export async function installBuiltin(studio: Studio, root: string) {
       description: a.description,
       scope: '',
     });
-    record('asset', a.key, {
+    const assetId = record('asset', a.key, {
       ...common,
       lookId,
       mediaId: await media(a.file),
@@ -110,6 +112,7 @@ export async function installBuiltin(studio: Studio, root: string) {
         { character: 'character-board', scene: 'empty-scene-2x2', prop: 'prop' } as const
       )[a.role],
     });
+    if (a.retired) retired.push(subjectId, lookId, assetId);
   }
   for (const a of manifest.audios)
     record('audio', a.key, {
@@ -128,6 +131,7 @@ export async function installBuiltin(studio: Studio, root: string) {
       studio.validate(r);
       studio.store.saveRecord(r);
     }
+    for (const id of retired) studio.store.saveDurable('builtin-retired', id, { retired: true });
   });
   return manifest;
 }

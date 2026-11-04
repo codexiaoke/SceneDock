@@ -50,28 +50,60 @@
       "title": "插画·会议室空间板",
       "role": "scene",
       "file": "v1-scene-meeting.png",
-      "description": "项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。"
+      "description": "项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。",
+      "retired": true
     },
     {
       "key": "v1-scene-living",
       "title": "插画·客厅空间板",
       "role": "scene",
       "file": "v1-scene-living.png",
-      "description": "项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。"
+      "description": "项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。",
+      "retired": true
     },
     {
       "key": "v1-scene-classroom",
       "title": "插画·教室空间板",
       "role": "scene",
       "file": "v1-scene-classroom.png",
-      "description": "项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。"
+      "description": "项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。",
+      "retired": true
     },
     {
       "key": "v1-scene-studio",
       "title": "插画·书房空间板",
       "role": "scene",
       "file": "v1-scene-studio.png",
-      "description": "项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。"
+      "description": "项目原创矢量插画无人场景。四个视角使用同一组空间与家具坐标，组成静态2×2空间板。没有人物，不是分镜或灰模动作帧。",
+      "retired": true
+    },
+    {
+      "key": "v2-scene-meeting-panorama",
+      "title": "插画·会议室全景",
+      "role": "scene",
+      "file": "v2-scene-meeting-panorama.png",
+      "description": "项目原创矢量插画单幅无人空间全景。普通室内透视，左墙窗、后墙门、家具与可行走区域同处连续视野；不拼格，不是球形全景、灰模动作帧或人物场景合成。"
+    },
+    {
+      "key": "v2-scene-living-panorama",
+      "title": "插画·客厅全景",
+      "role": "scene",
+      "file": "v2-scene-living-panorama.png",
+      "description": "项目原创矢量插画单幅无人空间全景。普通室内透视，左墙窗、后墙门、家具与可行走区域同处连续视野；不拼格，不是球形全景、灰模动作帧或人物场景合成。"
+    },
+    {
+      "key": "v2-scene-classroom-panorama",
+      "title": "插画·教室全景",
+      "role": "scene",
+      "file": "v2-scene-classroom-panorama.png",
+      "description": "项目原创矢量插画单幅无人空间全景。普通室内透视，左墙窗、后墙门、家具与可行走区域同处连续视野；不拼格，不是球形全景、灰模动作帧或人物场景合成。"
+    },
+    {
+      "key": "v2-scene-studio-panorama",
+      "title": "插画·书房全景",
+      "role": "scene",
+      "file": "v2-scene-studio-panorama.png",
+      "description": "项目原创矢量插画单幅无人空间全景。普通室内透视，左墙窗、后墙门、家具与可行走区域同处连续视野；不拼格，不是球形全景、灰模动作帧或人物场景合成。"
     },
     {
       "key": "v1-prop-mug",

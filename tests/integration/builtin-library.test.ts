@@ -2,7 +2,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { AUTODL } from '../../src/contracts/production.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
@@ -13,6 +13,68 @@ const run = promisify(execFile),
   root = resolve('assets/builtin');
 const ref = (r: { id: string; revision: number }) => ({ id: r.id, revision: r.revision });
 const common = { tags: [], references: [] };
+
+test('内置全景升级隐藏旧四格但保留原版与已有副本，重装不覆盖历史', async (t) => {
+  const { f, project, canvas } = await projectFixture(t);
+  const legacy = join(f.home, 'legacy-builtin');
+  await mkdir(legacy);
+  await cp(root, legacy, { recursive: true });
+  const manifest = JSON.parse(await readFile(join(legacy, 'manifest.json'), 'utf8'));
+  manifest.templates = manifest.templates
+    .filter((a: { key: string }) => !a.key.startsWith('v2-scene-'))
+    .map((a: { retired?: boolean }) => {
+      delete a.retired;
+      return a;
+    });
+  await writeFile(join(legacy, 'manifest.json'), JSON.stringify(manifest));
+  await installBuiltin(f.current.studio, legacy);
+  const old = f.current.studio.get(builtinId('v1-scene-meeting'), 'asset');
+  const copy = await f.current.backend.execute('library_template_use', {
+    mutationId: uuid(),
+    asset: ref(old),
+    projectId: project.id,
+    canvasId: canvas.id,
+    title: '旧场景的已用副本',
+  });
+  await installBuiltin(f.current.studio, root);
+  assert.deepEqual(f.current.studio.get(old.id, 'asset'), old);
+  assert.equal(f.current.studio.get(copy.asset.id, 'asset').data.mediaId, old.data.mediaId);
+  const scenes = await f.current.backend.execute('resource_search', {
+    collection: 'builtin',
+    kind: 'asset',
+    role: 'scene',
+  });
+  assert.equal(scenes.total, 4);
+  for (const scene of scenes.items) {
+    assert.ok(scene.title.endsWith('全景'));
+    const row = f.current.studio.get(scene.id, 'asset');
+    assert.ok(row.data.origin?.key?.startsWith('v2-scene-'));
+    const info = await f.current.engine.inspect(row.data.mediaId);
+    assert.equal(info.width, 1280);
+    assert.equal(info.height, 720);
+  }
+  assert.ok(
+    !(await f.current.backend.execute('library_search', { kind: 'asset' })).items.some(
+      (r) => r.id === old.id,
+    ),
+  );
+  await assert.rejects(
+    f.current.backend.execute('library_template_use', {
+      mutationId: uuid(),
+      asset: ref(old),
+      projectId: project.id,
+      title: '不得新增旧模板',
+    }),
+    { code: 'TEMPLATE_RETIRED' },
+  );
+  await f.reopen();
+  await installBuiltin(f.current.studio, root);
+  assert.equal(
+    (await f.current.backend.execute('resource_search', { collection: 'builtin' })).total,
+    146,
+  );
+  assert.deepEqual(f.current.studio.get(old.id, 'asset'), old);
+});
 
 test('真实内置包可分页检索、持久收藏、重启与重复安装；内置内容不能改写', async (t) => {
   const f = await setup(t);
