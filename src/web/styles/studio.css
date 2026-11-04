@@ -68,6 +68,36 @@
   align-items: center;
   gap: 9px;
 }
+.creative-guide-topics {
+  margin-bottom: 20px;
+}
+.creative-guide {
+  display: grid;
+  gap: 20px;
+  max-width: 800px;
+  margin: 0 auto;
+}
+.creative-guide section {
+  border-top: 1px solid #353d2e;
+  padding-top: 18px;
+}
+.creative-guide h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 550;
+}
+.creative-guide p {
+  margin: 0;
+  color: #c1c7b9;
+  font-size: 13px;
+  line-height: 1.9;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .icon-button {
   width: 34px;
   height: 34px;

@@ -12,7 +12,46 @@ import { DatabaseSync } from 'node:sqlite';
 import { SqliteStore } from '../../src/adapters/sqlite/store.js';
 
 import { uuid, setup, projectFixture, parameters, prepare, submit } from '../helpers/fixtures.js';
+import { SceneDockClient } from '../../src/client/client.js';
 const common = { tags: [], references: [] };
+test('创作规范通过正式HTTP与业务入口一致读取，不写入正文、画布、任务或活动', async (t) => {
+  const { f, project, canvas, plan } = await projectFixture(t),
+    b = f.current.backend;
+  const document = await b.execute('document_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: project.id,
+    expectedRevision: 0,
+    data: {
+      ...common,
+      title: '保留用户稿',
+      category: 'script',
+      body: '内景，资料室。\n陈禾：“明早来取。”\n尚未写完。',
+      episodeId: null,
+      sourceUrl: null,
+    },
+  });
+  const snapshot = async () => ({
+    canvas: await b.execute('canvas_read', { canvasId: canvas.id }),
+    document: await b.execute('record_read', { id: document.id }),
+    tasks: await b.execute('task_list', { limit: 100 }),
+    activity: await b.execute('activity_read', { limit: 100 }),
+  });
+  const before = await snapshot();
+  await f.current.app.listen({ host: '127.0.0.1', port: 0 });
+  const address = f.current.app.server.address();
+  assert.ok(address && typeof address !== 'string');
+  const client = new SceneDockClient(`http://127.0.0.1:${address.port}`, 'local-test', 'browser');
+  for (const topic of ['creative', 'video', 'assets'] as const) {
+    const result = await client.call('guide_read', { topic });
+    assert.deepEqual(result, await b.execute('guide_read', { topic }));
+    assert.equal(result.topic, topic);
+    assert.ok(result.text.trim().length > 0);
+  }
+  await assert.rejects(b.execute('guide_read', { topic: '不存在的主题' } as never));
+  assert.deepEqual(await snapshot(), before);
+  assert.equal(before.canvas.nodes.find((n) => n.id === plan.id)!.contentRevision, 1);
+});
 test('资料支持独立草稿、准确版本、类型/归属校验；历史与检索不返回正文', async (t) => {
   const { f, project } = await projectFixture(t),
     b = f.current.backend,

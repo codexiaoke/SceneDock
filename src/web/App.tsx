@@ -43,6 +43,7 @@ import {
   Redo2,
   PanelRightOpen,
   BookOpen,
+  BookOpenText,
   LayoutGrid,
 } from 'lucide-react';
 import { Change, NodePatch } from '../contracts/workspace.js';
@@ -89,6 +90,7 @@ import { Editing } from './studio/Editing.js';
 import { Settings } from './studio/Settings.js';
 import { Series } from './studio/Series.js';
 import { Recycle } from './studio/Recycle.js';
+import { CreativeGuide } from './studio/CreativeGuide.js';
 import { Drawer, ErrorMessage } from './studio/ui.js';
 type SidePanel = { kind: 'production' | 'review' | 'tasks' | 'recycle'; id?: string };
 
@@ -163,6 +165,7 @@ export function App() {
     [panelDirty, setPanelDirty] = useState(false),
     [editingDirty, setEditingDirty] = useState(false),
     [settings, setSettings] = useState(false),
+    [creativeGuide, setCreativeGuide] = useState(false),
     [newCanvasProject, setNewCanvasProject] = useState<string>(),
     [pendingCandidate, setPendingCandidate] = useState<NodeRecord>();
   const [projectFocusId, setProjectFocusId] = useState<string | undefined>(
@@ -1220,6 +1223,14 @@ export function App() {
             )}
             <button
               className="icon-button"
+              data-tooltip="创作规范"
+              aria-label="创作规范"
+              onClick={() => setCreativeGuide(true)}
+            >
+              <BookOpenText size={18} />
+            </button>
+            <button
+              className="icon-button"
               data-tooltip="生成渠道"
               aria-label="生成渠道"
               onClick={() => setSettings(true)}
@@ -1729,6 +1740,7 @@ export function App() {
           />
         )}
         {settings && <Settings onClose={() => setSettings(false)} />}
+        {creativeGuide && <CreativeGuide onClose={() => setCreativeGuide(false)} />}
         {newCanvas && (
           <Modal title="新建画布" onClose={() => setNewCanvas(false)}>
             <Form
