@@ -65,7 +65,7 @@ sh scripts/install.sh --bundle /absolute/path/scenedock-0.5.0-darwin-arm64.tar.g
 
 AutoDL 在“生成渠道”中配置 API Key，保存后可点“测试连接”。检测只读取模型目录验证凭证，不提交生成；目录不一定列出 Seedance，不用它代替视频模型的调用验证。视频节点选定渠道、保存并准备任务后，审阅准确提示、参考图与参数，再明确提交。密钥失效、权限不足、余额不足与提交结果未知分别显示，未知提交不自动重发。
 
-目前未进行真实收费供应商出片、云机控制或目标剪辑软件导入验收；金额报价和远端取消不冒充已支持。导入候选的方案关联不等于真实生成参数，图片用途声明也不代表视觉规范或声画质量通过。系列/季/集、原文改编、场次/镜头导入、持久分组与云机控制暂通过类型化客户端入口使用，尚无专用网页编辑区。网页范围见[前端接入说明](docs/frontend-integration.md)。
+AutoDL Mini已完成少量真实生成，包括一组近真人三维半写实人物板＋无人全景；范围与限制见[实测记录](docs/research/autodl-semi-realistic-trial-2026-11-04.md)。其余模型、云机控制和目标剪辑软件导入仍待分别验收；金额报价和远端取消未标为已支持。Seedance准备和提交前检查图片宽高各300–6000像素、宽高比0.4–2.5，普通导入仍可保存草稿；技术检查不代表视觉质量或人脸资格通过。IP、系列、季集已有网页入口；原文改编、场次/镜头导入、持久分组与云机控制仍主要通过类型化客户端使用。网页范围见[前端接入说明](docs/frontend-integration.md)。
 
 ## MCP 接入
 
@@ -86,7 +86,7 @@ stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。�
 一条命令导出本机 MCP 连接、六项创作技能、两项官方 Seedance 适配技能与本地媒体助手：
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.5"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.12"
 ```
 
 导出目录是独立的本地插件市场，包含 `plugins/scenedock`，支持当前标准清单与 Codex 兼容清单。不修改客户端配置，不打包凭证、作品和媒体，不启动服务；目录已存在时拒绝覆盖。可运行 `codex plugin marketplace add <导出目录>` 和 `codex plugin add scenedock@scenedock-local` 安装启用，再由客户端刷新后使用；更新技能后重新导出并刷新客户端缓存，新会话读取新版。插件不是公开发布包，也未宣称所有宿主都支持文件夹/ZIP直接导入。
