@@ -13,13 +13,13 @@ import { SubmitError } from '../../core/errors.js';
 export { SubmitError } from '../../core/errors.js';
 import type { Connection, PollResult, ProviderClient, CloudClient } from '../../core/ports.js';
 export type { Connection, PollResult, ProviderClient } from '../../core/ports.js';
-async function json(url: string, init: RequestInit = {}) {
+async function json(url: string, init: RequestInit = {}, timeoutMs = 60000) {
   const response = await fetch(url, {
     ...init,
     redirect: 'error',
     signal: init.signal
-      ? AbortSignal.any([init.signal, AbortSignal.timeout(60000)])
-      : AbortSignal.timeout(60000),
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs),
   });
   const text = Buffer.from(await boundedBody(response, 2 * 1024 * 1024)).toString('utf8');
   let body: unknown;
@@ -173,22 +173,37 @@ export class NetworkProvider implements ProviderClient {
       body = { prompt: copy, client_id: task.id, extra_data: { scenedock_task_id: task.id } };
     } else fail('TASK_TYPE', '导出不使用外部供应商。');
     let result: Awaited<ReturnType<typeof json>>;
+    const startedAt = Date.now();
     try {
-      result = await json(url, {
-        signal,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}),
+      result = await json(
+        url,
+        {
+          signal,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}),
+          },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
-      });
+        s.kind === 'video' ? 300000 : 60000,
+      );
     } catch (error) {
       if (error instanceof SubmitError) throw error;
+      const value = error as { name?: string; cause?: { code?: string } };
+      const code =
+        value.name === 'TimeoutError'
+          ? 'HTTP_SUBMISSION_TIMEOUT'
+          : value.name === 'AbortError'
+            ? 'HTTP_SUBMISSION_ABORTED'
+            : value.cause?.code === 'UND_ERR_CONNECT_TIMEOUT'
+              ? 'HTTP_CONNECTION_TIMEOUT'
+              : 'NETWORK_OR_RESPONSE_ERROR';
       throw new SubmitError(true, 'SUBMISSION_REJECTED', {
         httpStatus: null,
-        code: 'NETWORK_OR_RESPONSE_ERROR',
+        code,
         requestId: null,
+        elapsedMs: Math.max(0, Date.now() - startedAt),
       });
     }
     if (!result.response.ok) {
@@ -227,10 +242,14 @@ export class NetworkProvider implements ProviderClient {
   async poll(task: TaskRecord, c: Connection, signal?: AbortSignal): Promise<PollResult> {
     const id = RemoteId.parse(task.remoteId);
     if (task.snapshot.kind === 'video') {
-      const result = await json(`${AUTODL}/${id}`, {
-        signal,
-        headers: { Authorization: `Bearer ${c.token}` },
-      });
+      const result = await json(
+        `${AUTODL}/${id}`,
+        {
+          signal,
+          headers: { Authorization: `Bearer ${c.token}` },
+        },
+        30000,
+      );
       if (!result.response.ok) throw new Error('无法查询远端任务。');
       const body = z
         .object({

@@ -255,3 +255,80 @@ test('成功状态但正文无法识别仍待对账，诊断不回显凭证或�
     return true;
   });
 });
+
+test('AutoDL 慢提交在旧60秒阈值后仍可接收同一远端编号，服务中止仍立即生效', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t),
+    { task } = await prepare(f, canvas.id, plan.id);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException('expired', 'TimeoutError')), ms);
+    return controller.signal;
+  });
+  let requests = 0,
+    captured: AbortSignal | undefined;
+  globalThis.fetch = async (_url, options) => {
+    requests++;
+    captured = options?.signal ?? undefined;
+    return new Promise<Response>((resolve, reject) => {
+      captured?.addEventListener('abort', () => reject(captured?.reason), { once: true });
+      setTimeout(() => resolve(Response.json({ id: 'slow-accepted-remote' })), 90000);
+    });
+  };
+  const client = new NetworkProvider(),
+    connection = { kind: 'autodl' as const, baseUrl: AUTODL, token: 'fixture' };
+  const pending = client.submit(task, connection, []);
+  t.mock.timers.tick(65000);
+  assert.equal(captured?.aborted, false);
+  t.mock.timers.tick(25000);
+  assert.equal(await pending, 'slow-accepted-remote');
+  assert.equal(requests, 1);
+  const stop = new AbortController();
+  const interrupted = client.submit(task, connection, [], undefined, stop.signal);
+  const rejected = assert.rejects(
+    interrupted,
+    (e: unknown) =>
+      e instanceof SubmitError && e.uncertain && e.diagnostic?.code === 'HTTP_SUBMISSION_ABORTED',
+  );
+  stop.abort();
+  await rejected;
+});
+
+test('AutoDL 到提交期限才进入未知，并保留超时种类和实际等待时长', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t),
+    { task } = await prepare(f, canvas.id, plan.id);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException('expired', 'TimeoutError')), ms);
+    return controller.signal;
+  });
+  globalThis.fetch = async (_url, options) =>
+    new Promise<Response>((_resolve, reject) =>
+      options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), {
+        once: true,
+      }),
+    );
+  const pending = new NetworkProvider().submit(
+    task,
+    { kind: 'autodl', baseUrl: AUTODL, token: 'fixture' },
+    [],
+  );
+  const checked = assert.rejects(pending, (e: unknown) => {
+    assert.ok(e instanceof SubmitError && e.uncertain);
+    assert.equal(e.diagnostic?.code, 'HTTP_SUBMISSION_TIMEOUT');
+    assert.equal(e.diagnostic?.httpStatus, null);
+    assert.ok((e.diagnostic?.elapsedMs ?? 0) >= 300000);
+    return true;
+  });
+  t.mock.timers.tick(300001);
+  await checked;
+});

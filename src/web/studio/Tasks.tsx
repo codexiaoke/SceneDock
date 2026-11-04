@@ -183,6 +183,8 @@ export function TaskDetails({
             : `HTTP ${task.providerDiagnostic.httpStatus}`}
           {task.providerDiagnostic.code && ` · 错误码：${task.providerDiagnostic.code}`}
           {task.providerDiagnostic.requestId && ` · 请求编号：${task.providerDiagnostic.requestId}`}
+          {task.providerDiagnostic.elapsedMs !== undefined &&
+            ` · 已等待 ${Math.round(task.providerDiagnostic.elapsedMs / 1000)} 秒`}
         </p>
       )}
       {s.kind === 'video' ? (

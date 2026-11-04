@@ -121,6 +121,7 @@ export const ProviderDiagnostic = z
       .string()
       .regex(/^[a-zA-Z0-9_.:-]{1,200}$/)
       .nullable(),
+    elapsedMs: z.number().int().nonnegative().optional(),
   })
   .strict();
 export type ProviderDiagnosticRecord = z.infer<typeof ProviderDiagnostic>;

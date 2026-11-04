@@ -86,3 +86,5 @@ AutoDL 视频和云机请求按原软件已有适配逻辑逐项审查后在 Sce
 macOS arm64 发行构建使用固定并核对发布方 SHA-256 的 [FFmpeg 9.0.2 构建](https://ffmpeg.martin-riedl.de/)，FFprobe 来自锁定的 `@ffprobe-installer/darwin-arm64` 5.0.1（实际 4.4.1）。二进制、版本、许可和来源说明进入发行包；含 nonfree 选项的构建会被打包检查拒绝。Windows/Linux/Intel macOS 需各自构建和真实验收，不能沿用本机结果。
 
 任务响应可包含服务端填写的 `providerDiagnostic={httpStatus,code,requestId}`，用于查询供应商提交失败与未知响应。字段有界且不含原始正文或凭证；旧任务未记录时省略，不能事后以新查询冒充原提交响应。该字段不证明远端是否受理，也不解除未知提交的对账要求。
+
+AutoDL提交HTTP等待上限300秒、状态查询30秒、鉴权检测15秒；任务先落库并异步执行，关闭页面不打断。服务停止仍取消在途等待并保护未知提交。网络中断诊断可另含elapsedMs，区别HTTP_SUBMISSION_TIMEOUT、HTTP_SUBMISSION_ABORTED、HTTP_CONNECTION_TIMEOUT，不能把超时解释为远端未受理。
