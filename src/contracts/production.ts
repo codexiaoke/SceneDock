@@ -3,7 +3,7 @@ import { Parameters, ComfyValue, MODEL_SPECS } from './generation.js';
 export { Parameters, ComfyValue, MODEL_SPECS } from './generation.js';
 import { z } from 'zod';
 import { Id, Model, CanvasNode, CandidateContent, Media } from './workspace.js';
-import { Ref, Revision, records, WorkflowData } from './studio.js';
+import { Ref, Revision, records, WorkflowData, StoryboardData } from './studio.js';
 export const AUTODL = 'https://www.autodl.art/api/v1/ark/v3/contents/generations/tasks';
 export const Evidence = z.discriminatedUnion('kind', [
   z
@@ -41,14 +41,26 @@ export const Provider = z
 export const Reference = z
   .object({
     asset: Ref,
-    look: Ref,
-    subject: Ref,
+    look: Ref.nullable(),
+    subject: Ref.nullable(),
     mediaId: Id,
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
     // 场景角色使用历史标识以兼容已冻结方案，不表示已验证2×2排版。
-    role: z.enum(['character-board', 'empty-scene-2x2', 'prop']),
+    role: z.enum(['character-board', 'empty-scene-2x2', 'prop', 'storyboard']),
+    storyboard: StoryboardData.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((ref, ctx) => {
+    if (
+      ref.role === 'storyboard'
+        ? !ref.storyboard || ref.look !== null || ref.subject !== null
+        : !ref.look || !ref.subject || !!ref.storyboard
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: '故事板须包含读取信息且不关联身份；独立资产须有准确身份与造型。',
+      });
+  });
 export const VideoSnapshot = z
   .object({
     kind: z.literal('video'),
@@ -258,6 +270,7 @@ export const productionOutputs = {
             modelIds: z.array(z.string()),
             resolutions: z.array(z.string()),
             maxImages: z.number().int(),
+            storyboardReference: z.boolean().optional(),
             minSeconds: z.literal(4),
             maxSeconds: z.literal(15),
             liveVerified: z.literal(false),

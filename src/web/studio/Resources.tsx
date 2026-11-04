@@ -991,7 +991,7 @@ export function ResourceLibrary({
   onTemplate: (a: RecordOf<'asset'>, title: string) => Promise<void>;
   onUpdated: (node: NodeRecord) => void;
 }) {
-  const [personal, setPersonal] = useState(false),
+  const [personal, setPersonal] = useState<boolean | 'storyboard'>(false),
     [selected, setSelected] = useState<Resource>(),
     [importing, setImporting] = useState(false),
     [editingAudio, setEditingAudio] = useState<RecordOf<'audio'>>(),
@@ -1047,7 +1047,11 @@ export function ResourceLibrary({
             资源库
           </button>
         </div>
-        <PersonalLibrary project={project} onPlace={onPlace} />
+        <PersonalLibrary
+          project={project}
+          onPlace={onPlace}
+          initialTab={personal === 'storyboard' ? 'storyboard' : undefined}
+        />
       </>
     );
   const back = () => setSelected(undefined);
@@ -1056,6 +1060,9 @@ export function ResourceLibrary({
       <header className="page-heading">
         <h1>素材与风格</h1>
         <div className="row-buttons">
+          <button className="secondary" onClick={() => setPersonal('storyboard')}>
+            故事板
+          </button>
           <button className="secondary" onClick={() => setImporting(true)}>
             <Music2 size={16} />
             导入声音

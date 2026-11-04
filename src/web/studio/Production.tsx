@@ -361,6 +361,9 @@ function PlanEditor({
                       <strong>{asset?.data.title ?? '正在读取参考…'}</strong>
                       <small>
                         参考 {i + 1} · 版本 {ref.revision}
+                        {asset?.data.storyboard
+                          ? ` · 故事板 ${asset.data.storyboard.panelCount}格`
+                          : ''}
                       </small>
                     </div>
                     <div className="reference-controls">

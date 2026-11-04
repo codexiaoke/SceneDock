@@ -1,21 +1,21 @@
 # 客户端插件与创作技能
 
-日期：2026-11-03；仓库/发行包与插件技能资源版本：0.5.4。
+日期：2026-11-03；仓库/发行包与插件技能资源版本：0.5.5。
 
-本轮只更新已启用的插件资源，正在运行的0.5.2主服务保持不重启；业务契约未改变，当前会话连接继续可用。
+本轮同步升级本机主服务与插件到0.5.5，增加2.5故事板用途和冻结信息。旧图片与任务版本保持兼容；新版MCP定义随插件加载。
 
 ## 使用方式
 
 已安装 SceneDock 后，一条命令导出独立本地市场目录：
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.4"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.5"
 ```
 
 使用当前支持本地市场的 Codex 客户端添加该目录，例如已核对当前本机 CLI 提供：
 
 ```sh
-codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.4"
+codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.5"
 codex plugin add scenedock@scenedock-local
 ```
 
@@ -73,7 +73,7 @@ codex plugin add scenedock@scenedock-local
 - 官方2.0拆人物板、合景及参考音视频建议不覆盖本项目约束。2.0多视图风险与2.5支持情况分别报告；当前AutoDL仍只有文本或独立图片。上游编辑/延长、关键帧、白模和全模态写法不等于接口已接入。
 - 只给真正上传的素材编号，未选本机库资产不为列排除项额外上传。参数单独保存，默认tempo=1.5x准备时只表达一次；具体节奏要求优先。保存/准备不提交付费生成。
 
-详细取舍见[官方技能适配](../skills/_shared/seedance-official.md)。本轮源码同时修正导入窗口与服务指导中的场景文字；运行中的0.5.2仍使用旧文案，本轮仅安装新版插件，不冒称网页已加载新构建。
+详细取舍见[官方技能适配](../skills/_shared/seedance-official.md)。本轮将2.5故事板接入素材库、画布、提示标签、冻结快照和AutoDL图片请求链；按[故事板规范](../skills/scenedock-visual-assets/references/storyboards.md)记录panelCount与readingOrder，不建立虚假人物身份。服务通过普通reference_image传送整图；真实供应商受理与声画效果另行验收。
 
 模型写法、素材要求、可用工具和证据分别有一份共享源，详见[素材规范](../skills/_shared/reference-assets.md)、[当前适配](../skills/_shared/seedance.md)、[核对记录](../skills/_shared/seedance-sources.md)。
 

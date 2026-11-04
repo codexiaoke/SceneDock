@@ -54,6 +54,17 @@ export const LookData = z
     origin: LibraryOrigin.optional(),
   })
   .strict();
+export const StoryboardData = z
+  .object({
+    panelCount: z
+      .number()
+      .int()
+      .min(2)
+      .max(100)
+      .describe('实际宫格数；官方建议少于15格，100为本机记录边界而非效果保证。'),
+    readingOrder: z.string().trim().min(1).max(500),
+  })
+  .strict();
 export const AssetData = z
   .object({
     ...Common,
@@ -62,7 +73,14 @@ export const AssetData = z
     source: ShortText,
     parentAssetId: Id.nullable(),
     // empty-scene-2x2 保留旧协议标识，表示无人场景用途；新制作默认单幅全景。
-    videoReference: z.enum(['character-board', 'empty-scene-2x2', 'prop', 'ineligible']),
+    videoReference: z.enum([
+      'character-board',
+      'empty-scene-2x2',
+      'prop',
+      'storyboard',
+      'ineligible',
+    ]),
+    storyboard: StoryboardData.optional(),
     origin: LibraryOrigin.optional(),
   })
   .strict();

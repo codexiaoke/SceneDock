@@ -112,7 +112,11 @@ export class ProjectArchive {
     for (const t of tasks)
       if (t.snapshot.kind !== 'export')
         for (const ref of t.snapshot.references)
-          for (const id of [ref.asset.id, ref.look.id, ref.subject.id]) {
+          for (const id of [
+            ref.asset.id,
+            ...(ref.look ? [ref.look.id] : []),
+            ...(ref.subject ? [ref.subject.id] : []),
+          ]) {
             const r = this.store.record(id);
             if (!r) fail('ARCHIVE_REFERENCE', '任务引用资料缺失。');
             chosen.set(id, r);

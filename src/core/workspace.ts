@@ -110,6 +110,8 @@ export class Workspace {
       const ref = requireRecord(content.libraryAsset.id, content.libraryAsset.revision, 'asset');
       if (ref.kind !== 'asset' || ref.data.mediaId !== content.mediaId)
         throw new DomainError('MEDIA_MISMATCH', '画布图片与素材库文件不一致。');
+      if ((ref.data.videoReference === 'storyboard') !== (content.role === 'storyboard'))
+        throw new DomainError('REFERENCE_ROLE', '故事板画布用途须与正式素材一致。');
     }
     if (existing && content.kind !== existing.content.kind)
       throw new DomainError('NODE_TYPE', '节点类型不能通过编辑改变。');

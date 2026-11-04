@@ -3183,3 +3183,18 @@ input[type='checkbox'] {
   color: var(--muted);
   font-size: 11px;
 }
+
+.storyboard-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.storyboard-grid .asset-frame {
+  aspect-ratio: 16/9;
+}
+.storyboard-grid .asset-card > small {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.storyboard-grid .page-heading-actions {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}

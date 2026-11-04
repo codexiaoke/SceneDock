@@ -4,13 +4,15 @@
 
 沿用用户已选的模型和方案；新方案从 `generation_catalog` 读取准确 model / modelIds / resolutions / maxImages / minSeconds / maxSeconds，从 `provider_list` 取得实际渠道。当前四个 model 枚举为 `seedance-2.0`、`seedance-fast`、`seedance-mini`、`seedance-2.5`。有的2.5供应商 ID 含非 ASCII 连字符，直接复制目录的真实值，不手打近似拼写。
 
-当前 AutoDL 适配只有文本或文本＋独立图片，参数为 model、modelId、duration、resolution、ratio、audio、watermark；时长4–15整数秒，按动作和对白选，不默认15。官方支持的音频/视频参考、首尾帧、编辑/延长、动态宽高、故事板、MOV 等不能据此当作当前适配能力；图片输入仍限[SceneDock 素材规范](reference-assets.md)。音频库是后期编排和方法资源，不能偷偷加入 API 音频参考槽。
+当前 AutoDL 适配支持文本或文本＋独立图片；Seedance 2.5另开放多宫格故事板参考，仍通过普通reference_image输入，参数为 model、modelId、duration、resolution、ratio、audio、watermark；时长4–15整数秒，按动作和对白选，不默认15。官方支持的音频/视频参考、首尾帧、编辑/延长、动态宽高、MOV 等不能据此当作当前适配能力；图片输入仍限[SceneDock 素材规范](reference-assets.md)。音频库是后期编排和方法资源，不能偷偷加入 API 音频参考槽。
 
 ComfyUI 仅用用户提供的原始 API 图和已声明绑定，使用 `workflow_register` / `comfy_prepare`，不搭建或转换工作流，不向 Seedance 文本 API 要求先开云机或提供图。
 
 ## 稳定素材标签和准确编号
 
 plan 的 `referenceNodeIds` 可引用实际画布资产节点，`libraryReferences` 可直接引用正式资产版本。保存提示使用 `@[姓名或用途](asset:真实资产UUID)`，解析基于资产 ID，不基于人名文本。`task_prepare.references` 是有序资产 Ref；按方案实际使用去重，不能丢掉已写进提示的素材。服务检查来源、所属、角色、版本、真实文件、摘要重复及数量。
+
+故事板与独立素材可混合排序，`generation_catalog.models[].storyboardReference`说明本机适配是否开放，liveVerified仍表示是否真实出片。故事板不绑定人物/造型，以look=null、subject=null和准确storyboard元数据冻结；准备时将读取顺序与职责追加到正文，模板不代写剧情。旧任务快照不追改。
 
 准备后 `snapshot.references[0]` 才是最终第1张，依序转换为 `@图片1（标签）` 等。**一张人物多视图板或单幅场景全景各占一张图片**，板内视角不额外占槽，也不意味着多个镜头。镜头编号、人物身份、资产 UUID 和输入图片编号分别表达。存在绑定 voice 的人物时，服务会把准确版本的声音描述加入冻结正文；这不是实际音色克隆。
 

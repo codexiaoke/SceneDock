@@ -244,7 +244,7 @@ test('素材模板建立独立身份，归档复用准确的内置依赖，不�
     task.snapshot.kind === 'video' &&
       task.snapshot.prompt.includes('新人物（@图片1）的声音：采用清晰、自然的青年男声'),
   );
-  assert.ok(task.snapshot.references[0]!.subject.revision === subject.revision);
+  assert.ok(task.snapshot.references[0]!.subject!.revision === subject.revision);
   await b.execute('subject_save', {
     mutationId: uuid(),
     id: subject.id,

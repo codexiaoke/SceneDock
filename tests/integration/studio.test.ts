@@ -539,7 +539,7 @@ test('冻结身份/造型版本与全局素材归档；重复图片由服务拒�
     data: { ...look.data, title: '后来的名称' },
   });
   assert.ok(task.snapshot.kind === 'video');
-  assert.equal(task.snapshot.references[0]!.look.revision, 1);
+  assert.equal(task.snapshot.references[0]!.look!.revision, 1);
   await b.execute('task_submit', submit(task));
   await assert.rejects(
     b.execute('recycle_remove', { mutationId: uuid(), targets: [{ id: asset.id, revision: 1 }] }),

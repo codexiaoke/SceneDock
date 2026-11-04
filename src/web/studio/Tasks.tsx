@@ -201,7 +201,9 @@ export function TaskDetails({
                         ? '人物设定板'
                         : r.role === 'prop'
                           ? '独立道具'
-                          : '无人场景板'}
+                          : r.role === 'storyboard'
+                            ? `故事板 · ${r.storyboard?.panelCount}格 · ${r.storyboard?.readingOrder}`
+                            : '无人场景板'}
                     </figcaption>
                   </figure>
                 ))}

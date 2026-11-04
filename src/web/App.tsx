@@ -123,7 +123,7 @@ export function App() {
   const [importing, setImporting] = useState<'image' | 'video' | null>(null),
     [importPosition, setImportPosition] = useState<CanvasPoint>(),
     [file, setFile] = useState<File>(),
-    [role, setRole] = useState<'character' | 'scene' | 'prop'>('character'),
+    [role, setRole] = useState<'character' | 'scene' | 'prop' | 'storyboard'>('character'),
     [targetPlan, setTargetPlan] = useState('');
   const [history, setHistory] = useState<{ node: NodeRecord; entries: HistoryRecord[] }>(),
     [compare, setCompare] = useState(false);
@@ -696,12 +696,14 @@ export function App() {
         continue;
       const asset = await api.call('record_read', ref);
       if (asset.kind !== 'asset') throw new Error('参考素材类型不符。');
-      let role: 'character' | 'scene' | 'prop' =
+      let role: 'character' | 'scene' | 'prop' | 'storyboard' =
         asset.data.videoReference === 'character-board'
           ? 'character'
           : asset.data.videoReference === 'empty-scene-2x2'
             ? 'scene'
-            : 'prop';
+            : asset.data.videoReference === 'storyboard'
+              ? 'storyboard'
+              : 'prop';
       if (asset.data.videoReference === 'ineligible' && asset.data.lookId) {
         const look = await api.call('record_read', { id: asset.data.lookId });
         if (look.kind === 'look') {
@@ -1041,7 +1043,8 @@ export function App() {
       throw Error('请先打开这个作品的制作画布，再放入素材。');
     if (focusedEpisode && !focusedEpisode.data.canvasIds?.includes(snapshot.canvas.id))
       throw Error('请先打开本集画布，再放入素材，避免加入其他分集。');
-    let role: 'character' | 'scene' | 'prop' = 'prop';
+    let role: 'character' | 'scene' | 'prop' | 'storyboard' =
+      asset.data.videoReference === 'storyboard' ? 'storyboard' : 'prop';
     if (asset.data.lookId) {
       const look = await api.call('record_read', { id: asset.data.lookId });
       if (look.kind === 'look') {
@@ -1862,6 +1865,7 @@ export function App() {
                       <SelectOption value="character">人物设定</SelectOption>
                       <SelectOption value="scene">无人场景</SelectOption>
                       <SelectOption value="prop">独立道具</SelectOption>
+                      <SelectOption value="storyboard">故事板</SelectOption>
                     </Select>
                   </label>
                 </>

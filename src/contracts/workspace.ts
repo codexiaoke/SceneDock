@@ -24,7 +24,7 @@ export const AssetContent = z
     kind: z.literal('asset'),
     title: Title,
     mediaId: Id,
-    role: z.enum(['character', 'scene', 'prop']),
+    role: z.enum(['character', 'scene', 'prop', 'storyboard']),
     libraryAsset: Ref.optional(),
   })
   .strict();

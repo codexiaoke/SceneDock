@@ -285,7 +285,12 @@ export class Studio {
       case 'asset': {
         if (this.store.media(row.data.mediaId)?.kind !== 'image')
           fail('MEDIA_TYPE', '资产候选需要图片。');
-        if (row.data.lookId) {
+        if (row.data.videoReference === 'storyboard') {
+          if (row.data.lookId) fail('REFERENCE_ROLE', '故事板不关联人物、场景或道具造型。');
+          if (!row.data.storyboard) fail('STORYBOARD_REQUIRED', '请填写宫格数量和读取顺序。');
+        } else if (row.data.storyboard) {
+          fail('REFERENCE_ROLE', '故事板信息只用于故事板参考。');
+        } else if (row.data.lookId) {
           const look = this.get(row.data.lookId, 'look'),
             subject = this.get(look.data.subjectId, 'subject');
           const allowed = { character: 'character-board', scene: 'empty-scene-2x2', prop: 'prop' };
@@ -805,7 +810,11 @@ export class Studio {
                 ? [s.sequence.id]
                 : [
                     ...(s.kind === 'comfy' ? [s.workflow.id] : []),
-                    ...s.references.flatMap((r) => [r.asset.id, r.look.id, r.subject.id]),
+                    ...s.references.flatMap((r) => [
+                      r.asset.id,
+                      ...(r.look ? [r.look.id] : []),
+                      ...(r.subject ? [r.subject.id] : []),
+                    ]),
                   ];
           if (used.some((id) => ids.has(id)))
             fail('TASK_IN_USE', '活动或未知提交仍引用这些资料，请先处理任务状态。', 409);
@@ -1011,9 +1020,9 @@ const guides = {
   creative:
     '故事、剧本、导演判断由用户或外部客户端完成。允许不完整草稿。研究说明来源；改编保存准确原文版本和字符范围。',
   assets:
-    '用 resource_search 按类别、来源、标签或收藏有界检索，目标明确后 record_read。preset_apply 核对声明参数并插入正文，不生成；被改写的文字须保留或明确追加。内置素材用 library_template_use 建立独立身份与造型副本。人物参考为左侧大脸、右侧正侧背完整全身；场景默认单幅无人空间全景，按实际需要补独立角度，保持布局与光线；道具独立。场景角色 empty-scene-2x2 是兼容旧协议的历史标识，不证明排版或视觉通过；既有四格资产保留原版，不强制新图拼格。视觉规范须真实审看。人物 voice 是音色描述的准确 style 引用，不是供应商音色ID。',
+    '用 resource_search 按类别、来源、标签或收藏有界检索，目标明确后 record_read。preset_apply 核对声明参数并插入正文，不生成；被改写的文字须保留或明确追加。内置素材用 library_template_use 建立独立身份与造型副本。人物参考为左侧大脸、右侧正侧背完整全身；场景默认单幅无人空间全景，按实际需要补独立角度，保持布局与光线；道具独立。场景角色 empty-scene-2x2 是兼容旧协议的历史标识，不证明排版或视觉通过；既有四格资产保留原版，不强制新图拼格。Seedance 2.5可用多宫格故事板：asset的videoReference=storyboard、lookId=null，storyboard记录panelCount与readingOrder；无须建立人物身份。建议少于15格，提供镜头顺序与大致构图，不保证逐格复刻。视觉规范须真实审看。人物 voice 是音色描述的准确 style 引用，不是供应商音色ID。',
   video:
-    '先准备冻结快照，再明确授权提交。单段4–15秒；默认1.5×整体动作与对白节奏，用户明确要求优先。未知提交先对账，不另建付费任务。人物场景合成、分镜、首尾帧或视频抽帧不得用作视频图片输入。',
+    '先准备冻结快照，再明确授权提交。单段4–15秒；默认1.5×整体动作与对白节奏，用户明确要求优先。未知提交先对账，不另建付费任务。2.5允许已登记的多宫格故事板；单幅人物场景合成、独立关键帧和视频抽帧不得伪装为其他参考。',
   review:
     '记录准确候选和文件摘要、时间点及真实观察。生成成功不代表质量通过。返修后逐项记录解决、仍存在、不确定或未检查；采用单独保存。',
   editing:

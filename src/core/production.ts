@@ -47,11 +47,12 @@ export class Production {
   }
   private checkPresetModels(
     uses: { preset: { id: string; revision: number } }[],
-    references: { subject: { id: string; revision: number } }[],
+    references: { subject: { id: string; revision: number } | null }[],
     model: z.infer<typeof import('../contracts/workspace.js').Model>,
   ) {
     const presets = uses.map((u) => u.preset);
     for (const r of references) {
+      if (!r.subject) continue;
       const subject = this.studio.get(r.subject.id, 'subject', r.subject.revision);
       if (subject.data.voice) presets.push(subject.data.voice);
     }
@@ -61,10 +62,7 @@ export class Production {
         fail('PRESET_MODEL', '所选预设不适用于此模型。');
     }
   }
-  private prompt(
-    text: string,
-    references: { asset: { id: string }; subject?: { id: string; revision: number } }[],
-  ) {
+  private prompt(text: string, references: z.infer<typeof Reference>[]) {
     try {
       const body = resolvePromptMentions(
         text,
@@ -87,7 +85,14 @@ export class Production {
             );
           }
         }
-      return [body, ...voices].join('\n\n');
+      const boards = references.flatMap((r, index) =>
+        r.role === 'storyboard' && r.storyboard
+          ? [
+              `故事板 @图片${index + 1}：共${r.storyboard.panelCount}格；读取顺序：${r.storyboard.readingOrder}。仅提供镜头顺序、剧情关系与大致构图，不继承线稿画风、标注文字或占位人物。动作、运镜、最终人物及风格按本提示正文与对应独立素材表达；每格细节不要求逐一复刻。`,
+            ]
+          : [],
+      );
+      return [body, ...boards, ...voices].join('\n\n');
     } catch (error) {
       if (error instanceof PromptReferenceError) fail('PROMPT_REFERENCE', error.message);
       throw error;
@@ -282,21 +287,43 @@ export class Production {
       this.studio.require(ref.id, owner?.id ?? null, 'asset', ref.revision);
       if (asset.data.videoReference === 'ineligible')
         fail('REFERENCE_INELIGIBLE', '该素材用途不允许作为视频图片输入。');
-      if (!asset.data.lookId) fail('LOOK_REQUIRED', '图片参考缺少造型身份。');
       const previous = frozen?.[values.length];
-      if (previous && previous.look.id !== asset.data.lookId)
-        fail('SNAPSHOT_REFERENCE', '冻结造型与素材不符。');
-      const look = this.studio.get(asset.data.lookId, 'look', previous?.look.revision);
-      if (previous && previous.subject.id !== look.data.subjectId)
-        fail('SNAPSHOT_REFERENCE', '冻结身份与造型不符。');
-      const subject = this.studio.get(look.data.subjectId, 'subject', previous?.subject.revision);
-      this.studio.require(look.id, owner?.id ?? null, 'look', look.revision);
-      this.studio.require(subject.id, owner?.id ?? null, 'subject', subject.revision);
-      if (
-        asset.data.videoReference !==
-        { character: 'character-board', scene: 'empty-scene-2x2', prop: 'prop' }[subject.data.role]
-      )
-        fail('REFERENCE_ROLE', '冻结身份与参考用途不符。');
+      let lookRef: { id: string; revision: number } | null = null;
+      let subjectRef: { id: string; revision: number } | null = null;
+      if (asset.data.videoReference === 'storyboard') {
+        if (asset.data.lookId || !asset.data.storyboard)
+          fail('STORYBOARD_REQUIRED', '故事板须有宫格数量、读取顺序，且不关联造型。');
+        if (
+          previous &&
+          (previous.look ||
+            previous.subject ||
+            hash(previous.storyboard) !== hash(asset.data.storyboard))
+        )
+          fail('SNAPSHOT_REFERENCE', '冻结故事板信息与素材不符。');
+      } else {
+        if (!asset.data.lookId) fail('LOOK_REQUIRED', '图片参考缺少造型身份。');
+        if (previous && previous.look?.id !== asset.data.lookId)
+          fail('SNAPSHOT_REFERENCE', '冻结造型与素材不符。');
+        const look = this.studio.get(asset.data.lookId, 'look', previous?.look?.revision);
+        if (previous && previous.subject?.id !== look.data.subjectId)
+          fail('SNAPSHOT_REFERENCE', '冻结身份与造型不符。');
+        const subject = this.studio.get(
+          look.data.subjectId,
+          'subject',
+          previous?.subject?.revision,
+        );
+        this.studio.require(look.id, owner?.id ?? null, 'look', look.revision);
+        this.studio.require(subject.id, owner?.id ?? null, 'subject', subject.revision);
+        if (
+          asset.data.videoReference !==
+          { character: 'character-board', scene: 'empty-scene-2x2', prop: 'prop' }[
+            subject.data.role
+          ]
+        )
+          fail('REFERENCE_ROLE', '冻结身份与参考用途不符。');
+        lookRef = { id: look.id, revision: look.revision };
+        subjectRef = { id: subject.id, revision: subject.revision };
+      }
       const media = await this.engine.verified(asset.data.mediaId);
       if (media.kind !== 'image') fail('REFERENCE_TYPE', '视频图片参考须是独立图片。');
       if (this.store.durable('evidence', media.id))
@@ -306,8 +333,9 @@ export class Production {
       values.push(
         Reference.parse({
           asset: ref,
-          look: { id: look.id, revision: look.revision },
-          subject: { id: subject.id, revision: subject.revision },
+          look: lookRef,
+          subject: subjectRef,
+          ...(asset.data.storyboard ? { storyboard: asset.data.storyboard } : {}),
           mediaId: media.id,
           sha256: media.sha256,
           role: asset.data.videoReference,
@@ -374,6 +402,7 @@ export class Production {
             minSeconds: 4,
             maxSeconds: 15,
             liveVerified: false,
+            storyboardReference: s.model === 'seedance-2.5',
           })),
           remoteCancel: false,
           reliableQuote: false,
@@ -444,6 +473,14 @@ export class Production {
         if (i.references.length > spec.maxImages)
           fail('REFERENCE_LIMIT', '超出该版本的图片参考数量上限。');
         const references = await this.references(i.references, i.canvasId);
+        if (
+          references.some((r) => r.role === 'storyboard') &&
+          i.parameters.model !== 'seedance-2.5'
+        )
+          fail(
+            'STORYBOARD_MODEL',
+            '故事板参考当前适用于 Seedance 2.5，请保留素材并选择已适配版本。',
+          );
         this.checkPresetModels(plan.content.presetUses ?? [], references, i.parameters.model);
         const prompt = this.prompt(plan.content.prompt, references);
         this.plan(i.canvasId, i.plan); // 文件校验期间可能有人编辑。
@@ -493,6 +530,8 @@ export class Production {
             fail('WORKFLOW_INPUT', '输入名称或类型不匹配。');
         const refs = i.values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
           references = await this.references(refs, i.canvasId);
+        if (references.some((r) => r.role === 'storyboard'))
+          fail('STORYBOARD_MODEL', '故事板参考当前只接入 Seedance 2.5。');
         this.plan(i.canvasId, i.plan);
         return this.commit(name, i, () =>
           this.create({

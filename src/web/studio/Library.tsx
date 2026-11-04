@@ -1,5 +1,5 @@
 import { Select, SelectOption } from '../components/Select.js';
-import { Checkbox, FileInput, Form } from '../components/Inputs.js';
+import { Checkbox, FileInput, Form, NumberInput } from '../components/Inputs.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -42,19 +42,29 @@ export function AssetImport({
   subject,
   look,
   sourceNode,
+  initialRole,
   onSaved,
   onClose,
 }: {
   projectId: string | null;
   subject?: RecordOf<'subject'>;
   look?: RecordOf<'look'>;
-  sourceNode?: { mediaId: string; title: string; role: 'character' | 'scene' | 'prop' };
+  sourceNode?: {
+    mediaId: string;
+    title: string;
+    role: 'character' | 'scene' | 'prop' | 'storyboard';
+  };
+  initialRole?: 'storyboard';
   onSaved: (asset: RecordOf<'asset'>) => void | Promise<void>;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(sourceNode?.title ?? ''),
     [file, setFile] = useState<File>(),
-    [role, setRole] = useState(subject?.data.role ?? sourceNode?.role ?? 'character'),
+    [role, setRole] = useState(
+      subject?.data.role ?? sourceNode?.role ?? initialRole ?? 'character',
+    ),
+    [panelCount, setPanelCount] = useState(''),
+    [readingOrder, setReadingOrder] = useState('从左到右、从上到下'),
     [description, setDescription] = useState(''),
     [lookTitle, setLookTitle] = useState('默认设定'),
     [eligible, setEligible] = useState(false),
@@ -71,6 +81,7 @@ export function AssetImport({
     character: '左侧脸部大特写，右侧正、侧、背完整全身三视图',
     scene: '单幅无人空间全景，需要时补充独立角度',
     prop: '单独展示的道具，不混入人物或分镜',
+    storyboard: '提供镜头顺序与大致构图，用于 Seedance 2.5',
   };
   return (
     <FormDialog
@@ -81,7 +92,10 @@ export function AssetImport({
         title !== (sourceNode?.title ?? '') ||
         !!description ||
         eligible ||
-        lookTitle !== '默认设定'
+        lookTitle !== '默认设定' ||
+        !!panelCount ||
+        readingOrder !== '从左到右、从上到下' ||
+        role !== (subject?.data.role ?? sourceNode?.role ?? initialRole ?? 'character')
       }
       onClose={onClose}
     >
@@ -96,43 +110,58 @@ export function AssetImport({
               if (media.kind !== 'image') throw new Error('此用途需要独立图片。');
               mediaId = media.id;
             }
-            const s =
-              subject ??
-              (await api.call('subject_save', {
-                mutationId: ids.current.subjectMutation,
-                id: ids.current.subject,
-                projectId,
-                expectedRevision: 0,
-                data: { ...common, title: title.trim(), role, description },
-              }));
-            const l =
-              look ??
-              (await api.call('look_save', {
-                mutationId: ids.current.lookMutation,
-                id: ids.current.look,
-                projectId: s.projectId,
-                expectedRevision: 0,
-                data: { ...common, title: lookTitle, subjectId: s.id, description: '', scope: '' },
-              }));
+            let savedLook = look;
+            if (role !== 'storyboard') {
+              const s =
+                subject ??
+                (await api.call('subject_save', {
+                  mutationId: ids.current.subjectMutation,
+                  id: ids.current.subject,
+                  projectId,
+                  expectedRevision: 0,
+                  data: { ...common, title: title.trim(), role, description },
+                }));
+              savedLook =
+                look ??
+                (await api.call('look_save', {
+                  mutationId: ids.current.lookMutation,
+                  id: ids.current.look,
+                  projectId: s.projectId,
+                  expectedRevision: 0,
+                  data: {
+                    ...common,
+                    title: lookTitle,
+                    subjectId: s.id,
+                    description: '',
+                    scope: '',
+                  },
+                }));
+            }
             const asset = await api.call('asset_save', {
               mutationId: ids.current.assetMutation,
               id: ids.current.asset,
-              projectId: l.projectId,
+              projectId: savedLook?.projectId ?? projectId,
               expectedRevision: 0,
               data: {
                 ...common,
                 title: title.trim(),
                 mediaId,
-                lookId: l.id,
+                lookId: savedLook?.id ?? null,
                 source: sourceNode ? '从画布登记' : '用户导入',
                 parentAssetId: null,
-                videoReference: eligible
-                  ? role === 'character'
-                    ? 'character-board'
-                    : role === 'scene'
-                      ? 'empty-scene-2x2'
-                      : 'prop'
-                  : 'ineligible',
+                ...(role === 'storyboard'
+                  ? { storyboard: { panelCount: Number(panelCount), readingOrder } }
+                  : {}),
+                videoReference:
+                  role === 'storyboard'
+                    ? 'storyboard'
+                    : eligible
+                      ? role === 'character'
+                        ? 'character-board'
+                        : role === 'scene'
+                          ? 'empty-scene-2x2'
+                          : 'prop'
+                      : 'ineligible',
               },
             });
             await onSaved(asset);
@@ -163,7 +192,7 @@ export function AssetImport({
             alt={sourceNode.title}
           />
         )}
-        <Field label={subject ? '候选图片名称' : '身份名称'}>
+        <Field label={role === 'storyboard' ? '故事板名称' : subject ? '候选图片名称' : '身份名称'}>
           <input
             required
             maxLength={120}
@@ -185,18 +214,21 @@ export function AssetImport({
                 <SelectOption value="character">人物</SelectOption>
                 <SelectOption value="scene">场景</SelectOption>
                 <SelectOption value="prop">道具</SelectOption>
+                <SelectOption value="storyboard">故事板</SelectOption>
               </Select>
             </Field>
-            <Field label="身份说明（可留空）">
-              <textarea
-                value={description}
-                maxLength={20000}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </Field>
+            {role !== 'storyboard' && (
+              <Field label="身份说明（可留空）">
+                <textarea
+                  value={description}
+                  maxLength={20000}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </Field>
+            )}
           </>
         )}
-        {!look && (
+        {!look && role !== 'storyboard' && (
           <Field label="造型 / 视觉状态名称">
             <input
               required
@@ -206,13 +238,40 @@ export function AssetImport({
             />
           </Field>
         )}
-        <label className="check-field">
-          <Checkbox checked={eligible} onChange={(e) => setEligible(e.target.checked)} />
-          <span>
-            用作视频参考
-            <small>{formats[role]}</small>
-          </span>
-        </label>
+        {role === 'storyboard' && (
+          <>
+            <Field label="宫格数量">
+              <NumberInput
+                aria-label="宫格数量"
+                min={2}
+                max={100}
+                required
+                value={panelCount}
+                onChange={(e) => setPanelCount(e.target.value)}
+              />
+            </Field>
+            <Field label="读取顺序">
+              <input
+                required
+                maxLength={500}
+                value={readingOrder}
+                onChange={(e) => setReadingOrder(e.target.value)}
+              />
+            </Field>
+            {Number(panelCount) >= 15 && (
+              <p role="status">建议少于15格；过多分镜可能出现静止或顺序错乱。</p>
+            )}
+          </>
+        )}
+        {role !== 'storyboard' && (
+          <label className="check-field">
+            <Checkbox checked={eligible} onChange={(e) => setEligible(e.target.checked)} />
+            <span>
+              用作视频参考
+              <small>{formats[role]}</small>
+            </span>
+          </label>
+        )}
         <footer className="modal-footer">
           <button type="button" className="secondary" disabled={action.busy} onClick={onClose}>
             取消
@@ -242,14 +301,14 @@ export function AssetPicker({
   const [query, setQuery] = useState(''),
     assets = useRecords('asset', projectId, query, true);
   return (
-    <Modal title="选择独立参考" onClose={onClose} wide>
+    <Modal title="选择参考素材" onClose={onClose} wide>
       <div className="library-search">
         <Search size={15} />
         <input
           aria-label="搜索参考素材"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索人物、场景或道具"
+          placeholder="搜索人物、场景、道具或故事板"
         />
       </div>
       <ErrorMessage message={assets.error} />
@@ -272,6 +331,7 @@ export function AssetPicker({
               </div>
               <strong>{a.data.title}</strong>
               <small>
+                {a.data.videoReference === 'storyboard' ? '故事板 · ' : ''}
                 {a.projectId ? '本作品' : '全局素材'} · 版本 {a.revision}
               </small>
             </button>
@@ -519,18 +579,23 @@ export function RemoveRecord({ record, onClose }: { record: StudioRecord; onClos
 }
 
 export function Library({
+  initialTab,
   project,
   onPlace,
 }: {
+  initialTab?: 'storyboard';
   project?: RecordOf<'project'>;
   onPlace: (asset: RecordOf<'asset'>) => Promise<void>;
 }) {
-  const [tab, setTab] = useState<'character' | 'scene' | 'prop' | 'style'>('character'),
+  const [tab, setTab] = useState<'character' | 'scene' | 'prop' | 'storyboard' | 'style'>(
+      initialTab ?? 'character',
+    ),
     [query, setQuery] = useState(''),
     [scope, setScope] = useState<'project' | 'global'>(project ? 'project' : 'global'),
     [selected, setSelected] = useState<string>(),
     [lookId, setLookId] = useState<string>(),
     [importing, setImporting] = useState(false),
+    [boardEditing, setBoardEditing] = useState<RecordOf<'asset'>>(),
     [subjectForm, setSubjectForm] = useState<RecordOf<'subject'> | 'new'>(),
     [lookForm, setLookForm] = useState<RecordOf<'look'> | 'new'>(),
     [styleForm, setStyleForm] = useState<RecordOf<'style'> | 'new'>(),
@@ -574,16 +639,22 @@ export function Library({
           </Select>
           <button
             className="primary"
-            onClick={() => (tab === 'style' ? setStyleForm('new') : setSubjectForm('new'))}
+            onClick={() =>
+              tab === 'style'
+                ? setStyleForm('new')
+                : tab === 'storyboard'
+                  ? setImporting(true)
+                  : setSubjectForm('new')
+            }
           >
             <Plus size={16} />
-            {tab === 'style' ? '新建风格' : '新建身份'}
+            {tab === 'style' ? '新建风格' : tab === 'storyboard' ? '导入故事板' : '新建身份'}
           </button>
         </div>
       </header>
       <div className="library-toolbar">
         <div className="segmented">
-          {(['character', 'scene', 'prop', 'style'] as const).map((t) => (
+          {(['character', 'scene', 'prop', 'storyboard', 'style'] as const).map((t) => (
             <button
               key={t}
               className={tab === t ? 'active' : ''}
@@ -593,7 +664,7 @@ export function Library({
                 setLookId(undefined);
               }}
             >
-              {t === 'style' ? '风格与方法' : roleLabels[t]}
+              {t === 'style' ? '风格与方法' : t === 'storyboard' ? '故事板' : roleLabels[t]}
             </button>
           ))}
         </div>
@@ -721,6 +792,57 @@ export function Library({
             />
           )}
           <LoadMore show={styles.more} onClick={styles.loadMore} />
+        </>
+      ) : tab === 'storyboard' ? (
+        <>
+          <div className="asset-picker-grid storyboard-grid">
+            {assets.items
+              .filter(
+                (a) =>
+                  a.data.videoReference === 'storyboard' &&
+                  (!query || a.data.title.includes(query)),
+              )
+              .map((asset) => (
+                <article className="asset-card" key={asset.id}>
+                  <div className="asset-frame">
+                    <img src={`/media/${asset.data.mediaId}`} alt={asset.data.title} />
+                  </div>
+                  <strong>{asset.data.title}</strong>
+                  <small>
+                    {asset.data.storyboard?.panelCount}格 · {asset.data.storyboard?.readingOrder}
+                  </small>
+                  <div className="page-heading-actions">
+                    <button
+                      className="secondary"
+                      onClick={() => void action.run(() => onPlace(asset))}
+                    >
+                      放入画布
+                    </button>
+                    <button className="secondary" onClick={() => setBoardEditing(asset)}>
+                      编辑
+                    </button>
+                    <button
+                      className="icon-button"
+                      aria-label={`删除${asset.data.title}`}
+                      onClick={() => setRemove(asset)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </article>
+              ))}
+          </div>
+          {!assets.loading && !assets.items.some((a) => a.data.videoReference === 'storyboard') && (
+            <Empty
+              title="还没有故事板"
+              action={
+                <button className="secondary" onClick={() => setImporting(true)}>
+                  导入故事板
+                </button>
+              }
+            />
+          )}
+          <LoadMore show={assets.more} onClick={assets.loadMore} />
         </>
       ) : (
         <div className="asset-library-layout">
@@ -930,7 +1052,18 @@ export function Library({
           </div>
         </div>
       )}
-      {importing && subject && look && (
+      {importing && tab === 'storyboard' && (
+        <AssetImport
+          projectId={projectId}
+          initialRole="storyboard"
+          onClose={() => setImporting(false)}
+          onSaved={() => notify('故事板已保存。')}
+        />
+      )}
+      {boardEditing && (
+        <StoryboardEditor asset={boardEditing} onClose={() => setBoardEditing(undefined)} />
+      )}
+      {importing && tab !== 'storyboard' && subject && look && (
         <AssetImport
           projectId={projectId}
           subject={subject}
@@ -948,7 +1081,7 @@ export function Library({
               : (subjects.items.find((r) => r.id === subjectForm.id) ?? subjectForm)
           }
           projectId={projectId}
-          role={tab === 'style' ? 'character' : tab}
+          role={tab === 'scene' || tab === 'prop' ? tab : 'character'}
           onClose={() => setSubjectForm(undefined)}
         />
       )}{' '}
@@ -1268,6 +1401,77 @@ function StyleEditor({
         <footer className="modal-footer">
           <button className="primary" disabled={action.busy}>
             保存风格
+          </button>
+        </footer>
+      </Form>
+    </FormDialog>
+  );
+}
+
+function StoryboardEditor({ asset, onClose }: { asset: RecordOf<'asset'>; onClose: () => void }) {
+  const [title, setTitle] = useState(asset.data.title),
+    [panelCount, setPanelCount] = useState(asset.data.storyboard?.panelCount ?? 1),
+    [readingOrder, setReadingOrder] = useState(asset.data.storyboard?.readingOrder ?? ''),
+    action = useAction();
+  return (
+    <FormDialog
+      title="编辑故事板"
+      onClose={onClose}
+      busy={action.busy}
+      dirty={
+        title !== asset.data.title ||
+        panelCount !== asset.data.storyboard?.panelCount ||
+        readingOrder !== asset.data.storyboard?.readingOrder
+      }
+    >
+      <Form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void action.run(async () => {
+            await api.call('asset_save', {
+              mutationId: uuid(),
+              id: asset.id,
+              expectedRevision: asset.revision,
+              projectId: asset.projectId,
+              data: { ...asset.data, title, storyboard: { panelCount, readingOrder } },
+            });
+            onClose();
+          });
+        }}
+      >
+        <Field label="故事板名称">
+          <input
+            required
+            maxLength={120}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </Field>
+        <Field label="宫格数量">
+          <NumberInput
+            aria-label="宫格数量"
+            required
+            min={2}
+            max={100}
+            value={panelCount}
+            onChange={(e) => setPanelCount(Number(e.target.value))}
+          />
+        </Field>
+        <Field label="读取顺序">
+          <input
+            required
+            maxLength={500}
+            value={readingOrder}
+            onChange={(e) => setReadingOrder(e.target.value)}
+          />
+        </Field>
+        {panelCount >= 15 && <p role="status">建议少于15格；过多分镜可能出现静止或顺序错乱。</p>}
+        <footer className="modal-footer">
+          <button type="button" className="secondary" onClick={onClose}>
+            取消
+          </button>
+          <button className="primary" disabled={action.busy}>
+            保存
           </button>
         </footer>
       </Form>

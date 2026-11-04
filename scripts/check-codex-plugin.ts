@@ -94,6 +94,9 @@ try {
   for (const tool of ['canvas_list', 'node_read', 'generation_catalog']) {
     if (!tools.includes(tool)) throw new Error(`Codex 未加载 SceneDock 工具：${tool}`);
   }
+  const assetSchema = JSON.stringify(server.tools.asset_save.inputSchema);
+  for (const field of ['storyboard', 'panelCount', 'readingOrder'])
+    if (!assetSchema.includes(field)) throw new Error(`Codex 未加载故事板输入契约：${field}`);
   console.log(
     JSON.stringify(
       { installed: true, enabled: true, skills: enabled.length, mcpTools: tools.length },

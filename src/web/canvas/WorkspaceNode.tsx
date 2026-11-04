@@ -281,7 +281,9 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                 ? '人物设定'
                 : content.role === 'scene'
                   ? '无人场景'
-                  : '独立道具'}
+                  : content.role === 'storyboard'
+                    ? '故事板'
+                    : '独立道具'}
             </span>
             <span>{media ? `${(media.size / 1024 / 1024).toFixed(1)} MB` : ''}</span>
           </div>
