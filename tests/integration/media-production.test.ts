@@ -6,12 +6,78 @@ import { promisify } from 'node:util';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mediaBinary } from '../../src/adapters/media/engine.js';
+import { mediaBinary, systemSubtitleFont } from '../../src/adapters/media/engine.js';
 import { type ProviderClient } from '../../src/adapters/providers/client.js';
 import { uuid, projectFixture, setup, prepare, submit } from '../helpers/fixtures.js';
 import { DeliveryManifest } from '../../src/contracts/api.js';
 const run = promisify(execFile),
   common = { tags: [], references: [] };
+test(
+  '中文字幕真实渲染不同汉字，避免缺字方框；系统字体不进入交付包',
+  { skip: !systemSubtitleFont() },
+  async (t) => {
+    const { f, project, canvas, plan } = await projectFixture(t),
+      b = f.current.backend;
+    const media = await f.current.workspace.importMedia(await video('black', false), '黑底.mp4');
+    const node = await b.execute('node_create', {
+      mutationId: uuid(),
+      canvasId: canvas.id,
+      content: { kind: 'candidate', title: '字形验收', mediaId: media.id, planNodeId: plan.id },
+    });
+    const images: Buffer[] = [];
+    for (const text of ['编', '验']) {
+      const sequence = await b.execute('sequence_save', {
+        mutationId: uuid(),
+        id: uuid(),
+        projectId: project.id,
+        expectedRevision: 0,
+        data: {
+          ...common,
+          title: '中文字形',
+          clips: [{ candidateId: node.id, mediaHash: media.sha256, in: 0, out: 1, gain: 1 }],
+          captions: [{ start: 0, end: 1, text }],
+          audio: [],
+          overlays: [],
+          width: 320,
+          height: 256,
+          fps: '24',
+        },
+      });
+      const rendered = await f.current.engine.render(sequence);
+      const pixels = await run(
+        mediaBinary('ffmpeg'),
+        [
+          '-v',
+          'error',
+          '-nostdin',
+          '-ss',
+          '0.5',
+          '-i',
+          f.current.workspace.files.path(rendered.media),
+          '-vf',
+          'crop=320:64:0:192',
+          '-frames:v',
+          '1',
+          '-f',
+          'rawvideo',
+          '-pix_fmt',
+          'rgb24',
+          'pipe:1',
+        ],
+        { encoding: 'buffer' },
+      );
+      assert.ok(pixels.stdout.some((v) => v > 200));
+      images.push(pixels.stdout);
+      const manifest = DeliveryManifest.parse(
+        JSON.parse(await readFile(f.current.engine.artifactPath(rendered.artifact.id), 'utf8')),
+      );
+      const entries = unzipSync(await readFile(f.current.engine.artifactPath(manifest.bundle.id)));
+      assert.ok(!Object.keys(entries).some((name) => /\.(ttf|ttc|otf)$/i.test(name)));
+      assert.ok(Buffer.from(entries['subtitles.srt']!).toString('utf8').includes(text));
+    }
+    assert.notDeepEqual(images[0], images[1], '两个汉字不能都退化为同一个缺字方框');
+  },
+);
 async function video(color = 'red', sound = true, rate = 24) {
   const dir = await mkdtemp(join(tmpdir(), 'scenedock-source-'));
   try {

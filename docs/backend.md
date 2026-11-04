@@ -19,6 +19,8 @@
 
 网页已接入主要制作闭环，具体入口与仍由客户端提供的能力见[前端接入说明](frontend-integration.md)。
 
+烧录包含汉字的字幕时优先使用当前系统可用的中文字体，临时渲染目录使用固定文件名传入FFmpeg的fontfile，避免默认Sans缺少部分汉字而输出方框。系统字体不进入交付包；找不到支持路径中的中文字体时明确拒绝中文字幕渲染。SRT仍保留原始UTF-8文字，字幕正文继续用textfile与expansion=none处理。[FFmpeg字体参数说明](https://ffmpeg.org/ffmpeg-filters.html#drawtext)
+
 `common.ts` 与 `generation.ts` 共享 ID、版本、模型参数和方案执行草稿。方案中的 `libraryReferences` 保存有序素材版本，`generation` 保存渠道、参数、节奏或原始工作流输入；准备时服务核对这些保存值。旧节点未包含新字段时仍可读取和编辑。`media_read` 只返回已保存的媒体元数据；交付清单由共享 `DeliveryManifest` Schema 校验。
 
 HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功统一返回 `{result}`，失败使用真实 4xx/5xx 与 `{code,message,current?}`；不是重新设计一套资源型 REST。旧 `/api/<operation>` 入口继续兼容，网页改用共享客户端。

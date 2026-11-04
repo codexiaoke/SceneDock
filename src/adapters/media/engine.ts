@@ -35,6 +35,26 @@ export function mediaBinary(kind: 'ffmpeg' | 'ffprobe') {
     ? (require('ffmpeg-static') as string)
     : (require('@ffprobe-installer/ffprobe').path as string);
 }
+export function systemSubtitleFont() {
+  const candidates =
+    process.platform === 'darwin'
+      ? [
+          '/System/Library/Fonts/PingFang.ttc',
+          '/System/Library/Fonts/STHeiti Medium.ttc',
+          '/System/Library/Fonts/Supplemental/Songti.ttc',
+        ]
+      : process.platform === 'win32'
+        ? [
+            join(process.env.WINDIR ?? 'C:\\Windows', 'Fonts', 'msyh.ttc'),
+            join(process.env.WINDIR ?? 'C:\\Windows', 'Fonts', 'simhei.ttf'),
+          ]
+        : [
+            '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+            '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+            '/usr/share/fonts/truetype/noto/NotoSansSC-Regular.ttf',
+          ];
+  return candidates.find((path) => existsSync(path));
+}
 export interface Artifact {
   id: string;
   name: string;
@@ -456,14 +476,26 @@ export class MediaEngine {
       }
       const srt = toSrt(sequence.data.captions);
       await writeFile(join(dir, 'subtitles.srt'), srt);
-      // textfile + expansion=none 避免字幕被当作过滤器代码。使用 FFmpeg 自带字体发现。
+      // 明确选择系统中文字体；默认Sans可能只覆盖部分汉字，成功导出也会出现方框。
+      // 系统字体只复制到临时渲染目录，不进入成片交付包。固定ASCII文件名避免过滤器路径转义。
+      const needsChinese = sequence.data.captions.some((c) => /\p{Script=Han}/u.test(c.text));
+      if (needsChinese) {
+        const font = systemSubtitleFont();
+        if (!font)
+          fail(
+            'SUBTITLE_FONT_REQUIRED',
+            '系统未找到可用于中文字幕的字体，请安装中文字体后再导出。',
+          );
+        await cp(font, join(dir, 'subtitle-font.ttc'));
+      }
+      // textfile + expansion=none 避免字幕被当作过滤器代码。
       let captionIndex = 0;
       for (const caption of sequence.data.captions) {
         const textFile = `caption-${captionIndex}.txt`;
         await writeFile(join(dir, textFile), caption.text);
         const next = `caption${captionIndex++}`;
         filters.push(
-          `[${video}]drawtext=textfile=${textFile}:expansion=none:fontcolor=white:fontsize=${Math.round(height / 24)}:box=1:boxcolor=black@0.55:x=(w-text_w)/2:y=h-text_h-40:enable='between(t,${caption.start},${caption.end})'[${next}]`,
+          `[${video}]drawtext=${needsChinese ? 'fontfile=subtitle-font.ttc:' : ''}textfile=${textFile}:expansion=none:fontcolor=white:fontsize=${Math.round(height / 24)}:box=1:boxcolor=black@0.55:x=(w-text_w)/2:y=h-text_h-40:enable='between(t,${caption.start},${caption.end})'[${next}]`,
         );
         video = next;
       }
