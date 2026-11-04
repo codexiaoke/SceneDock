@@ -271,6 +271,53 @@ test('内容拒绝保留供应商具体说明并停止提交，未知凭证格�
   assert.equal(requests, 1);
 });
 
+test('明确的人脸素材拒绝保留原输入并提示人像入口；同文案的5xx和无编号200仍需对账', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t, new NetworkProvider()),
+    { task } = await prepare(f, canvas.id, plan.id);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  const body = {
+    error: {
+      code: 'bad_response',
+      message:
+        'InputImageSensitiveContentDetected.PrivacyInformation: input image may contain real person.',
+    },
+  };
+  let status = 500,
+    requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return Response.json(body, { status, headers: { 'x-request-id': 'portrait-fixture' } });
+  };
+  const client = new NetworkProvider(),
+    connection = { kind: 'autodl' as const, baseUrl: AUTODL, token: 'fixture' };
+  await assert.rejects(
+    client.submit(task, connection, []),
+    (e: unknown) => e instanceof SubmitError && e.uncertain,
+  );
+  status = 200;
+  await assert.rejects(
+    client.submit(task, connection, []),
+    (e: unknown) => e instanceof SubmitError && e.uncertain,
+  );
+  status = 400;
+  await f.current.backend.execute('task_submit', submit(task));
+  await f.current.production.tick();
+  const failed = f.current.production.task(task.id);
+  assert.equal(failed.state, 'failed');
+  assert.equal(failed.failure, 'PROVIDER_PORTRAIT_REQUIRED');
+  assert.equal(failed.providerDiagnostic?.httpStatus, 400);
+  assert.equal(failed.providerDiagnostic?.code, 'bad_response');
+  assert.deepEqual(failed.snapshot, task.snapshot);
+  assert.equal(failed.remoteId, null);
+  await f.reopen();
+  await f.current.production.tick();
+  assert.equal(f.current.production.task(task.id).failure, 'PROVIDER_PORTRAIT_REQUIRED');
+  assert.equal(requests, 3);
+});
+
 test('成功状态但正文无法识别仍待对账，诊断不回显凭证或冒充远端任务号', async (t) => {
   const { f, canvas, plan } = await projectFixture(t),
     { task } = await prepare(f, canvas.id, plan.id);

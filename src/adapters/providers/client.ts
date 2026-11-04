@@ -230,6 +230,13 @@ export class NetworkProvider implements ProviderClient {
         } as const;
         const reason = code[result.response.status as keyof typeof code];
         if (reason) throw new SubmitError(false, reason, diagnostic(result, c.token));
+        const detail = diagnostic(result, c.token);
+        if (
+          result.response.status === 400 &&
+          (detail.code === 'InputImageSensitiveContentDetected.PrivacyInformation' ||
+            detail.message?.startsWith('InputImageSensitiveContentDetected.PrivacyInformation:'))
+        )
+          throw new SubmitError(false, 'PROVIDER_PORTRAIT_REQUIRED', detail);
       }
       throw new SubmitError(
         result.response.status >= 500 || [408, 429].includes(result.response.status),

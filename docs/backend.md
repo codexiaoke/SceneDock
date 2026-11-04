@@ -88,3 +88,5 @@ macOS arm64 发行构建使用固定并核对发布方 SHA-256 的 [FFmpeg 9.0.2
 任务响应可包含服务端填写的 `providerDiagnostic={httpStatus,code,requestId,message?}`，用于查询供应商提交失败与未知响应。只取 `error.message`，隐藏当前凭证、Bearer 值及常见密钥格式，移除控制字符后最多保留1200字符，不保存完整响应；网页与正式任务记录共用这份错误说明。旧任务未记录时省略，不能事后以新查询冒充原提交响应。该字段不证明远端是否受理，也不解除未知提交的对账要求。
 
 AutoDL提交HTTP等待上限300秒、状态查询30秒、鉴权检测15秒；任务先落库并异步执行，关闭页面不打断。服务停止仍取消在途等待并保护未知提交。网络中断诊断可另含elapsedMs，区别HTTP_SUBMISSION_TIMEOUT、HTTP_SUBMISSION_ABORTED、HTTP_CONNECTION_TIMEOUT，不能把超时解释为远端未受理。
+
+明确HTTP400且错误码或说明前缀为`InputImageSensitiveContentDetected.PrivacyInformation`时，派生`PROVIDER_PORTRAIT_REQUIRED`，保留原输入并停止提交，不删除人脸图、改画风或自动换模型。相同说明出现在5xx或没有任务编号的200时仍先对账。旧记录不改失败代码，网页可依据已保存的同一前缀显示对应中文原因。人像入口需另有供应商可用协议与真实资格证据；本机asset UUID不能冒充上游asset://ID。

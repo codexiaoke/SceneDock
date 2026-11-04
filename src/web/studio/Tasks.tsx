@@ -39,6 +39,8 @@ const failures: Record<string, string> = {
   PROVIDER_ACCESS_DENIED: '此 AutoDL 密钥没有调用权限，请检查令牌权限与模型授权。',
   PROVIDER_BALANCE_LOW: 'AutoDL 余额不足，请检查账户余额。',
   PROVIDER_ENDPOINT_UNAVAILABLE: 'AutoDL 未找到此视频接口，请核对渠道与模型。',
+  PROVIDER_PORTRAIT_REQUIRED:
+    '上游未接受本次人物参考图。需要先接入渠道支持的人像素材入口，普通重试不会解决。',
   COLLECTION_FAILED: '结果下载未完成，可以重试回收。',
   POLL_FAILED: '暂时无法查询，后台会继续尝试。',
   SUBMISSION_UNKNOWN: '提交结果未知，请先核对远端任务。',
@@ -173,9 +175,14 @@ export function TaskDetails({
           resource.error ||
           (task.failure &&
             (task.failure === 'SUBMISSION_REJECTED' &&
-            task.providerDiagnostic?.code === 'sensitive_words_detected'
-              ? '渠道的内容审查拒绝了本次提示或素材。请查看下方供应商说明；软件不会自动重发。'
-              : (failures[task.failure] ?? '任务未完成，请核对输入与渠道状态。'))) ||
+            task.providerDiagnostic?.message?.startsWith(
+              'InputImageSensitiveContentDetected.PrivacyInformation:',
+            )
+              ? failures.PROVIDER_PORTRAIT_REQUIRED
+              : task.failure === 'SUBMISSION_REJECTED' &&
+                  task.providerDiagnostic?.code === 'sensitive_words_detected'
+                ? '渠道的内容审查拒绝了本次提示或素材。请查看下方供应商说明；软件不会自动重发。'
+                : (failures[task.failure] ?? '任务未完成，请核对输入与渠道状态。'))) ||
           ''
         }
       />
