@@ -409,6 +409,25 @@ export class Production {
         };
       case 'provider_list':
         return this.store.durableList('provider').map((p) => Provider.parse(p));
+      case 'provider_check': {
+        const i = productionInputs.provider_check.parse(raw),
+          provider = this.provider(i.providerId);
+        if (provider.revision !== i.expectedRevision)
+          fail('REVISION_CONFLICT', '渠道配置已更新，请重新读取后再检测。', 409);
+        if (provider.kind !== 'autodl') fail('PROVIDER_TYPE', '此连接检测仅适用于 AutoDL。');
+        if (!this.client.check) fail('PROVIDER_CHECK_UNAVAILABLE', '当前渠道不支持连接检测。');
+        const result = await this.client.check(await this.connection(provider.id));
+        if (this.provider(provider.id).revision !== i.expectedRevision)
+          fail('REVISION_CONFLICT', '检测期间渠道或密钥已更新，请重新检测。', 409);
+        return {
+          ...result,
+          providerId: provider.id,
+          providerRevision: provider.revision,
+          checkedAt: now(),
+          credential: 'valid',
+          videoGenerationVerified: false,
+        };
+      }
       case 'provider_save': {
         const i = productionInputs.provider_save.parse(raw),
           old = this.store.durable<z.infer<typeof Provider>>('provider', i.id);
@@ -963,7 +982,7 @@ export class Production {
             state: error instanceof SubmitError && !error.uncertain ? 'failed' : 'reconciling',
             failure:
               error instanceof SubmitError && !error.uncertain
-                ? 'SUBMISSION_REJECTED'
+                ? error.failureCode
                 : 'SUBMISSION_UNKNOWN',
           });
           return;
@@ -971,7 +990,10 @@ export class Production {
         t = this.save(t, { remoteId, binding: 'submitted', state: 'running' });
       }
       const result = await this.client.poll(t, c, this.controller.signal);
-      if (result.state === 'running') return;
+      if (result.state === 'running') {
+        if (t.failure) this.save(t, { failure: null });
+        return;
+      }
       if (result.state === 'failed') {
         this.save(t, { state: 'failed', failure: result.code });
         return;

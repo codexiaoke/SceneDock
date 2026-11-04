@@ -1,0 +1,190 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NetworkProvider, SubmitError, AUTODL } from '../../src/adapters/providers/client.js';
+import { AUTODL_MODELS } from '../../src/contracts/production.js';
+import { projectFixture, prepare, submit } from '../helpers/fixtures.js';
+
+test('AutoDL 只读鉴权走模型目录，目录未列出视频模型不判成视频不可用；不产生任务或修改渠道', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t),
+    { provider } = await prepare(f, canvas.id, plan.id);
+  const initialTasks = f.current.production.tasks().length;
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let requests = 0;
+  globalThis.fetch = async (url, options) => {
+    requests++;
+    assert.equal(String(url), AUTODL_MODELS);
+    assert.equal(options?.method, 'GET');
+    assert.equal(options?.body, undefined);
+    assert.equal(options?.redirect, 'error');
+    assert.equal(
+      (options?.headers as Record<string, string>).Authorization,
+      'Bearer fake-test-token',
+    );
+    return Response.json({ object: 'list', success: true, data: [{ id: 'text-model' }] });
+  };
+  const response = await f.current.app.inject({
+    method: 'POST',
+    url: '/api/v1/provider_check',
+    headers: { authorization: 'Bearer local-test', 'x-scenedock-actor': 'cli' },
+    payload: { providerId: provider.id, expectedRevision: provider.revision },
+  });
+  assert.equal(response.statusCode, 200);
+  const result = response.json().result;
+  assert.equal(result.credential, 'valid');
+  assert.equal(result.videoGenerationVerified, false);
+  assert.equal(result.modelCount, 1);
+  assert.deepEqual(result.listedSeedanceModels, []);
+  assert.equal(result.providerRevision, provider.revision);
+  assert.equal(response.body.includes('fake-test-token'), false);
+  assert.equal(requests, 1);
+  assert.deepEqual(f.current.production.provider(provider.id), provider);
+  assert.equal(f.current.production.tasks().length, initialTasks);
+});
+
+test('AutoDL 鉴权区分失效凭证、权限、限流及不可信响应，不回显供应商正文', async (t) => {
+  const client = new NetworkProvider(),
+    connection = { kind: 'autodl' as const, baseUrl: AUTODL, token: 'fixture-private-token' };
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  for (const [status, code] of [
+    [401, 'PROVIDER_AUTH_FAILED'],
+    [403, 'PROVIDER_ACCESS_DENIED'],
+    [429, 'PROVIDER_RATE_LIMITED'],
+    [500, 'PROVIDER_CHECK_FAILED'],
+  ] as const) {
+    globalThis.fetch = async () =>
+      new Response('fixture-private-token upstream diagnostic', { status });
+    await assert.rejects(client.check(connection), (e: unknown) => {
+      assert.ok(e instanceof Error && 'code' in e && e.code === code);
+      assert.equal(e.message.includes('fixture-private-token'), false);
+      return true;
+    });
+  }
+  globalThis.fetch = async () => Response.json({ object: 'list', data: 'wrong' });
+  await assert.rejects(client.check(connection), { code: 'PROVIDER_RESPONSE_INVALID' });
+  globalThis.fetch = async () => {
+    throw new TypeError('fixture-private-token network error');
+  };
+  await assert.rejects(client.check(connection), { code: 'PROVIDER_UNREACHABLE' });
+});
+
+test('AutoDL 检测必须有本机凭证，准确版本变化后不能返回旧密钥通过', async (t) => {
+  let calls = 0,
+    entered!: () => void,
+    release!: () => void;
+  const started = new Promise<void>((r) => {
+      entered = r;
+    }),
+    pending = new Promise<void>((r) => {
+      release = r;
+    });
+  const { f, canvas, plan } = await projectFixture(t, {
+    async check() {
+      calls++;
+      entered();
+      await pending;
+      return { modelCount: 2, listedSeedanceModels: [] };
+    },
+    async submit() {
+      throw Error('unused');
+    },
+    async poll() {
+      return { state: 'running' };
+    },
+    async collect() {
+      throw Error('unused');
+    },
+  });
+  const { provider } = await prepare(f, canvas.id, plan.id),
+    b = f.current.backend;
+  await f.current.production.setCredential(provider.id, null);
+  const missing = f.current.production.provider(provider.id);
+  await assert.rejects(
+    b.execute('provider_check', { providerId: missing.id, expectedRevision: missing.revision }),
+    { code: 'CREDENTIAL_REQUIRED' },
+  );
+  assert.equal(calls, 0);
+  await f.current.production.setCredential(provider.id, 'key-before');
+  const before = f.current.production.provider(provider.id);
+  const check = b.execute('provider_check', {
+    providerId: before.id,
+    expectedRevision: before.revision,
+  });
+  await started;
+  await f.current.production.setCredential(provider.id, 'key-after');
+  release();
+  await assert.rejects(check, { code: 'REVISION_CONFLICT' });
+  assert.equal(calls, 1);
+});
+
+test('真实提交的明确 HTTP 拒绝保留原因；5xx 与无任务编号仍须对账', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t, new NetworkProvider()),
+    { provider, task } = await prepare(f, canvas.id, plan.id);
+  const client = new NetworkProvider(),
+    connection = { kind: 'autodl' as const, baseUrl: AUTODL, token: 'fixture' },
+    original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  for (const [status, code] of [
+    [401, 'PROVIDER_AUTH_FAILED'],
+    [402, 'PROVIDER_BALANCE_LOW'],
+    [403, 'PROVIDER_ACCESS_DENIED'],
+    [404, 'PROVIDER_ENDPOINT_UNAVAILABLE'],
+  ] as const) {
+    globalThis.fetch = async () => new Response('sensitive upstream body', { status });
+    await assert.rejects(
+      client.submit(task, connection, []),
+      (e: unknown) => e instanceof SubmitError && !e.uncertain && e.failureCode === code,
+    );
+  }
+  globalThis.fetch = async () => Response.json({}, { status: 503 });
+  await assert.rejects(
+    client.submit(task, connection, []),
+    (e: unknown) => e instanceof SubmitError && e.uncertain,
+  );
+  globalThis.fetch = async () => Response.json({});
+  await assert.rejects(
+    client.submit(task, connection, []),
+    (e: unknown) => e instanceof SubmitError && e.uncertain,
+  );
+  globalThis.fetch = async () => new Response('', { status: 401 });
+  await f.current.backend.execute('task_submit', submit(task));
+  await f.current.production.tick();
+  assert.equal(f.current.production.task(task.id).state, 'failed');
+  assert.equal(f.current.production.task(task.id).failure, 'PROVIDER_AUTH_FAILED');
+  assert.equal(f.current.production.provider(provider.id).hasCredential, true);
+});
+
+test('查询恢复后清除旧失败提示，仍监控同一远端任务而不重复提交', async (t) => {
+  let submits = 0,
+    polls = 0;
+  const { f, canvas, plan } = await projectFixture(t, {
+    async submit() {
+      submits++;
+      return 'existing-remote';
+    },
+    async poll() {
+      if (++polls === 1) throw new Error('temporary network');
+      return { state: 'running' };
+    },
+    async collect() {
+      throw Error('unused');
+    },
+  });
+  const { task } = await prepare(f, canvas.id, plan.id);
+  await f.current.backend.execute('task_submit', submit(task));
+  await f.current.production.tick();
+  assert.equal(f.current.production.task(task.id).failure, 'POLL_FAILED');
+  await f.current.production.tick();
+  const current = f.current.production.task(task.id);
+  assert.equal(current.state, 'running');
+  assert.equal(current.failure, null);
+  assert.equal(current.remoteId, 'existing-remote');
+  assert.equal(submits, 1);
+});

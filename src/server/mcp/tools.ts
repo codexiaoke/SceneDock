@@ -25,6 +25,7 @@ export function createMcpServer(invoke: Invoke) {
         'studio_changes',
         'media_inspect',
         'generation_catalog',
+        'provider_check',
         'media_provenance',
         'candidate_provenance',
         'operation_history',
@@ -42,9 +43,13 @@ export function createMcpServer(invoke: Invoke) {
           readOnlyHint: readOnly,
           destructiveHint: ['node_remove', 'recycle_remove', 'cloud_power'].includes(name),
           idempotentHint: true,
-          openWorldHint: ['task_submit', 'task_reconcile', 'cloud_list', 'cloud_power'].includes(
-            name,
-          ),
+          openWorldHint: [
+            'task_submit',
+            'task_reconcile',
+            'cloud_list',
+            'cloud_power',
+            'provider_check',
+          ].includes(name),
         },
       },
       async (raw: unknown) => {

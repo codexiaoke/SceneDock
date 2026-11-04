@@ -1,7 +1,8 @@
 import { Select, SelectOption } from '../components/Select.js';
 import { NumberInput, Form } from '../components/Inputs.js';
 import { useRef, useState } from 'react';
-import { Plus, Server, Check, Pause } from 'lucide-react';
+import { Plus, Server, Check, Pause, PlugZap } from 'lucide-react';
+import type { Output } from '../../contracts/api.js';
 import { AUTODL } from '../../contracts/production.js';
 import { Modal } from '../components/Modal.js';
 import { api, uuid, useProviders, useAction, useStudio, type ProviderRecord } from './state.js';
@@ -17,6 +18,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
     [url, setUrl] = useState('http://127.0.0.1:8188'),
     [concurrency, setConcurrency] = useState(1),
     [token, setToken] = useState(''),
+    [checking, setChecking] = useState(false),
+    [checked, setChecked] = useState<Output<'provider_check'>>(),
     [editing, setEditing] = useState(false);
   const record = providers.value?.find((p) => p.id === selected);
   const baseline = useRef<ProviderRecord | undefined>(undefined);
@@ -37,6 +40,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
     setUrl(provider?.kind === 'comfy' ? provider.baseUrl : 'http://127.0.0.1:8188');
     setConcurrency(provider?.concurrency ?? 1);
     setToken('');
+    setChecked(undefined);
     setEditing(true);
   };
   async function credential(id: string, value: string | null) {
@@ -114,9 +118,24 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   });
                   baseline.current = saved;
                   setSelected(saved.id);
-                  if (token.trim()) await credential(saved.id, token.trim());
+                  if (token.trim()) {
+                    await credential(saved.id, token.trim());
+                    const fresh = (await api.call('provider_list', {})).find(
+                      (p) => p.id === saved.id,
+                    );
+                    if (
+                      fresh &&
+                      fresh.title === saved.title &&
+                      fresh.kind === saved.kind &&
+                      fresh.baseUrl === saved.baseUrl &&
+                      fresh.concurrency === saved.concurrency &&
+                      fresh.enabled === saved.enabled &&
+                      fresh.executionRevision === saved.executionRevision
+                    )
+                      baseline.current = fresh;
+                  }
                   setToken('');
-                  setEditing(false);
+                  setChecked(undefined);
                   notify('渠道配置已保存。');
                 });
               }}
@@ -128,7 +147,47 @@ export function Settings({ onClose }: { onClose: () => void }) {
                     {record.hasCredential ? '已保存凭证' : '未填写凭证'}
                   </span>
                 )}
+                {record?.kind === 'autodl' && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={
+                      action.busy || dirty || conflict || !record.hasCredential || !record.enabled
+                    }
+                    onClick={() =>
+                      void action.run(async () => {
+                        setChecked(undefined);
+                        setChecking(true);
+                        try {
+                          const result = await api.call('provider_check', {
+                            providerId: record.id,
+                            expectedRevision: record.revision,
+                          });
+                          setChecked(result);
+                        } finally {
+                          setChecking(false);
+                        }
+                      })
+                    }
+                  >
+                    <PlugZap size={15} />
+                    {checking ? '正在检测…' : '测试连接'}
+                  </button>
+                )}
               </div>
+              {checked &&
+                record &&
+                checked.providerId === record.id &&
+                checked.providerRevision === record.revision &&
+                !dirty && (
+                  <div className="connection-check" role="status">
+                    <span>
+                      <Check size={15} />
+                      密钥验证通过
+                    </span>
+                    <small>视频生成尚未实测</small>
+                  </div>
+                )}
               <ErrorMessage
                 message={
                   conflict
@@ -220,7 +279,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
               <div className="form-actions">
                 <button className="primary" disabled={action.busy || conflict}>
                   <Check size={15} />
-                  {action.busy ? '正在保存…' : '保存连接'}
+                  {action.busy && !checking ? '正在保存…' : '保存连接'}
                 </button>
                 {record && (
                   <button

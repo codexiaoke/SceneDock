@@ -55,6 +55,8 @@ export type Input<K extends Operation> = z.input<(typeof inputs)[K]>;
 export type Output<K extends Operation> = z.infer<(typeof outputs)[K]>;
 const descriptions: Partial<Record<Operation, string>> = {
   ...workspaceDescriptions,
+  provider_check:
+    '使用本机已存凭证只读检查 AutoDL 模型目录鉴权，不提交生成、不返回密钥；目录未列出视频模型不代表不可调用，鉴权成功也不代表视频受理或声画验收通过。',
   style_save:
     '保存风格或方法的准确内容版本；收藏使用 library_favorite_set，favorite 仅为旧记录兼容字段。内置内容只能另存副本。',
   library_preferences_read: '读取本机持久收藏与最近应用，不返回资源正文。',

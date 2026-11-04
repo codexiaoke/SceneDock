@@ -142,6 +142,10 @@ export type PollResult =
       output: { url: string } | { filename: string; subfolder: string; type: string };
     };
 export interface ProviderClient {
+  check?(
+    connection: Connection,
+    signal?: AbortSignal,
+  ): Promise<{ modelCount: number; listedSeedanceModels: string[] }>;
   submit(
     task: import('../contracts/production.js').TaskRecord,
     connection: Connection,

@@ -967,6 +967,22 @@ input[type='checkbox'] {
 .connection-editor {
   min-width: 0;
 }
+.connection-check {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.connection-check > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.connection-check > small {
+  color: var(--muted);
+}
 .settings-intro {
   padding: 48px 20px;
   color: #b8c8a3;

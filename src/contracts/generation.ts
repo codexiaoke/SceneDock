@@ -22,7 +22,7 @@ export const MODEL_SPECS = [
   },
   {
     model: 'seedance-2.5',
-    modelIds: ['doubao-seedance-2-5-260628', 'doubao‑seedance‑2‑5‑260628'],
+    modelIds: ['doubao‑seedance‑2‑5‑260628', 'doubao-seedance-2-5-260628'],
     resolutions: ['480p', '720p', '1080p'],
     maxImages: 30,
   },

@@ -7,7 +7,7 @@ import type { TaskRecord } from '../../contracts/production.js';
 import type { StudioRecord } from '../../contracts/studio.js';
 import { fail } from '../../core/studio.js';
 
-import { AUTODL } from '../../contracts/production.js';
+import { AUTODL, AUTODL_MODELS } from '../../contracts/production.js';
 export { AUTODL } from '../../contracts/production.js';
 import { SubmitError } from '../../core/errors.js';
 export { SubmitError } from '../../core/errors.js';
@@ -26,7 +26,8 @@ async function json(url: string, init: RequestInit = {}) {
   try {
     body = JSON.parse(text);
   } catch {
-    throw new Error('供应商响应无法识别。');
+    if (response.ok) throw new Error('供应商响应无法识别。');
+    body = null;
   }
   return { response, body };
 }
@@ -35,6 +36,44 @@ function endpoint(connection: Connection, path: string) {
 }
 const RemoteId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 export class NetworkProvider implements ProviderClient {
+  async check(c: Connection, signal?: AbortSignal) {
+    if (c.kind !== 'autodl') fail('PROVIDER_TYPE', '此连接检测仅适用于 AutoDL。');
+    let result: Awaited<ReturnType<typeof json>>;
+    try {
+      result = await json(AUTODL_MODELS, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${c.token}` },
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+          : AbortSignal.timeout(15000),
+      });
+    } catch {
+      fail('PROVIDER_UNREACHABLE', '无法连接 AutoDL，请检查网络后重试。', 502);
+    }
+    if (!result.response.ok) {
+      const status = result.response.status;
+      if (status === 401) fail('PROVIDER_AUTH_FAILED', 'AutoDL 密钥无效或已失效，请重新填写。');
+      if (status === 403) fail('PROVIDER_ACCESS_DENIED', '此 AutoDL 密钥没有访问权限。');
+      if (status === 429) fail('PROVIDER_RATE_LIMITED', 'AutoDL 请求过于频繁，请稍后重试。');
+      fail('PROVIDER_CHECK_FAILED', 'AutoDL 暂时无法验证连接，请稍后重试。', 502);
+    }
+    const catalog = z
+      .object({
+        object: z.literal('list'),
+        data: z.array(z.object({ id: z.string().min(1).max(200) })).max(1000),
+        success: z.literal(true).optional(),
+      })
+      .safeParse(result.body);
+    if (!catalog.success)
+      fail('PROVIDER_RESPONSE_INVALID', 'AutoDL 返回的模型目录格式无法识别。', 502);
+    return {
+      modelCount: catalog.data.data.length,
+      listedSeedanceModels: catalog.data.data
+        .map((m) => m.id)
+        .filter((id) => /seedance/i.test(id))
+        .slice(0, 30),
+    };
+  }
   async submit(
     task: TaskRecord,
     c: Connection,
@@ -124,10 +163,21 @@ export class NetworkProvider implements ProviderClient {
       if (error instanceof SubmitError) throw error;
       throw new SubmitError(true);
     }
-    if (!result.response.ok)
+    if (!result.response.ok) {
+      if (s.kind === 'video') {
+        const code = {
+          401: 'PROVIDER_AUTH_FAILED',
+          402: 'PROVIDER_BALANCE_LOW',
+          403: 'PROVIDER_ACCESS_DENIED',
+          404: 'PROVIDER_ENDPOINT_UNAVAILABLE',
+        } as const;
+        const reason = code[result.response.status as keyof typeof code];
+        if (reason) throw new SubmitError(false, reason);
+      }
       throw new SubmitError(
         result.response.status >= 500 || [408, 429].includes(result.response.status),
       );
+    }
     const id = (result.body as { id?: unknown; prompt_id?: unknown })[
       s.kind === 'video' ? 'id' : 'prompt_id'
     ];

@@ -5,6 +5,18 @@ import { z } from 'zod';
 import { Id, Model, CanvasNode, CandidateContent, Media } from './workspace.js';
 import { Ref, Revision, records, WorkflowData, StoryboardData } from './studio.js';
 export const AUTODL = 'https://www.autodl.art/api/v1/ark/v3/contents/generations/tasks';
+export const AUTODL_MODELS = 'https://www.autodl.art/api/v1/models';
+export const ProviderCheck = z
+  .object({
+    providerId: Id,
+    providerRevision: Revision,
+    checkedAt: z.string().datetime(),
+    credential: z.literal('valid'),
+    modelCount: z.number().int().nonnegative(),
+    listedSeedanceModels: z.array(z.string().max(200)).max(30),
+    videoGenerationVerified: z.literal(false),
+  })
+  .strict();
 export const Evidence = z.discriminatedUnion('kind', [
   z
     .object({
@@ -139,6 +151,7 @@ const Mutation = { mutationId: Id };
 export const productionInputs = {
   generation_catalog: z.object({}).strict(),
   provider_list: z.object({}).strict(),
+  provider_check: z.object({ providerId: Id, expectedRevision: Revision }).strict(),
   provider_save: Provider.omit({ revision: true, hasCredential: true, executionRevision: true })
     .extend({ ...Mutation, expectedRevision: Revision })
     .strict(),
@@ -282,6 +295,7 @@ export const productionOutputs = {
     })
     .strict(),
   provider_list: z.array(Provider),
+  provider_check: ProviderCheck,
   provider_save: Provider,
   task_prepare: Task,
   task_read: Task,

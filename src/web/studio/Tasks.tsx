@@ -35,6 +35,10 @@ import { Busy, Empty, ErrorMessage, Field, LoadMore } from './ui.js';
 
 const failures: Record<string, string> = {
   SUBMISSION_REJECTED: '渠道已拒绝本次请求，尚未生成结果。请核对渠道信息后再决定是否重试。',
+  PROVIDER_AUTH_FAILED: 'AutoDL 密钥无效或已失效，请在生成渠道中更新。',
+  PROVIDER_ACCESS_DENIED: '此 AutoDL 密钥没有调用权限，请检查令牌权限与模型授权。',
+  PROVIDER_BALANCE_LOW: 'AutoDL 余额不足，请检查账户余额。',
+  PROVIDER_ENDPOINT_UNAVAILABLE: 'AutoDL 未找到此视频接口，请核对渠道与模型。',
   COLLECTION_FAILED: '结果下载未完成，可以重试回收。',
   POLL_FAILED: '暂时无法查询，后台会继续尝试。',
   SUBMISSION_UNKNOWN: '提交结果未知，请先核对远端任务。',

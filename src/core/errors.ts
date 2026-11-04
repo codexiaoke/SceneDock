@@ -11,7 +11,15 @@ export class DomainError extends Error {
   }
 }
 export class SubmitError extends Error {
-  constructor(readonly uncertain: boolean) {
+  constructor(
+    readonly uncertain: boolean,
+    readonly failureCode:
+      | 'SUBMISSION_REJECTED'
+      | 'PROVIDER_AUTH_FAILED'
+      | 'PROVIDER_ACCESS_DENIED'
+      | 'PROVIDER_BALANCE_LOW'
+      | 'PROVIDER_ENDPOINT_UNAVAILABLE' = 'SUBMISSION_REJECTED',
+  ) {
     super(uncertain ? '提交结果未知，须先对账。' : '供应商拒绝提交。');
   }
 }
