@@ -171,7 +171,11 @@ export function TaskDetails({
       <ErrorMessage
         message={
           resource.error ||
-          (task.failure && (failures[task.failure] ?? '任务未完成，请核对输入与渠道状态。')) ||
+          (task.failure &&
+            (task.failure === 'SUBMISSION_REJECTED' &&
+            task.providerDiagnostic?.code === 'sensitive_words_detected'
+              ? '渠道的内容审查拒绝了本次提示或素材。请查看下方供应商说明；软件不会自动重发。'
+              : (failures[task.failure] ?? '任务未完成，请核对输入与渠道状态。'))) ||
           ''
         }
       />
