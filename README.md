@@ -4,7 +4,7 @@
 
 在画布上组织文字、参考素材、提示词与视频候选，通过 MCP 让 Codex、WorkBuddy 等客户端读取选区、局部修改和建立试验分支。普通手动操作不调用语言模型；视频生成作为独立、明确的付费动作。
 
-当前版本：0.5.8，内置资源库、参数化拍摄预设、人物声音设定和真实音频库已接入网页，和 MCP / CLI 共用正式数据。暂定名 SceneDock（映台）。
+当前版本：0.5.13，内置资源库、参数化拍摄预设、人物声音设定和真实音频库已接入网页，和 MCP / CLI 共用正式数据。暂定名 SceneDock（映台）。
 
 ## 内置资源
 
@@ -86,7 +86,7 @@ stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。�
 一条命令导出本机 MCP 连接、六项创作技能、两项官方 Seedance 适配技能与本地媒体助手：
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.12"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.13"
 ```
 
 导出目录是独立的本地插件市场，包含 `plugins/scenedock`，支持当前标准清单与 Codex 兼容清单。不修改客户端配置，不打包凭证、作品和媒体，不启动服务；目录已存在时拒绝覆盖。可运行 `codex plugin marketplace add <导出目录>` 和 `codex plugin add scenedock@scenedock-local` 安装启用，再由客户端刷新后使用；更新技能后重新导出并刷新客户端缓存，新会话读取新版。插件不是公开发布包，也未宣称所有宿主都支持文件夹/ZIP直接导入。
