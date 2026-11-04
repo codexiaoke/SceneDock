@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { Id, Ref } from './common.js';
 export const Model = z.enum(['seedance-2.0', 'seedance-fast', 'seedance-mini', 'seedance-2.5']);
+// 方舟视频教程的图片参考技术边界；不代表人脸接收资格或视觉审查通过。
+export const SEEDANCE_IMAGE_LIMITS = {
+  minSide: 300,
+  maxSide: 6000,
+  minRatio: 0.4,
+  maxRatio: 2.5,
+} as const;
 export const MODEL_SPECS = [
   {
     model: 'seedance-2.0',

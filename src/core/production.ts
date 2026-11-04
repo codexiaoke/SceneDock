@@ -27,6 +27,7 @@ import type {
 import { SubmitError } from './errors.js';
 import { AUTODL } from '../contracts/production.js';
 import { PromptReferenceError, resolvePromptMentions } from '../contracts/prompt.js';
+import { SEEDANCE_IMAGE_LIMITS } from '../contracts/generation.js';
 
 export class Production {
   private timer?: ReturnType<typeof setInterval>;
@@ -202,6 +203,7 @@ export class Production {
     if (hash(refs) !== hash(s.references))
       fail('SNAPSHOT_REFERENCE', '冻结的素材用途、顺序或摘要与正式版本不符。');
     if (s.kind === 'video') {
+      await this.checkImageDimensions(s.references);
       this.checkPresetModels(s.presetUses ?? [], s.references, s.parameters.model);
       const prompt = this.prompt(version.content.prompt, s.references);
       const expected =
@@ -237,6 +239,43 @@ export class Production {
         hash(s.references.map((r) => r.asset))
       )
         fail('WORKFLOW_INPUT', '图片绑定与有序参考不符。');
+    }
+  }
+  private async checkImageDimensions(references: z.infer<typeof Reference>[]) {
+    const limits = SEEDANCE_IMAGE_LIMITS;
+    for (const [index, ref] of references.entries()) {
+      let info;
+      try {
+        info = await this.engine.inspect(ref.mediaId);
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'MEDIA_CORRUPT')
+          throw error;
+        fail(
+          'REFERENCE_IMAGE_INVALID',
+          `第${index + 1}张参考图无法读取有效尺寸，请重新导入完整图片。`,
+        );
+      }
+      const { width, height } = info;
+      if (!width || !height || !Number.isInteger(width) || !Number.isInteger(height))
+        fail(
+          'REFERENCE_IMAGE_INVALID',
+          `第${index + 1}张参考图无法读取有效尺寸，请重新导入完整图片。`,
+        );
+      if (
+        width < limits.minSide ||
+        height < limits.minSide ||
+        width > limits.maxSide ||
+        height > limits.maxSide
+      )
+        fail(
+          'REFERENCE_IMAGE_DIMENSIONS',
+          `第${index + 1}张参考图为${width}×${height}像素，Seedance要求宽和高分别在${limits.minSide}–${limits.maxSide}像素之间。请提供符合尺寸的原图。`,
+        );
+      if (width / height < limits.minRatio || width / height > limits.maxRatio)
+        fail(
+          'REFERENCE_IMAGE_RATIO',
+          `第${index + 1}张参考图为${width}×${height}像素，Seedance要求宽高比在${limits.minRatio}–${limits.maxRatio}之间。请重新制作符合比例的图片。`,
+        );
     }
   }
   async setCredential(id: string, value: string | null) {
@@ -500,6 +539,7 @@ export class Production {
             'STORYBOARD_MODEL',
             '故事板参考当前适用于 Seedance 2.5，请保留素材并选择已适配版本。',
           );
+        await this.checkImageDimensions(references);
         this.checkPresetModels(plan.content.presetUses ?? [], references, i.parameters.model);
         const prompt = this.prompt(plan.content.prompt, references);
         this.plan(i.canvasId, i.plan); // 文件校验期间可能有人编辑。

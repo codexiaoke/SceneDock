@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { materialMention, promptParts, resolvePromptMentions } from '../../src/contracts/prompt.js';
 import { promptDocument, promptText } from '../../src/web/components/prompt-document.js';
 import { parameters, prepare, projectFixture, submit, uuid } from '../helpers/fixtures.js';
@@ -57,10 +58,7 @@ test('服务冻结标签的真实图片编号；缺少输入拒绝准备，重�
     },
   });
   const media = await f.current.workspace.importMedia(
-    Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=',
-      'base64',
-    ),
+    await readFile('assets/builtin/v1-character-elder-man.png'),
     'fixture.png',
   );
   const asset = await b.execute('asset_save', {

@@ -501,10 +501,7 @@ test('冻结身份/造型版本与全局素材归档；重复图片由服务拒�
       data: { ...common, title: '初版', subjectId: subject.id, description: '', scope: '' },
     }),
     media = await f.current.workspace.importMedia(
-      Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=',
-        'base64',
-      ),
+      await readFile('assets/builtin/v1-character-elder-man.png'),
       '夹具.png',
     ),
     asset = await b.execute('asset_save', {

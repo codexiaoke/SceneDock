@@ -47,6 +47,8 @@ HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功
 
 `generation_catalog` 返回当前明确参数及 `liveVerified=false`。模型编号和限额经过契约与夹具检查，未做本轮真实出片验收；2.0 多视图风险与 2.5 支持仍需分别验证。默认准备提示追加中文 1.5×动作/对白节奏；用户已指定节奏时客户端应使用 `tempo=as-written`，保留原文。文字要求不是执行效果保证。
 
+Seedance在准备、提交与执行前用本地探测器读取准确参考图片，检查宽高各300–6000像素、宽高比0.4–2.5（含边界）。不可读取、尺寸或比例不合规时本地拒绝，并保留普通导入与草稿；ComfyUI不套用此限制。该技术检查不判定人物身份、空间语义或上游人脸资格。依据为2026-11-04核对的[通用视频教程](https://docs.volcengine.com/docs/ark/video-generation-tutorial?lang=zh)。
+
 ## HTTP、客户端与同步
 
 统一调用 `POST /api/v1/{operation}`，成功为 `{ result }`；`/api/{operation}` 保留为 v1 兼容别名。这是有明确 Schema 的操作接口，采用 POST 表达事务命令，不另维护一套 REST 资源规则。返回 `SceneDock-API-Version: 1`；兼容变更追加字段/操作，破坏性契约变更使用下一主版本。
