@@ -189,7 +189,7 @@ test('查询恢复后清除旧失败提示，仍监控同一远端任务而不�
   assert.equal(submits, 1);
 });
 
-test('供应商诊断持久保存 HTTP、错误码与请求编号，未知提交重启后不重发且不保存远端正文', async (t) => {
+test('供应商诊断持久保存有界错误说明并隐藏凭证，未知提交重启后不重发且不保存完整正文', async (t) => {
   const { f, canvas, plan } = await projectFixture(t, new NetworkProvider()),
     { task } = await prepare(f, canvas.id, plan.id);
   const original = globalThis.fetch;
@@ -201,7 +201,10 @@ test('供应商诊断持久保存 HTTP、错误码与请求编号，未知提交
     calls++;
     assert.equal(options?.method, 'POST');
     return Response.json(
-      { error: { code: 'upstream_timeout', message: 'fake-test-token private upstream body' } },
+      {
+        error: { code: 'upstream_timeout', message: '上游暂时超时，凭证 fake-test-token。' },
+        debug: 'private upstream body',
+      },
       { status: 502, headers: { 'x-request-id': 'req-fixture-502' } },
     );
   };
@@ -213,6 +216,7 @@ test('供应商诊断持久保存 HTTP、错误码与请求编号，未知提交
     httpStatus: 502,
     code: 'upstream_timeout',
     requestId: 'req-fixture-502',
+    message: '上游暂时超时，凭证 [凭证已隐藏]。',
   });
   assert.equal(JSON.stringify(failed).includes('fake-test-token'), false);
   assert.equal(JSON.stringify(failed).includes('private upstream body'), false);
@@ -223,6 +227,48 @@ test('供应商诊断持久保存 HTTP、错误码与请求编号，未知提交
     failed.providerDiagnostic,
   );
   assert.equal(calls, 1);
+});
+
+test('内容拒绝保留供应商具体说明并停止提交，未知凭证格式隐藏且说明有界', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t, new NetworkProvider()),
+    { task } = await prepare(f, canvas.id, plan.id);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return Response.json(
+      {
+        error: {
+          code: 'sensitive_words_detected',
+          message:
+            '内容审查未通过。\nBearer unknown-credential sk-another-private-secret ' +
+            '说明'.repeat(1000),
+        },
+        input: 'private request body',
+      },
+      { status: 400, headers: { 'x-request-id': 'req-content-rejected' } },
+    );
+  };
+  await f.current.backend.execute('task_submit', submit(task));
+  await f.current.production.tick();
+  const failed = f.current.production.task(task.id);
+  assert.equal(failed.state, 'failed');
+  assert.equal(failed.remoteId, null);
+  assert.equal(failed.providerDiagnostic?.code, 'sensitive_words_detected');
+  assert.ok(failed.providerDiagnostic?.message?.startsWith('内容审查未通过。'));
+  assert.equal(failed.providerDiagnostic?.message?.length, 1200);
+  for (const secret of ['unknown-credential', 'sk-another-private-secret', 'private request body'])
+    assert.equal(JSON.stringify(failed).includes(secret), false);
+  await f.reopen();
+  await f.current.production.tick();
+  assert.deepEqual(
+    f.current.production.task(task.id).providerDiagnostic,
+    failed.providerDiagnostic,
+  );
+  assert.equal(requests, 1);
 });
 
 test('成功状态但正文无法识别仍待对账，诊断不回显凭证或冒充远端任务号', async (t) => {

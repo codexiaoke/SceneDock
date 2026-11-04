@@ -43,10 +43,23 @@ function diagnostic(result: Awaited<ReturnType<typeof json>>, token: string | nu
       ? value
       : null;
   const body = result.body as {
-    error?: { code?: unknown };
+    error?: { code?: unknown; message?: unknown };
     code?: unknown;
     request_id?: unknown;
   } | null;
+  // 只保存供应商错误说明，不保存响应全文；先隐藏凭证再截断。
+  const rawMessage = body?.error?.message;
+  const message =
+    typeof rawMessage === 'string'
+      ? rawMessage
+          .split(token || '\u0000')
+          .join('[凭证已隐藏]')
+          .replace(/Bearer\s+[^\s"'<>]+/gi, 'Bearer [凭证已隐藏]')
+          .replace(/sk-[a-zA-Z0-9_-]{8,}/g, '[凭证已隐藏]')
+          .replace(/[\u0000-\u001f\u007f]/g, ' ')
+          .slice(0, 1200)
+          .trim()
+      : '';
   return {
     httpStatus: result.response.status,
     code: field(body?.error?.code ?? body?.code, 120),
@@ -57,6 +70,7 @@ function diagnostic(result: Awaited<ReturnType<typeof json>>, token: string | nu
         body?.request_id,
       200,
     ),
+    ...(message ? { message } : {}),
   };
 }
 export class NetworkProvider implements ProviderClient {

@@ -176,7 +176,7 @@ export function TaskDetails({
         }
       />
       {task.providerDiagnostic && (
-        <p className="studio-help">
+        <div className="studio-help">
           供应商响应：
           {task.providerDiagnostic.httpStatus === null
             ? '未收到可识别响应'
@@ -185,7 +185,8 @@ export function TaskDetails({
           {task.providerDiagnostic.requestId && ` · 请求编号：${task.providerDiagnostic.requestId}`}
           {task.providerDiagnostic.elapsedMs !== undefined &&
             ` · 已等待 ${Math.round(task.providerDiagnostic.elapsedMs / 1000)} 秒`}
-        </p>
+          {task.providerDiagnostic.message && <p>{task.providerDiagnostic.message}</p>}
+        </div>
       )}
       {s.kind === 'video' ? (
         <>
