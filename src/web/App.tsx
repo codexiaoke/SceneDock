@@ -48,6 +48,7 @@ import {
 } from 'lucide-react';
 import { Change, NodePatch } from '../contracts/workspace.js';
 import { VIEWPORT_ZOOM } from '../contracts/workspace.js';
+import type { NodeMeasurement } from '../contracts/canvas-layout.js';
 import type {
   ChangeRecord,
   HistoryRecord,
@@ -922,9 +923,20 @@ export function App() {
     },
     [busy, applyNode, report, toast, panelDirty],
   );
-  async function changeSelection(copy: boolean) {
+  const measurements = useMemo(
+    () =>
+      flowNodes.flatMap((node): NodeMeasurement[] => {
+        const { width, height } = node.measured ?? {};
+        return width && height && width <= 3000 && height <= 3000 && !node.data.deleted
+          ? [{ id: node.id, width, height }]
+          : [];
+      }),
+    [flowNodes],
+  );
+  async function changeSelection(mode: 'copy' | 'selection' | 'canvas') {
     if (!snapshot) return;
-    const nodes = snapshot.nodes.filter((n) => selectedIds.includes(n.id));
+    const nodes =
+      mode === 'canvas' ? snapshot.nodes : snapshot.nodes.filter((n) => selectedIds.includes(n.id));
     if (!nodes.length) return;
     try {
       const targets = nodes.map((n) => ({
@@ -933,7 +945,7 @@ export function App() {
         layoutRevision: n.layoutRevision,
       }));
       const result = await busy(() =>
-        copy
+        mode === 'copy'
           ? api.call('canvas_copy', {
               mutationId: mutationId(),
               canvasId: snapshot.canvas.id,
@@ -948,11 +960,17 @@ export function App() {
                 x: Math.min(...nodes.map((n) => n.position.x)),
                 y: Math.min(...nodes.map((n) => n.position.y)),
               },
-              columns: Math.min(3, nodes.length),
+              measurements,
             }),
       );
       result.forEach(applyNode);
-      toast(copy ? '已复制选区，生成方案作为独立试验保留。' : '已整理选区位置，内容保持当前版本。');
+      toast(
+        mode === 'copy'
+          ? '已复制选区，生成方案作为独立试验保留。'
+          : mode === 'canvas'
+            ? '已整理画布。'
+            : '已整理选区。',
+      );
     } catch (e) {
       report(e);
     }
@@ -982,7 +1000,10 @@ export function App() {
               id: `${source.id}:${n.id}`,
               source: source.id,
               target: n.id,
-              className: 'reference-edge',
+              className:
+                selectedIds.includes(source.id) || selectedIds.includes(n.id)
+                  ? 'reference-edge related'
+                  : 'reference-edge',
               selected: referenceEdge?.source === source.id && referenceEdge.target === n.id,
             })),
             ...(n.source && snapshot.nodes.some((x) => x.id === n.source?.nodeId)
@@ -1007,7 +1028,7 @@ export function App() {
           ];
         return [];
       }) ?? [],
-    [snapshot?.nodes, referenceEdge],
+    [snapshot?.nodes, referenceEdge, selectedIds],
   );
   const busyEditing = dirtyIds.size > 0 || pending > 0 || panelDirty || editingDirty || seriesDirty;
   const journal = useCallback(
@@ -1424,7 +1445,7 @@ export function App() {
             onConnect={onConnect}
             onEdgeClick={(_event, edge) =>
               setReferenceEdge(
-                edge.className === 'reference-edge'
+                edge.className?.startsWith('reference-edge')
                   ? { source: edge.source, target: edge.target }
                   : undefined,
               )
@@ -1490,6 +1511,7 @@ export function App() {
                 canvasId={snapshot.canvas.id}
                 projectId={project?.id ?? null}
                 nodes={snapshot.nodes}
+                measurements={measurements}
                 disabled={busyEditing}
                 onMove={() => onMoveEnd(true, flow.getViewport())}
               />
@@ -1521,6 +1543,15 @@ export function App() {
               >
                 <Redo2 size={15} />
                 重做
+              </button>
+              <button
+                aria-label="整理画布"
+                data-tooltip="按场次和生成流程整理全部节点"
+                disabled={busyEditing || !online || snapshot.nodes.length < 2}
+                onClick={() => void changeSelection('canvas')}
+              >
+                <LayoutGrid size={15} />
+                整理画布
               </button>
               <button
                 disabled={panelDirty}
@@ -1700,17 +1731,17 @@ export function App() {
                 </button>
                 <button
                   disabled={busyEditing || selectedIds.length > 100}
-                  onClick={() => void changeSelection(true)}
+                  onClick={() => void changeSelection('copy')}
                 >
                   <Copy size={13} />
                   复制
                 </button>
                 <button
-                  disabled={busyEditing || selectedIds.length > 100}
-                  onClick={() => void changeSelection(false)}
+                  disabled={busyEditing || !online || selectedIds.length < 2}
+                  onClick={() => void changeSelection('selection')}
                 >
                   <LayoutGrid size={13} />
-                  整理
+                  整理选区
                 </button>
                 <button
                   aria-label="清除选区"

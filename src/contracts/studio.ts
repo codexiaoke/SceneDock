@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Id, Model, Position, CanvasNode, Media, Snapshot } from './workspace.js';
+import { NodeMeasurement } from './canvas-layout.js';
 
 import { Revision, Ref } from './common.js';
 import {
@@ -514,9 +515,9 @@ export const studioInputs = {
       targets: z
         .array(z.object({ ...Ref.shape, layoutRevision: Revision }).strict())
         .min(1)
-        .max(100),
+        .max(500),
       origin: Position,
-      columns: z.number().int().min(1).max(10),
+      measurements: z.array(NodeMeasurement).max(500).default([]),
     })
     .strict(),
   canvas_restore_node: z

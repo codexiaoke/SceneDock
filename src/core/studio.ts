@@ -1,5 +1,6 @@
 import { renderPreset } from '../contracts/preset.js';
 import { validateWorkflowGraph } from './workflow.js';
+import { arrangeCanvas } from './canvas-layout.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -1021,23 +1022,38 @@ export class Studio {
             fail('REVISION_CONFLICT', '节点已变化。', 409);
           return n;
         });
-        if ('columns' in i) {
-          this.workspace.execute(
-            'layout_update',
-            {
-              mutationId: randomUUID(),
-              canvasId: i.canvasId,
-              nodes: nodes.map((n, index) => ({
-                nodeId: n.id,
-                expectedLayoutRevision: n.layoutRevision,
-                position: {
-                  x: i.origin.x + (index % i.columns) * 520,
-                  y: i.origin.y + Math.floor(index / i.columns) * 540,
-                },
-              })),
-            },
-            actor,
-          );
+        if ('measurements' in i) {
+          const all = this.store.nodes(i.canvasId);
+          const ids = new Set(all.map((n) => n.id));
+          const measured = new Set(i.measurements.map((m) => m.id));
+          if (measured.size !== i.measurements.length || [...measured].some((id) => !ids.has(id)))
+            fail('ARRANGE_MEASUREMENT', '节点尺寸须对应当前画布且不得重复。');
+          const groups = this.store
+            .records()
+            .filter(
+              (record): record is RecordOf<'group'> =>
+                record.kind === 'group' &&
+                !record.deleted &&
+                record.data.canvasId === i.canvasId &&
+                record.data.tags.includes('场次'),
+            );
+          const positions = arrangeCanvas(all, nodes, groups, i.measurements, i.origin);
+          const changes = nodes.flatMap((node) => {
+            const position = positions.get(node.id)!;
+            return node.position.x === position.x && node.position.y === position.y
+              ? []
+              : [{ nodeId: node.id, expectedLayoutRevision: node.layoutRevision, position }];
+          });
+          for (let offset = 0; offset < changes.length; offset += 100)
+            this.workspace.execute(
+              'layout_update',
+              {
+                mutationId: randomUUID(),
+                canvasId: i.canvasId,
+                nodes: changes.slice(offset, offset + 100),
+              },
+              actor,
+            );
           return nodes.map((n) => this.store.node(n.id));
         }
         const copies = new Map<string, NodeRecord>();

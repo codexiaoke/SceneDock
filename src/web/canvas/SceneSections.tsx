@@ -3,18 +3,26 @@ import { useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { NodeRecord } from '../../contracts/workspace.js';
 import type { RecordOf } from '../../contracts/studio.js';
+import {
+  nodeSize,
+  sceneBands,
+  SCENE_PADDING,
+  type NodeMeasurement,
+} from '../../contracts/canvas-layout.js';
 import { api, useResource } from '../studio/state.js';
 
 export function SceneSections({
   canvasId,
   projectId,
   nodes,
+  measurements,
   disabled,
   onMove,
 }: {
   canvasId: string;
   projectId: string | null;
   nodes: NodeRecord[];
+  measurements: NodeMeasurement[];
   disabled: boolean;
   onMove: () => void;
 }) {
@@ -45,52 +53,29 @@ export function SceneSections({
     },
     [canvasId, projectId],
   );
-  const sections = (groups.value ?? [])
-    .map((g) => ({
-      group: g,
-      members: g.data.nodeIds
-        .map((id) => nodes.find((n) => n.id === id))
-        .filter((n): n is NodeRecord => !!n),
-    }))
-    .filter((s) => s.members.length)
-    .sort(
-      (a, b) =>
-        Math.min(...a.members.map((n) => n.position.y)) -
-        Math.min(...b.members.map((n) => n.position.y)),
-    );
+  const measured = new Map(measurements.map((size) => [size.id, size]));
+  const sections = sceneBands(nodes, groups.value ?? []).scenes.map(({ group, members }) => {
+    const boxes = members.map((node) => ({
+      ...node.position,
+      ...nodeSize(node, measured.get(node.id)),
+    }));
+    const left = Math.min(...boxes.map((box) => box.x)) - SCENE_PADDING.side;
+    const top = Math.min(...boxes.map((box) => box.y)) - SCENE_PADDING.top;
+    const right = Math.max(...boxes.map((box) => box.x + box.width)) + SCENE_PADDING.side;
+    const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + SCENE_PADDING.bottom;
+    return { group, members, left, top, right, bottom };
+  });
   if (!sections.length) return null;
   const center = (height / 2 - viewport.y) / viewport.zoom;
   const active = [...sections].sort((a, b) => {
-    const distance = (members: NodeRecord[]) =>
-      Math.max(
-        Math.min(...members.map((n) => n.position.y)) - center,
-        center - Math.max(...members.map((n) => n.position.y + 460)),
-        0,
-      );
-    return distance(a.members) - distance(b.members);
+    const distance = (section: (typeof sections)[number]) =>
+      Math.max(section.top - center, center - section.bottom, 0);
+    return distance(a) - distance(b);
   })[0]?.group.id;
   return (
     <>
       <ViewportPortal>
-        {sections.map(({ group: g, members }) => {
-          const left = Math.min(...members.map((n) => n.position.x)) - 45,
-            top = Math.min(...members.map((n) => n.position.y)) - 85;
-          const right =
-            Math.max(
-              ...members.map(
-                (n) =>
-                  n.position.x +
-                  (n.content.kind === 'plan' ? 398 : n.content.kind === 'candidate' ? 390 : 300),
-              ),
-            ) + 45;
-          const bottom =
-            Math.max(
-              ...members.map(
-                (n) =>
-                  n.position.y +
-                  (n.content.kind === 'plan' ? 460 : n.content.kind === 'asset' ? 340 : 320),
-              ),
-            ) + 45;
+        {sections.map(({ group: g, left, top, right, bottom }) => {
           return (
             <div
               key={g.id}
@@ -116,15 +101,18 @@ export function SceneSections({
               disabled={disabled || focusing}
               aria-current={g.id === active ? 'location' : undefined}
               onClick={() => {
-                const anchor = members.find((n) => n.content.kind === 'plan') ?? members[0]!;
+                const anchor =
+                  [...members]
+                    .sort((a, b) => a.position.y - b.position.y)
+                    .find((n) => n.content.kind === 'plan') ?? members[0]!;
+                const row = members.filter((n) => Math.abs(n.position.y - anchor.position.y) <= 64);
                 const ticket = ++focus.current;
                 setFocusing(true);
                 void flow
                   .fitView({
-                    nodes: [{ id: anchor.id }],
-                    minZoom: 0.6,
+                    nodes: row.map((n) => ({ id: n.id })),
                     maxZoom: 0.85,
-                    padding: 0.3,
+                    padding: 0.24,
                     duration: reduced ? 0 : 200,
                   })
                   .then(() => {

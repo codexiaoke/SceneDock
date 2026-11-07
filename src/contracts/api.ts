@@ -97,6 +97,8 @@ const descriptions: Partial<Record<Operation, string>> = {
   canvas_delete:
     '永久删除准确版本的画布、节点及专属本机任务，明确列出随画布删除的编排、分组或审片资料。活动任务和范围外引用会阻止操作。操作跳过回收站，保留共享媒体及远端记录。',
   record_impact: '按正式引用和准确版本查找影响范围，不代替剧情或质量判断。',
+  canvas_arrange:
+    '按场次、节点用途和候选来源整理指定节点。可提供真实卡片尺寸，会避开未选节点；只更新布局，可整次撤销。',
   operation_undo:
     '用 canvasId 撤销该画布最新的已保存节点操作，或用 operationId 指定准确操作。检查当前版本，不覆盖后续修改。',
   operation_redo:

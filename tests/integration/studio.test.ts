@@ -352,6 +352,69 @@ test('画布可连续撤销和重做内容、连线和位置，新编辑清空�
   assert.equal((await read(note.id)).position.x, 1000);
   assert.deepEqual((await read(note.id)).content, { ...note.content, body: '新分支' });
 });
+
+test('整理按场次和卡片尺寸排布，选区避开固定节点并可一步撤销', async (t) => {
+  const { f, canvas, project, plan } = await projectFixture(t);
+  const b = f.current.backend;
+  const canvasId = canvas.id;
+  const add = (title: string, x: number, y: number) =>
+    b.execute('node_create', {
+      mutationId: uuid(),
+      canvasId,
+      position: { x, y },
+      content: { kind: 'note', title, body: '' },
+    });
+  const note = await add('第1场的剧本', 1600, 0);
+  const later = await add('第2场的剧本', 1600, 500);
+  const fixed = await add('选区外', 0, 0);
+  for (const [title, nodeIds] of [
+    ['第2场', [later.id]],
+    ['第1场', [plan.id, note.id]],
+  ] as const)
+    await b.execute('group_save', {
+      mutationId: uuid(),
+      id: uuid(),
+      expectedRevision: 0,
+      projectId: project.id,
+      data: {
+        title,
+        nodeIds: [...nodeIds],
+        canvasId,
+        tags: ['场次'],
+        references: [],
+        color: '#445566',
+      },
+    });
+  const arrange = (nodes: (typeof plan)[], x: number, y: number) =>
+    b.execute('canvas_arrange', {
+      mutationId: uuid(),
+      canvasId,
+      origin: { x, y },
+      targets: nodes.map((n) => ({
+        id: n.id,
+        revision: n.contentRevision,
+        layoutRevision: n.layoutRevision,
+      })),
+      measurements: [{ id: note.id, width: 380, height: 800 }],
+    });
+  const arranged = await arrange([later, plan, note], 0, 0);
+  const [sceneTwo, shot, sceneOne] = arranged;
+  assert.ok(sceneOne!.position.x > fixed.position.x + 280);
+  assert.ok(shot!.position.x > sceneOne!.position.x + 380);
+  assert.ok(sceneTwo!.position.y > sceneOne!.position.y + 800);
+  assert.deepEqual(
+    (await b.execute('node_read', { canvasId, nodeId: fixed.id })).position,
+    fixed.position,
+  );
+  assert.deepEqual(shot!.content, plan.content);
+  await b.execute('operation_undo', { mutationId: uuid(), canvasId });
+  for (const node of [later, plan, note])
+    assert.deepEqual(
+      (await b.execute('node_read', { canvasId, nodeId: node.id })).position,
+      node.position,
+    );
+  await assert.rejects(arrange([later, plan, note], 0, 0), { code: 'REVISION_CONFLICT' });
+});
 test('未知提交占用容量、跨重启不重发；重试须先对账；凭证不进入快照', async (t) => {
   let calls = 0;
   const client: ProviderClient = {

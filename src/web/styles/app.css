@@ -186,7 +186,10 @@ a {
 .react-flow__edge.reference-edge .react-flow__edge-path {
   stroke: #8ba96b;
   stroke-width: 1.6;
-  opacity: 0.65;
+  opacity: 0.25;
+}
+.react-flow__edge.reference-edge.related .react-flow__edge-path {
+  opacity: 0.9;
 }
 .react-flow__edge.reference-edge.selected .react-flow__edge-path {
   stroke: #d4ed83;
@@ -1409,6 +1412,9 @@ a {
     top: 63px !important;
     right: 12px !important;
     gap: 5px;
+    max-width: calc(100% - 24px);
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
   .canvas-top-actions button {
     font-size: 9px;
