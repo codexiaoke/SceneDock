@@ -10,7 +10,8 @@
 
 - 原始意图：正式原句、人物关系、本场必须出现的行动或信息。
 - 当前 plan：同一内容版本的正文、片长、输入顺序、显式参数与节奏。
-- `hosted_prepare` 返回的实际快照：`sourcePrompt` 与已解析的 `prompt`、`parameters`、`references`／`audioReferences` 的ID、版本、媒体哈希、方向及种子。
+- 自有原图的 `comfy_prepare` 快照。核对 `workflow`、`graphHash`、`values` 里的实际文字和数值、`references` 的真实版本及哈希。使用画布提示时对照 `sourcePrompt` 与冻结文字端口。可选槽按实际保留顺序编号。[原图绑定](native-comfy.md)
+- 托管的 `hosted_prepare` 快照。核对 `sourcePrompt`、解析后的 `prompt`、`parameters`、`references`／`audioReferences` 的版本与媒体哈希，以及方向和种子。
 
 编辑框正确不证明已准备任务使用新版；旧准备任务不会自动跟随修改。发现不一致时取消尚未提交的旧任务，修正 plan 并重新准备；已经提交的请求保留真实记录，不用改plan伪装执行内容。客户端工具版本读不懂现行契约时先明确连接问题，使用同一服务的正式CLI/HTTP继续核查，不猜字段或写数据库。
 

@@ -4,6 +4,8 @@
 
 ## 真实入口
 
+自有 5090 使用[原始 ComfyUI 的真实端口](native-comfy.md)。以下服务 ID、限制及分辨率字符串适用于托管入口。
+
 [AutoDL 未包装版](https://www.autodl.art/large-model/comfyui/minimax_h3_image_audio_to_video_v2_15s/H3%E5%A4%9A%E5%9B%BE%E5%A4%9A%E9%9F%B3%E9%A2%91%E7%94%9F%E8%A7%86%E9%A2%9115%E7%A7%92) ID 为 `minimax_h3_image_audio_to_video_v2_15s`，最多9图、3音频，均可选，提示1～20000字符。平台接口允许1～15秒，官方写作入口建议4～15秒；短于4秒不能称为已通过模型效果验收。分辨率为 `480p横`、`768p横`、`480p竖`、`768p竖`。没有公开视频输入或关闭原声开关，不传 Seedance 的 model、ratio、audio、watermark 参数。
 
 ## 按输入选择结构
@@ -21,7 +23,7 @@
 
 ## 编号与声画时间线
 
-HTTP `ref_image_0` 对应 `<Picture 1>`，`ref_audio_0` 对应 `<Audio 1>`；两类按各自实际清单独立编号。主体编号是内容单位，一张图不必对应一个主体。没有音频不定义 Audio，没有视频不定义 Video。
+托管 HTTP 的 `ref_image_0` 对应 `<Picture 1>`，`ref_audio_0` 对应 `<Audio 1>`。原图按实际保留的槽位顺序给图连续编号。图片与音频各自编号；主体编号是内容单位，一张图不必对应一个主体。没有音频或视频时省略对应定义。
 
 结构对照见[原创示例](examples.md)。首镜 `[Shot 1]` 不加时间。后续如 `[Shot 2] At 00:02.300, the camera cuts to ...`，切点递增且位于片长以内。按真实表演负荷估时，不为填满15秒拉长凝视或走路，不为每次切镜单独请求。
 

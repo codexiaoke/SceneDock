@@ -7,6 +7,8 @@ description: 在 SceneDock 中研发原创故事、人物、分集大纲，编�
 
 按[共用约定](../_shared/workspace.md)定位准确作品与版本。先读本轮要处理的正文、人物当下处境和必要前后文；只比较旧稿时读取对应版本，不拉全部历史。仅探索方向时保留有实质区别的候选及后果，不因一个点子自动写完整季。
 
+目标仍在选择时用[剧情研发](../scenedock-plot-development/SKILL.md)，只评稿或复查时用[剧本审读](../scenedock-script-review/SKILL.md)。跨季集、原著改编和具体题材分别按[系列](../scenedock-serial-creation/SKILL.md)、[改编](../scenedock-novel-adaptation/SKILL.md)、[题材写法](../scenedock-genre-writing/SKILL.md)处理实际涉及的部分。
+
 ## 写作判断
 
 交付目标是当前作品中成立的成稿。整场、分集或实质返修先用[剧情与对白质量](references/creative-quality.md)确定本段真正的看点，写完后对照人物选择、回应和结果通读返修；局部改句只检查相关段落。授权内能解决的缺口直接修完，不把一份问题清单当最终稿，不以格式、保存或自评高分代替质量。

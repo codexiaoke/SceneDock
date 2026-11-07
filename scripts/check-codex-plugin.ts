@@ -67,12 +67,23 @@ try {
   const expected = [
     'scenedock-workspace',
     'scenedock-storycraft',
+    'scenedock-plot-development',
+    'scenedock-script-review',
+    'scenedock-serial-creation',
+    'scenedock-novel-adaptation',
+    'scenedock-creative-research',
+    'scenedock-revision-review',
+    'scenedock-genre-writing',
     'scenedock-scene-direction',
     'scenedock-shot-planning',
     'scenedock-visual-assets',
     'scenedock-seedance-video',
     'scenedock-h3-video',
     'scenedock-video-review',
+    'scenedock-video-plan-review',
+    'scenedock-film-editing',
+    'scenedock-sound-design',
+    'scenedock-voice-performance',
     'sd2-pe',
     'sd25-pe',
   ];
@@ -93,7 +104,15 @@ try {
   });
   const server = inventory.data.find((item: any) => item.name === 'scenedock');
   const tools = server ? Object.keys(server.tools) : [];
-  for (const tool of ['canvas_list', 'node_read', 'generation_catalog', 'hosted_prepare']) {
+  for (const tool of [
+    'canvas_list',
+    'node_read',
+    'generation_catalog',
+    'hosted_prepare',
+    'comfy_prepare',
+    'document_save',
+    'adaptation_save',
+  ]) {
     if (!tools.includes(tool)) throw new Error(`Codex 未加载 SceneDock 工具：${tool}`);
   }
   const assetSchema = JSON.stringify(server.tools.asset_save.inputSchema);
