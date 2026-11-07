@@ -97,6 +97,10 @@ const descriptions: Partial<Record<Operation, string>> = {
   canvas_delete:
     '永久删除准确版本的画布、节点及专属本机任务，明确列出随画布删除的编排、分组或审片资料。活动任务和范围外引用会阻止操作。操作跳过回收站，保留共享媒体及远端记录。',
   record_impact: '按正式引用和准确版本查找影响范围，不代替剧情或质量判断。',
+  operation_undo:
+    '用 canvasId 撤销该画布最新的已保存节点操作，或用 operationId 指定准确操作。检查当前版本，不覆盖后续修改。',
+  operation_redo:
+    '用 canvasId 重做画布的下一步，或用 operationId 指定准确操作。画布有新节点编辑后清除顺序重做分支。',
   library_search: '按作品、类型、标签和文字检索正式记录，分页；指定目标后按需 record_read。',
   cloud_power:
     '明确请求指定云机开机或关机。先持久记录，未知响应不自动重发；操作会影响云机运行和费用。',

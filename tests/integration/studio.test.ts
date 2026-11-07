@@ -265,6 +265,93 @@ test('撤销与重做跨重启保存；只撤回内容并保留较新的位置�
     { code: 'UNDO_CONFLICT' },
   );
 });
+
+test('画布可连续撤销和重做内容、连线和位置，新编辑清空原重做分支', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t);
+  let b = f.current.backend;
+  const canvasId = canvas.id;
+  const note = await b.execute('node_create', {
+    mutationId: uuid(),
+    canvasId,
+    content: { kind: 'note', title: '文字', body: '原稿' },
+  });
+  for (const [revision, body] of [
+    [1, '一稿'],
+    [2, '二稿'],
+  ] as const)
+    await b.execute('node_update', {
+      mutationId: uuid(),
+      canvasId,
+      nodeId: note.id,
+      expectedContentRevision: revision,
+      content: { kind: 'note', body },
+    });
+  await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId,
+    nodeId: plan.id,
+    expectedContentRevision: plan.contentRevision,
+    content: { kind: 'plan', referenceNodeIds: [note.id], libraryReferences: [] },
+  });
+  for (const [revision, x] of [
+    [1, 1000],
+    [2, 1200],
+  ] as const)
+    await b.execute('layout_update', {
+      mutationId: uuid(),
+      canvasId,
+      nodes: [{ nodeId: note.id, expectedLayoutRevision: revision, position: { x, y: 1000 } }],
+    });
+  const camera = { x: 92, y: 120, zoom: 0.6 };
+  await b.execute('layout_update', {
+    mutationId: uuid(),
+    canvasId,
+    nodes: [],
+    viewport: { expectedRevision: canvas.viewportRevision, value: camera },
+  });
+  const undo = () => b.execute('operation_undo', { mutationId: uuid(), canvasId });
+  const redo = () => b.execute('operation_redo', { mutationId: uuid(), canvasId });
+  const read = (nodeId: string) => b.execute('node_read', { canvasId, nodeId });
+  await undo();
+  assert.equal((await read(note.id)).position.x, 1000);
+  await undo();
+  assert.deepEqual((await read(note.id)).position, note.position);
+  await undo();
+  const original = (await read(plan.id)).content;
+  assert.deepEqual(original, plan.content);
+  await undo();
+  assert.deepEqual((await read(note.id)).content, { ...note.content, body: '一稿' });
+  await f.reopen();
+  b = f.current.backend;
+  await undo();
+  assert.deepEqual((await read(note.id)).content, note.content);
+  await undo();
+  await assert.rejects(read(note.id), { code: 'NOT_FOUND' });
+  await redo();
+  await redo();
+  await redo();
+  await redo();
+  await redo();
+  await redo();
+  assert.equal((await read(note.id)).position.x, 1200);
+  assert.deepEqual((await read(note.id)).content, { ...note.content, body: '二稿' });
+  assert.deepEqual((await b.execute('canvas_read', { canvasId })).canvas.viewport, camera);
+  await undo();
+  const current = await read(note.id);
+  await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId,
+    nodeId: note.id,
+    expectedContentRevision: current.contentRevision,
+    content: { kind: 'note', body: '新分支' },
+  });
+  await assert.rejects(redo(), { code: 'UNDO_EMPTY' });
+  await undo();
+  await redo();
+  await assert.rejects(redo(), { code: 'UNDO_EMPTY' });
+  assert.equal((await read(note.id)).position.x, 1000);
+  assert.deepEqual((await read(note.id)).content, { ...note.content, body: '新分支' });
+});
 test('未知提交占用容量、跨重启不重发；重试须先对账；凭证不进入快照', async (t) => {
   let calls = 0;
   const client: ProviderClient = {

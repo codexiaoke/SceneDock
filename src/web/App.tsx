@@ -139,6 +139,7 @@ export function App() {
   const state = useRef(snapshot),
     dirty = useRef(dirtyIds),
     dragging = useRef(new Map<string, number>()),
+    historyBusy = useRef(false),
     loading = useRef(false),
     navigation = useRef(false);
   const flow = useReactFlow<FlowNode>(),
@@ -1008,6 +1009,58 @@ export function App() {
       }) ?? [],
     [snapshot?.nodes, referenceEdge],
   );
+  const busyEditing = dirtyIds.size > 0 || pending > 0 || panelDirty || editingDirty || seriesDirty;
+  const journal = useCallback(
+    async (redo: boolean) => {
+      if (!canvasId || !online || busyEditing || historyBusy.current || dragging.current.size)
+        return;
+      historyBusy.current = true;
+      try {
+        await busy(async () => {
+          await api.call(redo ? 'operation_redo' : 'operation_undo', {
+            mutationId: mutationId(),
+            canvasId,
+          });
+          toast(redo ? '已重做画布操作。' : '已撤销画布操作。');
+          const latest = await call('canvas_read', { canvasId });
+          setSnapshot((current) =>
+            current?.canvas.id === canvasId && current.sequence <= latest.sequence
+              ? latest
+              : current,
+          );
+        });
+        refresh();
+      } catch (error) {
+        report(error);
+      } finally {
+        historyBusy.current = false;
+      }
+    },
+    [canvasId, online, busyEditing, busy, toast, refresh, report],
+  );
+  useEffect(() => {
+    if (view !== 'canvas' || !canvasId || panel || contextMenu) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.metaKey === event.ctrlKey ||
+        document.querySelector('dialog[open]') ||
+        (event.target instanceof Element &&
+          event.target.closest('input, textarea, select, [contenteditable], [role="textbox"]'))
+      )
+        return;
+      const key = event.key.toLowerCase();
+      const redo =
+        (key === 'z' && event.shiftKey) || (key === 'y' && event.ctrlKey && !event.shiftKey);
+      if (key !== 'z' && !redo) return;
+      event.preventDefault();
+      if (!event.repeat) void journal(redo);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [view, canvasId, panel, contextMenu, journal]);
   if (fatal)
     return (
       <main className="startup-error">
@@ -1026,7 +1079,6 @@ export function App() {
         <p>正在打开本地画布…</p>
       </main>
     );
-  const busyEditing = dirtyIds.size > 0 || pending > 0 || panelDirty || editingDirty || seriesDirty;
   const showCanvasMenu = (point: CanvasPoint) => {
     if (!state.current || view !== 'canvas') return;
     setContextMenu({
@@ -1093,31 +1145,6 @@ export function App() {
     );
     setView('canvas');
     toast('素材已放入当前画布。');
-  };
-  const journal = async (redo: boolean) => {
-    try {
-      const rows = await api.call('operation_history', {
-        canvasId: snapshot.canvas.id,
-        limit: 100,
-        nodeChangesOnly: true,
-      });
-      const eligible = rows.filter((r) => r.state === (redo ? 'undone' : 'applied'));
-      const row = redo ? eligible.at(-1) : eligible[0];
-      if (!row) {
-        toast(redo ? '没有可重做的画布操作。' : '没有可撤销的画布操作。');
-        return;
-      }
-      await busy(() =>
-        api.call(redo ? 'operation_redo' : 'operation_undo', {
-          mutationId: mutationId(),
-          operationId: row.id,
-        }),
-      );
-      refresh();
-      toast(redo ? '已重做画布操作。' : '已撤销画布操作。');
-    } catch (e) {
-      report(e);
-    }
   };
   const activeCount = tasks.items.filter((t) => activeStates.has(t.state)).length;
   const navigate = (next: typeof view) => {
@@ -1477,19 +1504,23 @@ export function App() {
             <Panel position="top-right" className="canvas-top-actions">
               <button
                 aria-label="撤销画布操作"
-                data-tooltip="撤销"
-                disabled={busyEditing}
+                aria-keyshortcuts="Meta+Z Control+Z"
+                data-tooltip="撤销 · ⌘Z / Ctrl+Z"
+                disabled={busyEditing || !online}
                 onClick={() => void journal(false)}
               >
                 <Undo2 size={15} />
+                撤销
               </button>
               <button
                 aria-label="重做画布操作"
-                data-tooltip="重做"
-                disabled={busyEditing}
+                aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
+                data-tooltip="重做 · ⇧⌘Z / Ctrl+Y"
+                disabled={busyEditing || !online}
                 onClick={() => void journal(true)}
               >
                 <Redo2 size={15} />
+                重做
               </button>
               <button
                 disabled={panelDirty}

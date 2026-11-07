@@ -267,6 +267,20 @@ export class Workspace {
       return next;
     });
   }
+  replaceNodeContent(node: NodeRecord, raw: unknown, actor: Actor) {
+    const content = NodeContent.parse(raw);
+    this.validateContent(node.canvasId, content, node);
+    if (JSON.stringify(content) === JSON.stringify(node.content)) return node;
+    const next = {
+      ...node,
+      content,
+      contentRevision: node.contentRevision + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    this.saveVersion(next, actor);
+    this.changed(node.canvasId, [next]);
+    return next;
+  }
   private dispatch(name: Operation, raw: unknown, actor: Actor): unknown {
     switch (name) {
       case 'canvas_list':
@@ -354,18 +368,7 @@ export class Workspace {
         const i = inputs.node_update.parse(raw),
           node = this.node(i.canvasId, i.nodeId);
         this.checkRevision(node, i.expectedContentRevision);
-        const content = NodeContent.parse({ ...node.content, ...i.content });
-        this.validateContent(i.canvasId, content, node);
-        if (JSON.stringify(content) === JSON.stringify(node.content)) return node;
-        const next = {
-          ...node,
-          content,
-          contentRevision: node.contentRevision + 1,
-          updatedAt: new Date().toISOString(),
-        };
-        this.saveVersion(next, actor);
-        this.changed(i.canvasId, [next]);
-        return next;
+        return this.replaceNodeContent(node, { ...node.content, ...i.content }, actor);
       }
       case 'layout_update': {
         const i = inputs.layout_update.parse(raw);

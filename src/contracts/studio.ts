@@ -391,6 +391,10 @@ export type KindName = keyof typeof schemas;
 export type RecordOf<K extends KindName> = z.infer<(typeof records)[K]>;
 export type StudioRecord = { [K in KindName]: RecordOf<K> }[KindName];
 const Mutation = { mutationId: Id };
+const journalAction = z
+  .object({ ...Mutation, operationId: Id.optional(), canvasId: Id.optional() })
+  .strict()
+  .refine((i) => !!i.operationId !== !!i.canvasId, '请指定操作或画布其中一项。');
 function saveInput<K extends KindName>(kind: K) {
   return z
     .object({
@@ -536,8 +540,8 @@ export const studioInputs = {
       nodeChangesOnly: z.boolean().default(false),
     })
     .strict(),
-  operation_undo: z.object({ ...Mutation, operationId: Id }).strict(),
-  operation_redo: z.object({ ...Mutation, operationId: Id }).strict(),
+  operation_undo: journalAction,
+  operation_redo: journalAction,
 } as const;
 export const Deletion = z
   .object({ id: Id, records: z.array(Ref), restored: z.boolean(), createdAt: z.string() })

@@ -171,7 +171,7 @@ export class SqliteStore implements WorkspaceStore {
     this.db
       .prepare(
         `DELETE FROM durable WHERE
-      (namespace='journal' AND json_extract(record,'$.canvasId') IN (SELECT value FROM json_each(?))) OR
+      (namespace IN ('journal','undo-revision') AND json_extract(record,'$.canvasId') IN (SELECT value FROM json_each(?))) OR
       (namespace='candidate-source' AND id IN (SELECT value FROM json_each(?))) OR
       (namespace='task' AND id IN (SELECT value FROM json_each(?))) OR
       (namespace='reconciliation' AND json_extract(record,'$.taskId') IN (SELECT value FROM json_each(?)))

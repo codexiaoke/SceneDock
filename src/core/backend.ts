@@ -21,6 +21,7 @@ interface Journal {
   canvasId: string;
   operation: string;
   state: 'applied' | 'undone';
+  redoDiscarded?: true;
   createdAt: string;
   sequence?: number;
   nodeIds: string[];
@@ -68,15 +69,7 @@ export class Backend {
     }
     if (name === 'operation_history') {
       const i = studioInputs.operation_history.parse(input);
-      return this.studio.store
-        .durableList<Journal>('journal')
-        .filter((j) => j.canvasId === i.canvasId && (!i.nodeChangesOnly || j.nodeIds.length > 0))
-        .sort(
-          (a, b) =>
-            b.createdAt.localeCompare(a.createdAt) ||
-            (b.sequence ?? 0) - (a.sequence ?? 0) ||
-            b.id.localeCompare(a.id),
-        )
+      return this.canvasHistory(i.canvasId, i.nodeChangesOnly)
         .slice(0, i.limit)
         .map((j) => this.summary(j)) as Output<K>;
     }
@@ -147,6 +140,14 @@ export class Backend {
                   ? viewportAfter.viewportRevision
                   : null,
             };
+            if (ids.length)
+              for (const undone of this.canvasHistory(canvasId, true)) {
+                if (undone.state === 'undone' && !undone.redoDiscarded)
+                  this.studio.store.saveDurable('journal', undone.id, {
+                    ...undone,
+                    redoDiscarded: true,
+                  });
+              }
             this.studio.store.saveDurable('journal', j.id, j);
           }
           return result;
@@ -201,6 +202,37 @@ export class Backend {
       nodeIds: j.nodeIds,
     };
   }
+  private canvasHistory(canvasId: string, nodesOnly: boolean) {
+    return this.studio.store
+      .durableList<Journal>('journal')
+      .filter((j) => j.canvasId === canvasId && (!nodesOnly || j.nodeIds.length > 0))
+      .sort(
+        (a, b) =>
+          b.createdAt.localeCompare(a.createdAt) ||
+          (b.sequence ?? 0) - (a.sequence ?? 0) ||
+          b.id.localeCompare(a.id),
+      );
+  }
+  private revisionOrigin(field: 'content' | 'layout' | 'viewport', id: string, revision: number) {
+    return (
+      this.studio.store.durable<{ origin: number }>('undo-revision', `${field}:${id}:${revision}`)
+        ?.origin ?? revision
+    );
+  }
+  private rememberRevision(
+    canvasId: string,
+    field: 'content' | 'layout' | 'viewport',
+    id: string,
+    revision: number,
+    restoredRevision: number,
+  ) {
+    const origin = this.revisionOrigin(field, id, restoredRevision);
+    if (origin !== revision)
+      this.studio.store.saveDurable('undo-revision', `${field}:${id}:${revision}`, {
+        canvasId,
+        origin,
+      });
+  }
   private async archival(name: 'archive_export' | 'archive_import', raw: unknown) {
     const i = inputs[name].parse(raw),
       digest = hash({ name, input: i }),
@@ -244,10 +276,18 @@ export class Backend {
         if (receipt.hash !== digest) fail('IDEMPOTENCY_CONFLICT', '幂等键已用于其他请求。', 409);
         return receipt.result;
       }
-      const j = store.durable<Journal>('journal', i.operationId);
-      if (!j || j.state !== (name === 'operation_undo' ? 'applied' : 'undone'))
-        fail('UNDO_STATE', '该操作不能按此方向恢复。', 409);
-      const target = name === 'operation_undo' ? j.before : j.after;
+      const undo = name === 'operation_undo';
+      const expectedState = undo ? 'applied' : 'undone';
+      const rows = i.canvasId ? this.canvasHistory(i.canvasId, true) : [];
+      const j = i.operationId
+        ? store.durable<Journal>('journal', i.operationId)
+        : undo
+          ? rows.find((row) => row.state === expectedState)
+          : rows.reverse().find((row) => row.state === expectedState && !row.redoDiscarded);
+      if (!j && i.canvasId)
+        fail('UNDO_EMPTY', undo ? '没有可撤销的画布操作。' : '没有可重做的画布操作。', 409);
+      if (!j || j.state !== expectedState) fail('UNDO_STATE', '该操作不能按此方向恢复。', 409);
+      const target = undo ? j.before : j.after;
       j.nodeIds.forEach((id, index) => {
         const current = store.node(id) ?? null,
           guard = j.guards[index];
@@ -255,13 +295,21 @@ export class Backend {
           !!current !== !!guard ||
           (current &&
             guard &&
-            ((j.content[index] && current.contentRevision !== guard.contentRevision) ||
-              (j.layout[index] && current.layoutRevision !== guard.layoutRevision)))
+            ((j.content[index] &&
+              this.revisionOrigin('content', id, current.contentRevision) !==
+                this.revisionOrigin('content', id, guard.contentRevision)) ||
+              (j.layout[index] &&
+                this.revisionOrigin('layout', id, current.layoutRevision) !==
+                  this.revisionOrigin('layout', id, guard.layoutRevision))))
         )
           fail('UNDO_CONFLICT', '操作涉及的内容已被后续修改，不能覆盖。', 409);
       });
       const canvas = store.canvas(j.canvasId)!;
-      if (j.viewportGuard !== null && canvas.viewportRevision !== j.viewportGuard)
+      if (
+        j.viewportGuard !== null &&
+        this.revisionOrigin('viewport', canvas.id, canvas.viewportRevision) !==
+          this.revisionOrigin('viewport', canvas.id, j.viewportGuard)
+      )
         fail('UNDO_CONFLICT', '视口已被后续修改。', 409);
       // 删除按候选、方案、素材的顺序；恢复按依赖顺序，整组失败则回滚。
       const indexes = j.nodeIds
@@ -307,17 +355,7 @@ export class Backend {
           );
         } else if (desired && current) {
           if (j.content[index])
-            this.studio.workspace.execute(
-              'node_update',
-              {
-                mutationId: randomUUID(),
-                canvasId: j.canvasId,
-                nodeId: id,
-                expectedContentRevision: current.contentRevision,
-                content: desired.content,
-              },
-              actor,
-            );
+            this.studio.workspace.replaceNodeContent(current, desired.content, actor);
           if (j.layout[index])
             this.studio.workspace.execute(
               'layout_update',
@@ -336,7 +374,7 @@ export class Backend {
             );
         }
       }
-      const viewport = name === 'operation_undo' ? j.viewportBefore : j.viewportAfter;
+      const viewport = undo ? j.viewportBefore : j.viewportAfter;
       if (viewport)
         this.studio.workspace.execute(
           'layout_update',
@@ -348,11 +386,45 @@ export class Backend {
           },
           actor,
         );
+      const guards = j.nodeIds.map((id, index) => {
+        const desired = target[index];
+        const restored = store.node(id) ?? null;
+        // Only revisions produced by replay are equivalent to their original versions.
+        if (restored && desired) {
+          if (j.content[index])
+            this.rememberRevision(
+              j.canvasId,
+              'content',
+              id,
+              restored.contentRevision,
+              desired.contentRevision,
+            );
+          if (j.layout[index])
+            this.rememberRevision(
+              j.canvasId,
+              'layout',
+              id,
+              restored.layoutRevision,
+              desired.layoutRevision,
+            );
+        }
+        return restored;
+      });
+      const viewportGuard = viewport ? store.canvas(j.canvasId)!.viewportRevision : null;
+      if (viewport && viewportGuard !== null)
+        this.rememberRevision(
+          j.canvasId,
+          'viewport',
+          j.canvasId,
+          viewportGuard,
+          viewport.viewportRevision,
+        );
       const next: Journal = {
         ...j,
-        state: name === 'operation_undo' ? 'undone' : 'applied',
-        guards: j.nodeIds.map((id) => store.node(id) ?? null),
-        viewportGuard: viewport ? store.canvas(j.canvasId)!.viewportRevision : null,
+        state: undo ? 'undone' : 'applied',
+        redoDiscarded: undefined,
+        guards,
+        viewportGuard,
       };
       store.saveDurable('journal', j.id, next);
       const result = this.summary(next);
