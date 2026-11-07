@@ -19,6 +19,7 @@ import type { StudioStore } from './ports.js';
 import { Workspace } from './workspace.js';
 import { DomainError } from './errors.js';
 import { creativeGuides } from '../content/creative-guides.js';
+import type { TaskRecord } from '../contracts/production.js';
 
 export function fail(code: string, message: string, status = 400): never {
   throw new DomainError(code, message, status);
@@ -178,14 +179,16 @@ export class Studio {
         return row.data.plan ? [row.data.plan.canvasId] : [];
       case 'issue':
         return [
-          this.store.node(row.data.candidateId)?.canvasId,
+          this.store.deletedNode(row.data.candidateId)?.canvasId,
           ...(row.data.repairPlan ? [row.data.repairPlan.canvasId] : []),
         ].filter((id): id is string => !!id);
       case 'finding':
-        return [this.store.node(row.data.candidateId)?.canvasId].filter((id): id is string => !!id);
+        return [this.store.deletedNode(row.data.candidateId)?.canvasId].filter(
+          (id): id is string => !!id,
+        );
       case 'sequence':
         return row.data.clips
-          .map((c) => this.store.node(c.candidateId)?.canvasId)
+          .map((c) => this.store.deletedNode(c.candidateId)?.canvasId)
           .filter((id): id is string => !!id);
       default:
         return [];
@@ -611,6 +614,95 @@ export class Studio {
       return result;
     });
   }
+  private deleteCanvases(input: StudioInput<'canvas_delete'>, actor: Actor) {
+    const canvasIds = input.targets.map((r) => r.id);
+    const recordIds = input.dependentRecords.map((r) => r.id);
+    const canvases = new Set(canvasIds);
+    const records = new Set(recordIds);
+    if (canvases.size !== canvasIds.length || records.size !== recordIds.length)
+      fail('DUPLICATE_REFERENCE', '永久删除目标不能重复。');
+    for (const target of input.targets)
+      if (this.store.canvas(target.id)?.revision !== target.revision)
+        fail('CANVAS_CONFLICT', '画布已变化，请重新核对删除范围。', 409);
+    for (const target of input.dependentRecords) {
+      const row = this.store.record(target.id);
+      if (!row || row.deleted || row.revision !== target.revision)
+        fail('REVISION_CONFLICT', '附属资料已变化，请重新核对删除范围。', 409);
+      const links = this.canvasLinks(row);
+      if (
+        !['group', 'issue', 'finding', 'sequence'].includes(row.kind) ||
+        !links.length ||
+        links.some((id) => !canvases.has(id))
+      )
+        fail('CANVAS_IN_USE', '附属资料必须专属于本次删除的画布。', 409);
+    }
+    const retained = this.store.records().filter((r) => !records.has(r.id));
+    for (const row of retained) {
+      if (
+        (row.deleted || (row.kind !== 'project' && row.kind !== 'episode')) &&
+        this.canvasLinks(row).some((id) => canvases.has(id))
+      )
+        fail('CANVAS_IN_USE', `画布仍被「${row.data.title}」引用。`, 409);
+      if (records.size || row.kind === 'sequence') {
+        const history = this.store.recordHistory(
+          row.id,
+          Number.MAX_SAFE_INTEGER,
+          Number.MAX_SAFE_INTEGER,
+        );
+        if (
+          history.some(
+            (version) =>
+              this.links(version).some((ref) => records.has(ref.id)) ||
+              (version.kind === 'sequence' &&
+                this.canvasLinks(version).some((id) => canvases.has(id))),
+          )
+        )
+          fail('CANVAS_IN_USE', `「${row.data.title}」的版本仍引用待删内容。`, 409);
+      }
+    }
+    for (const canvas of this.store.canvases().filter((c) => !canvases.has(c.id)))
+      for (const node of this.store.nodes(canvas.id))
+        if (node.source && canvases.has(this.store.deletedNode(node.source.nodeId)?.canvasId ?? ''))
+          fail('CANVAS_IN_USE', `「${canvas.title}」有节点依赖待删画布。`, 409);
+    const tasks = this.store
+      .durableList<TaskRecord>('task')
+      .filter(({ snapshot }) =>
+        snapshot.kind === 'export'
+          ? records.has(snapshot.sequence.id) ||
+            this.canvasLinks(snapshot.sequence).some((id) => canvases.has(id))
+          : canvases.has(snapshot.canvasId),
+      );
+    for (const task of tasks) {
+      if (['queued', 'submitting', 'reconciling', 'running', 'collecting'].includes(task.state))
+        fail('TASK_IN_USE', '画布仍有活动或待对账任务。', 409);
+      if (
+        task.snapshot.kind === 'export' &&
+        this.canvasLinks(task.snapshot.sequence).some((id) => !canvases.has(id))
+      )
+        fail('CANVAS_IN_USE', '导出任务还使用了其他画布的候选。', 409);
+    }
+    const taskIds = tasks.map((t) => t.id);
+    const nodes = this.store.deleteCanvasData(canvasIds, recordIds, taskIds);
+    // 先解除分集归属，再更新作品，作品校验会检查其下的制作资料。
+    for (const kind of ['episode', 'project'] as const)
+      for (const row of retained) {
+        if (row.kind !== kind || row.deleted) continue;
+        const old = row.data.canvasIds ?? [];
+        const next = old.filter((id) => !canvases.has(id));
+        if (next.length !== old.length)
+          this.save(
+            kind,
+            {
+              id: row.id,
+              projectId: row.projectId,
+              expectedRevision: row.revision,
+              data: { ...row.data, canvasIds: next },
+            },
+            actor,
+          );
+      }
+    return { canvasIds, recordIds, taskIds, nodes };
+  }
   private dispatch(name: StudioOperation, raw: unknown, actor: Actor): unknown {
     if (name.endsWith('_save')) {
       const kind = name.slice(0, -5) as KindName;
@@ -788,6 +880,8 @@ export class Studio {
           actor,
         );
       }
+      case 'canvas_delete':
+        return this.deleteCanvases(studioInputs.canvas_delete.parse(raw), actor);
       case 'recycle_list': {
         const i = studioInputs.recycle_list.parse(raw);
         return this.store

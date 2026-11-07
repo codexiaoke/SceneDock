@@ -22,6 +22,7 @@ import type {
   SelectionRecord,
 } from '../../contracts/workspace.js';
 import type { WorkspaceStore } from '../../core/ports.js';
+import { DomainError } from '../../core/errors.js';
 import {
   RecordSchema,
   Event,
@@ -138,6 +139,64 @@ export class SqliteStore implements WorkspaceStore {
     return this.all('SELECT record FROM selections WHERE canvas_id=?', canvasId).map((x) =>
       Selection.parse(x),
     );
+  }
+  deleteCanvasData(canvasIds: string[], recordIds: string[], taskIds: string[]) {
+    const canvases = JSON.stringify(canvasIds);
+    const records = JSON.stringify(recordIds);
+    const tasks = JSON.stringify(taskIds);
+    const nodes = this.db
+      .prepare('SELECT id FROM nodes WHERE canvas_id IN (SELECT value FROM json_each(?))')
+      .all(canvases) as { id: string }[];
+    const nodeIds = JSON.stringify(nodes.map((node) => node.id));
+    const removed = JSON.stringify([
+      ...canvasIds,
+      ...recordIds,
+      ...taskIds,
+      ...nodes.map((n) => n.id),
+    ]);
+    this.db
+      .prepare('DELETE FROM versions WHERE node_id IN (SELECT value FROM json_each(?))')
+      .run(nodeIds);
+    for (const table of ['nodes', 'selections', 'adoptions', 'changes'])
+      this.db
+        .prepare(`DELETE FROM ${table} WHERE canvas_id IN (SELECT value FROM json_each(?))`)
+        .run(canvases);
+    this.db
+      .prepare('DELETE FROM canvases WHERE id IN (SELECT value FROM json_each(?))')
+      .run(canvases);
+    for (const table of ['studio_records', 'studio_versions'])
+      this.db
+        .prepare(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`)
+        .run(records);
+    this.db
+      .prepare(
+        `DELETE FROM durable WHERE
+      (namespace='journal' AND json_extract(record,'$.canvasId') IN (SELECT value FROM json_each(?))) OR
+      (namespace='candidate-source' AND id IN (SELECT value FROM json_each(?))) OR
+      (namespace='task' AND id IN (SELECT value FROM json_each(?))) OR
+      (namespace='reconciliation' AND json_extract(record,'$.taskId') IN (SELECT value FROM json_each(?)))
+    `,
+      )
+      .run(canvases, nodeIds, tasks, tasks);
+    this.db
+      .prepare(
+        "DELETE FROM studio_events WHERE json_extract(record,'$.id') IN (SELECT value FROM json_each(?))",
+      )
+      .run(records);
+    this.db
+      .prepare(
+        "DELETE FROM activity WHERE json_extract(record,'$.id') IN (SELECT value FROM json_each(?))",
+      )
+      .run(removed);
+    // 保留请求键和摘要，旧请求失去内容回执后仍不能重复执行。
+    this.db
+      .prepare(
+        `UPDATE mutations SET result='null' WHERE EXISTS (
+      SELECT 1 FROM json_tree(mutations.result) WHERE atom IN (SELECT value FROM json_each(?))
+    )`,
+      )
+      .run(removed);
+    return nodes.length;
   }
   importRecordVersion(record: StudioRecord, current: boolean) {
     const value = JSON.stringify(RecordSchema.parse(record));
@@ -344,6 +403,8 @@ export class SqliteStore implements WorkspaceStore {
   mutation(id: string) {
     const row = this.db.prepare('SELECT hash,result FROM mutations WHERE id=?').get(id) as
       { hash: string; result: string } | undefined;
+    if (row?.result === 'null')
+      throw new DomainError('MUTATION_PURGED', '操作回执已随画布清除。', 409);
     return row && { hash: row.hash, result: JSON.parse(row.result) };
   }
   saveMutation(id: string, hash: string, result: unknown) {

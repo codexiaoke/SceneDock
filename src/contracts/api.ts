@@ -91,6 +91,8 @@ const descriptions: Partial<Record<Operation, string>> = {
   media_frame: '提取真实视频指定时间点的检查帧并保存来源，检查帧不能作为视频图片参考。',
   media_audio: '提取准确媒体的真实原声音轨片段，不合成或替换声音。',
   recycle_remove: '按准确版本事务删除整组，仍被组外记录引用时拒绝；不取消或重新提交远端任务。',
+  canvas_delete:
+    '永久删除准确版本的画布、节点及专属本机任务，明确列出随画布删除的编排、分组或审片资料。活动任务和范围外引用会阻止操作。操作跳过回收站，保留共享媒体及远端记录。',
   record_impact: '按正式引用和准确版本查找影响范围，不代替剧情或质量判断。',
   library_search: '按作品、类型、标签和文字检索正式记录，分页；指定目标后按需 record_read。',
   cloud_power:

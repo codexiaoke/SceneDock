@@ -41,7 +41,12 @@ export function createMcpServer(invoke: Invoke) {
         outputSchema: z.object({ result: outputs[name] }),
         annotations: {
           readOnlyHint: readOnly,
-          destructiveHint: ['node_remove', 'recycle_remove', 'cloud_power'].includes(name),
+          destructiveHint: [
+            'node_remove',
+            'recycle_remove',
+            'canvas_delete',
+            'cloud_power',
+          ].includes(name),
           idempotentHint: true,
           openWorldHint: [
             'task_submit',

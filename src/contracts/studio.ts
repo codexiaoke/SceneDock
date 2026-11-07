@@ -470,6 +470,13 @@ export const studioInputs = {
   record_restore: z
     .object({ ...Mutation, id: Id, expectedRevision: Revision, from: Revision })
     .strict(),
+  canvas_delete: z
+    .object({
+      ...Mutation,
+      targets: z.array(Ref).min(1).max(20),
+      dependentRecords: z.array(Ref).max(100),
+    })
+    .strict(),
   recycle_remove: z.object({ ...Mutation, targets: z.array(Ref).min(1).max(100) }).strict(),
   recycle_restore: z.object({ ...Mutation, deletionId: Id }).strict(),
   recycle_list: z
@@ -624,6 +631,14 @@ export const studioOutputs = {
     })
     .strict(),
   record_restore: RecordSchema,
+  canvas_delete: z
+    .object({
+      canvasIds: z.array(Id),
+      recordIds: z.array(Id),
+      taskIds: z.array(Id),
+      nodes: z.number().int(),
+    })
+    .strict(),
   recycle_remove: Deletion,
   recycle_restore: z.array(RecordSchema),
   recycle_list: z.array(Deletion),

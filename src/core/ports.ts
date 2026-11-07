@@ -47,6 +47,7 @@ export interface MediaFiles {
 }
 
 export interface StudioStore extends WorkspaceStore {
+  deleteCanvasData(canvasIds: string[], recordIds: string[], taskIds: string[]): number;
   deletedNode(id: string): NodeRecord | undefined;
   nodeVersion(id: string, revision: number): HistoryRecord | undefined;
   record(id: string, revision?: number): import('../contracts/studio.js').StudioRecord | undefined;

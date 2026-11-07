@@ -131,7 +131,11 @@ export class ProjectArchive {
     if (
       this.store
         .recordHistory(projectId, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
-        .some((r) => r.kind === 'project' && r.data.canvasIds.some((id) => !canvasIds.has(id)))
+        .some(
+          (r) =>
+            r.kind === 'project' &&
+            r.data.canvasIds.some((id) => !canvasIds.has(id) && this.store.canvas(id)),
+        )
     )
       fail(
         'ARCHIVE_HISTORICAL_SCOPE',
