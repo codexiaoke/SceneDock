@@ -34,7 +34,7 @@ test('导出插件在独立目录解析全部资源；连接不含凭证，不�
   const market = await json(join(target, '.agents/plugins/marketplace.json'));
   assert.equal(resolve(target, market.plugins[0].source.path), result.plugin);
   const skills = join(result.plugin, 'skills');
-  assert.equal((await readdir(skills)).filter((name) => name.startsWith('scenedock-')).length, 7);
+  assert.equal((await readdir(skills)).filter((name) => name.startsWith('scenedock-')).length, 8);
   const upstream = await json(join(skills, 'upstream.lock.json'));
   assert.deepEqual(Object.keys(upstream.skills).sort(), ['sd2-pe', 'sd25-pe']);
   for (const name of ['sd2-pe', 'sd25-pe']) {

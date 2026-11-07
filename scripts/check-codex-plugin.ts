@@ -67,6 +67,7 @@ try {
   const expected = [
     'scenedock-workspace',
     'scenedock-storycraft',
+    'scenedock-scene-direction',
     'scenedock-shot-planning',
     'scenedock-visual-assets',
     'scenedock-seedance-video',

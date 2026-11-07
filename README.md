@@ -85,7 +85,7 @@ stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。�
 
 ## 客户端插件与技能
 
-一条命令导出本机 MCP 连接、七项创作技能、两项官方 Seedance 适配技能与本地媒体助手：
+使用以下命令导出本机 MCP 连接、八项 SceneDock 技能、两项官方 Seedance 适配技能与本地媒体助手。
 
 ```sh
 ~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.6.0"

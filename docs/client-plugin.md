@@ -34,6 +34,7 @@ codex plugin add scenedock@scenedock-local
     skills/
       scenedock-workspace/
       scenedock-storycraft/
+      scenedock-scene-direction/
       scenedock-shot-planning/
       scenedock-visual-assets/
       scenedock-h3-video/       AutoDL 托管 H3 提示与参考音频
@@ -55,7 +56,8 @@ codex plugin add scenedock@scenedock-local
 | ------------------------------------------------------------ | ------------------------------------------------------------------- |
 | [画布操作](../skills/scenedock-workspace/SKILL.md)           | 定位作品与保存选区、有界读取、局部修改、版本冲突、分支和正式引用    |
 | [故事与剧本](../skills/scenedock-storycraft/SKILL.md)        | 原创方向、中文正文、角色行动、系列/季/集连续性与来源                |
-| [分镜与摄影](../skills/scenedock-shot-planning/SKILL.md)     | 场面调度、镜头顺序、动作交接、摄影与声音、实际生成分段              |
+| [场面导演](../skills/scenedock-scene-direction/SKILL.md)     | 人物表演、空间调度、动作覆盖、现场声源与信息揭示                    |
+| [分镜与摄影](../skills/scenedock-shot-planning/SKILL.md)     | 镜头顺序、机位与焦点、切点、估时和生成分段                          |
 | [人物与场景素材](../skills/scenedock-visual-assets/SKILL.md) | 保存真实生图提示，客户端生成/编辑，查看原图，导入和绑定用途         |
 | [Seedance 视频](../skills/scenedock-seedance-video/SKILL.md) | 按2.0系列或2.5成文，稳定素材标签、显式参数、冻结方案与执行边界      |
 | [H3 工作流](../skills/scenedock-h3-video/SKILL.md)           | 托管 H3 参数、三/六字段提示、独立图片与参考音频、稳定标签与冻结任务 |
@@ -64,6 +66,8 @@ codex plugin add scenedock@scenedock-local
 | [官方2.5接入](../skills/sd25-pe/SKILL.md)                    | 官方sd25-pe完整原文，意图/素材职责/事件状态与干净正文；固定快照     |
 
 方法来自定向审阅 NarrativeOS 相关技能及2026-11-02的既有调研，再按 SceneDock 的真实契约独立编写；没有复制整套旧规则或旧工具。引用只涉及所需方法，不迁移作品、数据库、媒体和凭证。所有故事与声画判断仍由客户端完成，技能也不保证宿主有图像模型、播放器或本地文件执行能力。
+
+导演、分镜与提示的交付对象、来源及贯通示例见[制作交接](../skills/_shared/script-to-video.md)。资料室交件示例从动作归属与现场声源推到两镜分段，再写成一份可审阅的 H3 六字段提示。
 
 ## Seedance 与素材规范
 
@@ -108,6 +112,6 @@ scenedock media-export <媒体UUID> <新文件绝对路径>
 npm run test:codex-plugin -- /本机插件市场根目录
 ```
 
-需要本机已有 Codex CLI 且插件已安装启用。此检查启动独立的官方 app-server stdio 进程，调用 skills/list、plugin/read 和 mcpServerStatus/list，核对六项创作技能、两项官方适配技能、MCP声明和实际工具目录；不创建聊天、启动模型回合或提交生成。它验证 Codex 加载器，SDK直连与源文件存在无法替代这项检查。它也不证明旧聊天本回合已热加载、桌面选择器已刷新或AI能自然选对技能。
+在已安装插件的环境中运行检查。检查通过独立的 Codex app-server 读取 `skills/list`、`plugin/read` 和 `mcpServerStatus/list`，核对八项 SceneDock 技能、两项官方适配技能与实际 MCP 工具目录。结果对应新启动的加载器，旧聊天的技能列表取决于该聊天的连接状态。
 
 本轮视频提示与资产设计的补充依据见[调研报告](research/seedance-assets-2026-11-03.md)。新增人物、场景、道具按需设计参考和交付指导，明确声音标记、状态/空间可用性、输入规格校验缺口及肖像入口条件；没有自动改写既有方案或增加生成门槛。

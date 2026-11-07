@@ -2,36 +2,39 @@
 
 以下是假设场面，用于结构与观看目的对照，不是用户作品、真实素材或实片通过记录。引用编号须替换成本轮真实输入；切点和时长为估时，不能按示例固定所有作品。
 
-## Ref2VA：一次完整交接结果
+## Ref2VA 资料室交件
 
-假设真实输入1为成年值班员独立板，2为无人资料室全景，3为独立纸袋；无音频参考。使用前换成本轮真实素材和原句，不为例子伪造资产或任务。正式 plan 中图片来源可用稳定标签代替 Picture 标记。这是短小结构示例，正式生成仍按[格式指导](prompting.md)的详细度建议补足本场信息，不能原样当作通用生产模板。
+承接[导演与分镜的交件方案](../../_shared/script-to-video.md#资料室交件的贯通示例)。教学设定采用一个8秒生成段，在3.5秒从双人中景切到同侧手部近景。四张假设图片依次是陈禾人物板、值班员人物板、单幅无人资料室全景和独立纸袋。正式计划用实际素材标签保存，由准备任务按真实输入顺序解析。现场答复由值班员发声，因此只有她得到说话人S1。
 
 ```text
 subject_definitions:
-<Subject 1> is the adult clerk from <Picture 1>, retaining the same face, hair and work clothes. The board shows several views of this one person.
-<Subject 2> is the empty archive counter area from <Picture 2>, with the doorway on the left and shelves behind the counter.
-<Subject 3> is the closed paper bag from <Picture 3>.
+<Subject 1> is Chen He from <Picture 1>, preserving his adult identity, face, hairstyle, and clothes across the views on his character board.
+<Subject 2> is the adult archive clerk from <Picture 2>, preserving her identity and work clothes. Her left sleeve and hand belong to this same person in the close view. She is the only speaker (S1).
+<Subject 3> is the archive room from <Picture 3>, with the doorway on one side of the counter and the shelves behind the clerk on the other side.
+<Subject 4> is the single closed paper bag from <Picture 4>, preserving its size, folded mouth, and matte paper surface.
 
 summary:
-[reference generation] <Subject 1> moves <Subject 3> from the near edge of the counter to the shelf-side tray in <Subject 2>, then speaks to a visitor outside the frame.
+[reference generation] <Subject 1> slides <Subject 4> across the counter in <Subject 3>. <Subject 2> secures it before <Subject 1> releases his hand. The clerk pulls the same bag to her side and replies to him from just above the close framing.
 
 retention_analysis:
-<Subject 1> (appears in [Shot 1]): fully_preserved - identity and clothes remain consistent during the action.
-<Subject 2> (appears in [Shot 1]): fully_preserved - the doorway, counter and shelves keep the same arrangement.
-<Subject 3> (appears in [Shot 1]): fully_preserved - one closed bag moves without changing shape or multiplying.
+<Subject 1> (appears in [Shot 1]): fully_preserved - retain his identity, hair and clothes while he hands over the bag.
+<Subject 2> (appears in [Shot 1] and [Shot 2]): fully_preserved - retain the same clerk, with the same sleeve and left hand continuing the action in the insert.
+<Subject 3> (appears in [Shot 1] and [Shot 2]): fully_preserved - maintain the positions of the doorway, counter and shelves and the same late-afternoon light.
+<Subject 4> (appears in [Shot 1] and [Shot 2]): fully_preserved - retain one closed bag and its surface, proportions and orientation through the handover.
 
 detailed_description:
-The image follows the established art direction of the references as one continuous scene. Action and dialogue follow an overall 1.5x pace, with clear Mandarin speech and synchronized movement.
-[Shot 1] A static medium shot frames <Subject 1> behind the counter in <Subject 2>. One <Subject 3> rests on the visitor-side edge. The clerk places both hands around the bag, lifts it completely off the counter, then sets it upright in the shelf-side tray. The camera keeps the hands, bag and tray visible until contact is complete. The clerk releases it, looks toward the off-screen visitor by the doorway, and says in a practical adult Mandarin voice (S1): <d>[Chinese] 明早来取。</d> The shot ends with the bag in the tray and both hands empty. Only one clerk appears; the reference-board layout is not shown.
+The scene follows the shared art direction of the references, with soft late-afternoon light and readable paper and fabric textures. Actions and dialogue follow an overall 1.5x pace, with clear Mandarin speech and synchronized movement. The film frames one continuous exchange within the archive room. Each character board describes one person, presented in a single coherent view of the scene.
+[Shot 1] An eye-level static medium two-shot looks diagonally across the short end of the counter in <Subject 3>. <Subject 1> stands on the doorway side and <Subject 2> on the shelf side, facing him across the work surface. The frame includes both people from the waist up and leaves the top of the counter clearly visible below their faces. The clerk's work sleeve and Chen He's clothing establish whose hands approach the bag. At the start, his right palm rests on the folded top of <Subject 4>, which is already standing on the counter. He slides it toward the middle with the bag supported by the surface. The clerk reaches from her own side and brings her left hand firmly against the shelf-facing side of the bag. Keep both hands and the paper in focus as she takes control of it. Once she has steadied it, Chen He raises his right hand from the folded mouth and withdraws it to his side. He remains standing at the counter and looks toward her for the reply. The camera stays on the contact until the release is clear.
+[Shot 2] At 00:03.500, cut to a fixed close view from the same side of the counter, framing the same bag, the clerk's left hand, and the work surface toward the shelves. At entry her hand already holds the bag and his hand has cleared it. She draws it toward herself in one short slide and brings it to a stop upright at the shelf-side edge. A light scrape follows the movement. The bag keeps its folded top and stays supported on the counter. Above the upper edge of the image, the clerk looks up toward Chen He and says in an ordinary, clear adult Mandarin voice (S1): <d>[Chinese] 明早来取。</d> Her voice comes from the shelf side within the room, at normal conversational distance. Chen He listens from the doorway side outside this close framing. The final image leaves the bag at rest in front of the clerk, with the exchange complete and both people still at their established sides of the counter.
 
 overall_soundscape:
-Quiet room air, a brief paper rustle and a soft contact as the bag reaches the tray.
+Low archive-room ambience throughout, a brief rustle when the clerk steadies the paper bag, and a soft paper scrape synchronized with its final slide across the counter.
 
 non_diegetic_music:
 N/A
 ```
 
-示例节奏已在正文中，保存时用 `tempo=as-written`。片长由真实动作与试读选择，不能认为任意1秒都容得下这段表演。
+正文已有整体节奏，准备时选择 `tempo=as-written`。近景中的答复是现场画外声。切点和片长来自本次动作估时，实片需核对交接、声源及切点。
 
 ## T2VA：无参考的一次连续动作
 

@@ -22,4 +22,4 @@
 
 生成方案引用可以从画布真实资产节点解析，也可直接指定 libraryReferences；不要让同一文件在两处重复输入。提示里的稳定标签 `@[人物甲](asset:实际资产UUID)` 指向资产身份，准备任务时才按实际去重后的顺序转换编号。媒体 UUID、资产 UUID、人物 UUID 和图片序号不是同一个编号。
 
-SceneDock 没有旧项目的 `video_api_read`、`video_prompt_save`、`video_plan_read`、`image_prepare`、`asset_import`、`image_preview`；勿照抄其工具。实际视频配置用 `generation_catalog`、plan、`task_prepare`，图片文件通过[本机媒体助手](media.md)。
+视频配置通过 `generation_catalog` 与画布 plan 保存。AutoDL 托管 H3 用 `hosted_prepare`，Seedance 用 `task_prepare`，原始 ComfyUI 图用 `comfy_prepare`。场面导演与分镜的保存关系见[制作交接](script-to-video.md)，图片文件通过[本机媒体助手](media.md)传输。

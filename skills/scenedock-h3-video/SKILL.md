@@ -9,6 +9,8 @@ description: 为 SceneDock 的 AutoDL 托管 MiniMax H3 编写、审读和返修
 
 首次编写本轮 H3 提示读[模式与参考映射](references/prompting.md)和[动作、表演与声音写法](references/writing-playbook.md)。需要完整结构对照时读[原创示例](references/examples.md)；准备提交、评审或返修时读[生成前联合审读](references/plan-review.md)。这些方法从 NarrativeOS 选择适配，来源与边界见[迁移说明](references/sources.md)。
 
+已有分镜时，按[制作交接](../_shared/script-to-video.md)读取本段实际观看顺序、接触前提、原句与声源、镜头连接和结束状态。上游有遗漏时，先用[场面导演](../scenedock-scene-direction/SKILL.md)和[分镜与摄影](../scenedock-shot-planning/SKILL.md)修正相应材料，再写同一方案的 H3 正文。独立动作试验可以从用户给定的动作与素材直接成文。
+
 按真实输入选择纯文本三字段或参考模式六字段，英文描述、中文对白原句；沿用本作美术、剧情、调度与用户节奏，不把人物画风改成演示角色。只优化提示时不补造新台词、秘密、角色或结局。六字段齐全不等于动作、剧情和声音已经成立。
 
 ## 素材与声音
