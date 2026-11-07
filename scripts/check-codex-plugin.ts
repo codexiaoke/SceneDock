@@ -70,6 +70,7 @@ try {
     'scenedock-shot-planning',
     'scenedock-visual-assets',
     'scenedock-seedance-video',
+    'scenedock-h3-video',
     'scenedock-video-review',
     'sd2-pe',
     'sd25-pe',
@@ -81,7 +82,7 @@ try {
     enabled.length !== expected.length ||
     expected.some((name) => !names.has(`scenedock:${name}`))
   )
-    throw new Error('SceneDock 插件、六项创作技能或两项官方适配入口未完整启用。');
+    throw new Error('SceneDock 插件创作技能或官方适配入口未完整启用。');
   if (!plugin.mcpServers.includes('scenedock'))
     throw new Error('Codex 未识别 SceneDock 的 MCP 声明，不能用 SDK 直连结果代替。');
   const inventory = await rpc('mcpServerStatus/list', {
@@ -91,7 +92,7 @@ try {
   });
   const server = inventory.data.find((item: any) => item.name === 'scenedock');
   const tools = server ? Object.keys(server.tools) : [];
-  for (const tool of ['canvas_list', 'node_read', 'generation_catalog']) {
+  for (const tool of ['canvas_list', 'node_read', 'generation_catalog', 'hosted_prepare']) {
     if (!tools.includes(tool)) throw new Error(`Codex 未加载 SceneDock 工具：${tool}`);
   }
   const assetSchema = JSON.stringify(server.tools.asset_save.inputSchema);

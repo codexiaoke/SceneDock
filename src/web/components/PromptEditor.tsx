@@ -25,11 +25,17 @@ import Text from '@tiptap/extension-text';
 import HardBreak from '@tiptap/extension-hard-break';
 import { UndoRedo } from '@tiptap/extensions';
 import { EditorState, Plugin } from '@tiptap/pm/state';
-import { AtSign, Image } from 'lucide-react';
+import { AtSign, Image, Music2 } from 'lucide-react';
 import { materialMention } from '../../contracts/prompt.js';
 import { promptDocument, promptText } from './prompt-document.js';
 
-export type PromptMaterial = { id: string; title: string; mediaId?: string; index: number };
+export type PromptMaterial = {
+  id: string;
+  title: string;
+  mediaId?: string;
+  index: number;
+  kind?: 'asset' | 'audio';
+};
 export type PromptEditorHandle = { insert: (id: string) => void };
 const Materials = createContext<PromptMaterial[]>([]);
 
@@ -42,12 +48,16 @@ function MentionView({ node }: NodeViewProps) {
       className={`prompt-material ${material ? '' : 'is-missing'}`}
       data-material-id={node.attrs.assetId}
     >
-      {material?.mediaId ? (
+      {material?.kind === 'audio' ? (
+        <Music2 size={12} />
+      ) : material?.mediaId ? (
         <img src={`/media/${material.mediaId}`} alt="" draggable={false} />
       ) : (
         <Image size={12} />
       )}
-      <span>{material ? `图${material.index + 1}` : '未连接'}</span>
+      <span>
+        {material ? `${material.kind === 'audio' ? '音' : '图'}${material.index + 1}` : '未连接'}
+      </span>
       <strong>{material?.title ?? node.attrs.label}</strong>
     </NodeViewWrapper>
   );
@@ -158,7 +168,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, Props>(
             attrs: {
               assetId: material.id,
               label: material.title,
-              token: materialMention(material.id, material.title),
+              token: materialMention(material.id, material.title, material.kind),
             },
           },
           { type: 'text', text: ' ' },
@@ -398,10 +408,18 @@ export const PromptEditor = forwardRef<PromptEditorHandle, Props>(
                   onPointerMove={() => setActive(i)}
                   onClick={() => insert(editor, row)}
                 >
-                  {row.mediaId ? <img src={`/media/${row.mediaId}`} alt="" /> : <Image size={24} />}
+                  {row.kind === 'audio' ? (
+                    <Music2 size={24} />
+                  ) : row.mediaId ? (
+                    <img src={`/media/${row.mediaId}`} alt="" />
+                  ) : (
+                    <Image size={24} />
+                  )}
                   <span>
                     <strong>{row.title}</strong>
-                    <small>图片 {row.index + 1}</small>
+                    <small>
+                      {row.kind === 'audio' ? '音频' : '图片'} {row.index + 1}
+                    </small>
                   </span>
                 </button>
               ))}

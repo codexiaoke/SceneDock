@@ -1,6 +1,33 @@
 import { z } from 'zod';
 import { Id, Ref } from './common.js';
-export const Model = z.enum(['seedance-2.0', 'seedance-fast', 'seedance-mini', 'seedance-2.5']);
+export const Model = z.enum([
+  'seedance-2.0',
+  'seedance-fast',
+  'seedance-mini',
+  'seedance-2.5',
+  'h3',
+]);
+export const AUTODL_COMFY = 'https://www.autodl.art/api/v1/comfyui/comfyui_workflow';
+export const H3_WORKFLOW = 'minimax_h3_image_audio_to_video_v2_15s' as const;
+export const H3Parameters = z
+  .object({
+    workflowId: z.literal(H3_WORKFLOW),
+    duration: z.number().int().min(1).max(15),
+    resolution: z.enum(['480p横', '768p横', '480p竖', '768p竖']),
+    seed: z.number().int().min(0).max(999999999999999).nullable(),
+  })
+  .strict();
+export const H3Draft = H3Parameters.omit({ duration: true })
+  .extend({
+    audioReferences: z.array(Ref).max(3),
+  })
+  .strict();
+export const H3_DEFAULTS: z.infer<typeof H3Draft> = {
+  workflowId: H3_WORKFLOW,
+  resolution: '768p横',
+  seed: null,
+  audioReferences: [],
+};
 // 方舟视频教程的图片参考技术边界；不代表人脸接收资格或视觉审查通过。
 export const SEEDANCE_IMAGE_LIMITS = {
   minSide: 300,
@@ -36,7 +63,7 @@ export const MODEL_SPECS = [
 ] as const;
 export const Parameters = z
   .object({
-    model: Model,
+    model: Model.exclude(['h3']),
     modelId: z.enum([
       'doubao-seedance-2-0-260128',
       'doubao-seedance-2-0-fast-260128',
@@ -67,5 +94,24 @@ export const GenerationDraft = z
     tempo: z.enum(['1.5x', 'as-written']),
     workflow: Ref.nullable(),
     comfyValues: z.array(ComfyValue).max(30),
+    hosted: H3Draft.optional(),
   })
   .strict();
+
+export function generationDefaults(
+  model: z.infer<typeof Model> | null,
+  providerId: string | null = null,
+): z.infer<typeof GenerationDraft> {
+  const spec = MODEL_SPECS.find((s) => s.model === model);
+  return {
+    providerId,
+    modelId: spec?.modelIds[0] ?? null,
+    resolution: '720p',
+    audio: true,
+    watermark: false,
+    tempo: '1.5x',
+    workflow: null,
+    comfyValues: [],
+    ...(model === 'h3' ? { hosted: structuredClone(H3_DEFAULTS) } : {}),
+  };
+}

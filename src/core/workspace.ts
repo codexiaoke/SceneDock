@@ -154,6 +154,8 @@ export class Workspace {
         if (g.providerId && !this.store.providerRecord(g.providerId))
           throw new DomainError('PROVIDER_NOT_FOUND', '渠道不存在。');
         if (g.workflow) requireRecord(g.workflow.id, g.workflow.revision, 'workflow');
+        for (const ref of g.hosted?.audioReferences ?? [])
+          requireRecord(ref.id, ref.revision, 'audio');
         for (const v of g.comfyValues)
           if (v.type === 'image') requireRecord(v.asset.id, v.asset.revision, 'asset');
       }

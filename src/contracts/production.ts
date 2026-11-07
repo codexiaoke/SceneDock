@@ -1,5 +1,12 @@
 import { PresetUse } from './library-data.js';
-import { Parameters, ComfyValue, MODEL_SPECS } from './generation.js';
+import {
+  Parameters,
+  ComfyValue,
+  MODEL_SPECS,
+  H3Parameters,
+  H3_WORKFLOW,
+  AUTODL_COMFY,
+} from './generation.js';
 export { Parameters, ComfyValue, MODEL_SPECS } from './generation.js';
 import { z } from 'zod';
 import { Id, Model, CanvasNode, CandidateContent, Media } from './workspace.js';
@@ -41,7 +48,7 @@ export const Provider = z
   .object({
     id: Id,
     title: z.string().trim().min(1).max(120),
-    kind: z.enum(['autodl', 'comfy']),
+    kind: z.enum(['autodl', 'comfy', 'autodl-comfy']),
     baseUrl: z.string().url(),
     concurrency: z.number().int().min(1).max(8),
     enabled: z.boolean(),
@@ -102,12 +109,37 @@ export const ComfySnapshot = z
     references: z.array(Reference).max(30),
   })
   .strict();
+export const AudioReference = z
+  .object({
+    audio: Ref,
+    mediaId: Id,
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
+export const HostedSnapshot = z
+  .object({
+    kind: z.literal('hosted'),
+    providerId: Id,
+    providerRevision: Revision,
+    canvasId: Id,
+    plan: Ref,
+    familyId: Id,
+    sourcePrompt: z.string().max(20000),
+    prompt: z.string().trim().min(1).max(20000),
+    tempo: z.enum(['1.5x', 'as-written']),
+    presetUses: z.array(PresetUse).max(24).optional(),
+    parameters: H3Parameters,
+    references: z.array(Reference).max(9),
+    audioReferences: z.array(AudioReference).max(3),
+  })
+  .strict();
 export const ExportSnapshot = z
   .object({ kind: z.literal('export'), sequence: records.sequence })
   .strict();
 export const Snapshot = z.discriminatedUnion('kind', [
   VideoSnapshot,
   ComfySnapshot,
+  HostedSnapshot,
   ExportSnapshot,
 ]);
 export const ProviderDiagnostic = z
@@ -158,7 +190,7 @@ export const Task = z
 export type TaskRecord = z.infer<typeof Task>;
 export const TaskSummary = Task.omit({ snapshot: true })
   .extend({
-    kind: z.enum(['video', 'comfy', 'export']),
+    kind: z.enum(['video', 'comfy', 'hosted', 'export']),
     source: Ref,
     canvasId: Id.nullable(),
     providerId: Id.nullable(),
@@ -181,6 +213,18 @@ export const productionInputs = {
       parameters: Parameters,
       tempo: z.enum(['1.5x', 'as-written']).default('1.5x'),
       references: z.array(Ref).max(30),
+    })
+    .strict(),
+  hosted_prepare: z
+    .object({
+      ...Mutation,
+      providerId: Id,
+      canvasId: Id,
+      plan: Ref,
+      parameters: H3Parameters,
+      tempo: z.enum(['1.5x', 'as-written']).default('1.5x'),
+      references: z.array(Ref).max(9),
+      audioReferences: z.array(Ref).max(3),
     })
     .strict(),
   task_read: z.object({ taskId: Id }).strict(),
@@ -309,12 +353,29 @@ export const productionOutputs = {
       ),
       remoteCancel: z.literal(false),
       reliableQuote: z.literal(false),
+      hosted: z
+        .object({
+          endpoint: z.literal(AUTODL_COMFY),
+          workflowId: z.literal(H3_WORKFLOW),
+          parameters: z
+            .object({
+              resolutions: z.array(z.string()),
+              minSeconds: z.literal(1),
+              maxSeconds: z.literal(15),
+              maxImages: z.literal(9),
+              maxAudios: z.literal(3),
+            })
+            .strict(),
+          liveVerified: z.literal(false),
+        })
+        .strict(),
     })
     .strict(),
   provider_list: z.array(Provider),
   provider_check: ProviderCheck,
   provider_save: Provider,
   task_prepare: Task,
+  hosted_prepare: Task,
   task_read: Task,
   task_list: z.object({ items: z.array(TaskSummary), next: Id.nullable() }).strict(),
   task_submit: z

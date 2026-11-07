@@ -130,13 +130,17 @@ export interface CredentialStore {
   set(id: string, value: string | null): Promise<void>;
 }
 export interface Connection {
-  kind: 'autodl' | 'comfy';
+  kind: 'autodl' | 'comfy' | 'autodl-comfy';
   baseUrl: string;
   token: string | null;
 }
 export type PollResult =
   | { state: 'running' }
-  | { state: 'failed'; code: string }
+  | {
+      state: 'failed';
+      code: string;
+      diagnostic?: import('../contracts/production.js').ProviderDiagnosticRecord;
+    }
   | {
       state: 'succeeded';
       output: { url: string } | { filename: string; subfolder: string; type: string };

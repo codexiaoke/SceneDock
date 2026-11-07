@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Plus, Server, Check, Pause, PlugZap } from 'lucide-react';
 import type { Output } from '../../contracts/api.js';
 import { AUTODL } from '../../contracts/production.js';
+import { AUTODL_COMFY } from '../../contracts/generation.js';
 import { Modal } from '../components/Modal.js';
 import { api, uuid, useProviders, useAction, useStudio, type ProviderRecord } from './state.js';
 import { Field, ErrorMessage, Empty, FormDialog } from './ui.js';
@@ -13,8 +14,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
     { notify } = useStudio(),
     action = useAction();
   const [selected, setSelected] = useState<string>(),
-    [kind, setKind] = useState<'autodl' | 'comfy'>('autodl'),
-    [title, setTitle] = useState('AutoDL'),
+    [kind, setKind] = useState<ProviderRecord['kind']>('autodl-comfy'),
+    [title, setTitle] = useState('AutoDL 工作流'),
     [url, setUrl] = useState('http://127.0.0.1:8188'),
     [concurrency, setConcurrency] = useState(1),
     [token, setToken] = useState(''),
@@ -27,16 +28,16 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const dirty =
     editing &&
     (!!token ||
-      title !== (baseline.current?.title ?? 'AutoDL') ||
-      kind !== (baseline.current?.kind ?? 'autodl') ||
+      title !== (baseline.current?.title ?? 'AutoDL 工作流') ||
+      kind !== (baseline.current?.kind ?? 'autodl-comfy') ||
       url !==
         (baseline.current?.kind === 'comfy' ? baseline.current.baseUrl : 'http://127.0.0.1:8188') ||
       concurrency !== (baseline.current?.concurrency ?? 1));
   const edit = (provider?: ProviderRecord) => {
     baseline.current = provider;
     setSelected(provider?.id);
-    setKind(provider?.kind ?? 'autodl');
-    setTitle(provider?.title ?? 'AutoDL');
+    setKind(provider?.kind ?? 'autodl-comfy');
+    setTitle(provider?.title ?? 'AutoDL 工作流');
     setUrl(provider?.kind === 'comfy' ? provider.baseUrl : 'http://127.0.0.1:8188');
     setConcurrency(provider?.concurrency ?? 1);
     setToken('');
@@ -89,8 +90,12 @@ export function Settings({ onClose }: { onClose: () => void }) {
               <div>
                 <strong>{p.title}</strong>
                 <small>
-                  {p.kind === 'autodl' ? 'AutoDL Seedance' : '原始 ComfyUI'} ·{' '}
-                  {p.enabled ? '允许执行' : '已暂停'}
+                  {p.kind === 'autodl'
+                    ? 'AutoDL Seedance'
+                    : p.kind === 'autodl-comfy'
+                      ? 'AutoDL · H3 工作流'
+                      : '原始 ComfyUI'}{' '}
+                  · {p.enabled ? '允许执行' : '已暂停'}
                 </small>
               </div>
               <span
@@ -111,7 +116,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
                     id: baseline.current?.id ?? uuid(),
                     title,
                     kind,
-                    baseUrl: kind === 'autodl' ? AUTODL : url,
+                    baseUrl:
+                      kind === 'autodl' ? AUTODL : kind === 'autodl-comfy' ? AUTODL_COMFY : url,
                     concurrency,
                     enabled: baseline.current?.enabled ?? true,
                     expectedRevision: baseline.current?.revision ?? 0,
@@ -204,7 +210,17 @@ export function Settings({ onClose }: { onClose: () => void }) {
                       void navigator.clipboard
                         .writeText(
                           JSON.stringify(
-                            { title, kind, baseUrl: kind === 'autodl' ? AUTODL : url, concurrency },
+                            {
+                              title,
+                              kind,
+                              baseUrl:
+                                kind === 'autodl'
+                                  ? AUTODL
+                                  : kind === 'autodl-comfy'
+                                    ? AUTODL_COMFY
+                                    : url,
+                              concurrency,
+                            },
                             null,
                             2,
                           ),
@@ -226,10 +242,19 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   onChange={(e) => {
                     const k = e.target.value as typeof kind;
                     setKind(k);
-                    setTitle(k === 'autodl' ? 'AutoDL' : 'ComfyUI');
+                    setTitle(
+                      k === 'autodl'
+                        ? 'AutoDL'
+                        : k === 'autodl-comfy'
+                          ? 'AutoDL 工作流'
+                          : 'ComfyUI',
+                    );
                   }}
                 >
-                  <SelectOption value="autodl">AutoDL · Seedance</SelectOption>
+                  <SelectOption value="autodl-comfy">AutoDL · H3 工作流</SelectOption>
+                  {record?.kind === 'autodl' && (
+                    <SelectOption value="autodl">AutoDL · Seedance</SelectOption>
+                  )}
                   <SelectOption value="comfy">原始 ComfyUI</SelectOption>
                 </Select>
               </Field>
@@ -255,7 +280,15 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   />
                 </Field>
               )}
-              <Field label={kind === 'autodl' ? 'AutoDL 密钥' : '连接凭证（可选）'}>
+              <Field
+                label={
+                  kind === 'autodl-comfy'
+                    ? 'ComfyUI 分组令牌'
+                    : kind === 'autodl'
+                      ? 'AutoDL 密钥'
+                      : '连接凭证（可选）'
+                }
+              >
                 <input
                   type="password"
                   autoComplete="new-password"

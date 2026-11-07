@@ -83,6 +83,8 @@ const descriptions: Partial<Record<Operation, string>> = {
   task_resolve_unknown:
     '根据明确用户依据结束未知提交监控。abandon-monitoring 不代表远端取消，也不能据此重试。',
   comfy_prepare: '冻结用户原始 API 图的准确版本与已声明输入，不改写工作流或增加节点。',
+  hosted_prepare:
+    '冻结 AutoDL 托管 H3 工作流、提示、显式参数、有序独立图片与音频；只准备任务，不提交收费生成。',
   workflow_register: '注册用户提供的原始 API JSON 图及已有标量端口映射。不生成、转换或改写工作流。',
   export_prepare:
     '冻结序列准确版本，创建本地导出草稿；明确 task_submit 后后台生成 MP4、SRT 与 OTIO 文件。',

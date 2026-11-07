@@ -26,3 +26,8 @@ export class SubmitError extends Error {
     super(uncertain ? '提交结果未知，须先对账。' : '供应商拒绝提交。');
   }
 }
+export class ProviderPollError extends Error {
+  constructor(readonly diagnostic: ProviderDiagnosticRecord) {
+    super('供应商查询响应无法识别，保留任务编号继续查询。');
+  }
+}

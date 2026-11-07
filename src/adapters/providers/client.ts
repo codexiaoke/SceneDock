@@ -9,7 +9,8 @@ import { fail } from '../../core/studio.js';
 
 import { AUTODL, AUTODL_MODELS } from '../../contracts/production.js';
 export { AUTODL } from '../../contracts/production.js';
-import { SubmitError } from '../../core/errors.js';
+import { SubmitError, ProviderPollError } from '../../core/errors.js';
+import { AUTODL_COMFY } from '../../contracts/generation.js';
 export { SubmitError } from '../../core/errors.js';
 import type { Connection, PollResult, ProviderClient, CloudClient } from '../../core/ports.js';
 export type { Connection, PollResult, ProviderClient } from '../../core/ports.js';
@@ -46,9 +47,10 @@ function diagnostic(result: Awaited<ReturnType<typeof json>>, token: string | nu
     error?: { code?: unknown; message?: unknown };
     code?: unknown;
     request_id?: unknown;
+    msg?: unknown;
   } | null;
   // 只保存供应商错误说明，不保存响应全文；先隐藏凭证再截断。
-  const rawMessage = body?.error?.message;
+  const rawMessage = body?.error?.message ?? body?.msg;
   const message =
     typeof rawMessage === 'string'
       ? rawMessage
@@ -143,6 +145,26 @@ export class NetworkProvider implements ProviderClient {
           ? { omni_reference_task_type: 'reference' }
           : {}),
       };
+    } else if (s.kind === 'hosted') {
+      url = `${AUTODL_COMFY}/${s.parameters.workflowId}`;
+      const encoded = (id: string) => {
+        const media = images.find((i) => i.assetId === id);
+        if (!media) fail('WORKFLOW_INPUT', '冻结的图片或音频缺失。');
+        const mime = media.mime
+          .replace('audio/x-wav', 'audio/wav')
+          .replace('audio/x-flac', 'audio/flac');
+        return `data:${mime};base64,${Buffer.from(media.bytes).toString('base64')}`;
+      };
+      body = {
+        prompt: s.prompt,
+        duration: s.parameters.duration,
+        resolution: s.parameters.resolution,
+        ...(s.parameters.seed !== null ? { seed: s.parameters.seed } : {}),
+        ...Object.fromEntries(s.references.map((r, i) => [`ref_image_${i}`, encoded(r.asset.id)])),
+        ...Object.fromEntries(
+          s.audioReferences.map((r, i) => [`ref_audio_${i}`, encoded(r.audio.id)]),
+        ),
+      };
     } else if (s.kind === 'comfy') {
       url = endpoint(c, '/prompt');
       const copy = structuredClone(graph) as Record<string, { inputs: Record<string, unknown> }>;
@@ -196,7 +218,9 @@ export class NetworkProvider implements ProviderClient {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}),
+            ...(c.token
+              ? { Authorization: s.kind === 'hosted' ? c.token : `Bearer ${c.token}` }
+              : {}),
           },
           body: JSON.stringify(body),
         },
@@ -244,6 +268,21 @@ export class NetworkProvider implements ProviderClient {
         diagnostic(result, c.token),
       );
     }
+    if (s.kind === 'hosted') {
+      const envelope = z
+        .object({ code: z.string(), data: z.object({ task_id: RemoteId }).nullable().optional() })
+        .safeParse(result.body);
+      if (envelope.success && envelope.data.code === 'Success' && envelope.data.data?.task_id)
+        return envelope.data.data.task_id;
+      const rejected = z
+        .object({ code: z.string().min(1), data: z.unknown().optional() })
+        .safeParse(result.body);
+      throw new SubmitError(
+        !(rejected.success && rejected.data.code !== 'Success'),
+        'SUBMISSION_REJECTED',
+        diagnostic(result, c.token),
+      );
+    }
     const id = (result.body as { id?: unknown; prompt_id?: unknown } | null)?.[
       s.kind === 'video' ? 'id' : 'prompt_id'
     ];
@@ -262,6 +301,54 @@ export class NetworkProvider implements ProviderClient {
   }
   async poll(task: TaskRecord, c: Connection, signal?: AbortSignal): Promise<PollResult> {
     const id = RemoteId.parse(task.remoteId);
+    if (task.snapshot.kind === 'hosted') {
+      const result = await json(
+        `${AUTODL_COMFY}/result/${id}`,
+        { signal, headers: { Authorization: c.token! } },
+        30000,
+      );
+      const envelope = z
+        .object({
+          code: z.literal('Success'),
+          data: z.object({
+            task_id: RemoteId,
+            status: z.string(),
+            results: z
+              .array(
+                z.object({
+                  url: z.string().url(),
+                  type: z.string(),
+                  file_type: z.string().optional(),
+                  output_type: z.string().optional(),
+                }),
+              )
+              .optional(),
+          }),
+        })
+        .safeParse(result.body);
+      const detail = diagnostic(result, c.token);
+      if (!result.response.ok || !envelope.success) throw new ProviderPollError(detail);
+      const data = envelope.data.data;
+      if (data.task_id !== id)
+        throw new ProviderPollError({ ...detail, code: 'REMOTE_ID_MISMATCH' });
+      if (['QUEUED', 'RUNNING'].includes(data.status)) return { state: 'running' };
+      if (data.status === 'FAILED')
+        return { state: 'failed', code: 'COMFY_EXECUTION_ERROR', diagnostic: detail };
+      if (!['SUCCESS', 'completed'].includes(data.status))
+        throw new ProviderPollError({
+          ...detail,
+          code: 'REMOTE_STATUS_UNKNOWN',
+          message: '托管工作流返回了尚未适配的任务状态。',
+        });
+      const outputs = data.results?.filter((r) => r.type === 'video' && r.output_type !== 'temp');
+      if (!outputs || outputs.length !== 1)
+        throw new ProviderPollError({
+          ...detail,
+          code: 'OUTPUT_AMBIGUOUS',
+          message: '托管工作流须返回一个正式视频输出。',
+        });
+      return { state: 'succeeded', output: { url: outputs[0]!.url } };
+    }
     if (task.snapshot.kind === 'video') {
       const result = await json(
         `${AUTODL}/${id}`,

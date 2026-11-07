@@ -121,6 +121,13 @@ export class ProjectArchive {
             if (!r) fail('ARCHIVE_REFERENCE', '任务引用资料缺失。');
             chosen.set(id, r);
           }
+    for (const t of tasks)
+      if (t.snapshot.kind === 'hosted')
+        for (const ref of t.snapshot.audioReferences) {
+          const row = this.store.record(ref.audio.id);
+          if (!row) fail('ARCHIVE_REFERENCE', '任务引用音频缺失。');
+          chosen.set(row.id, row);
+        }
     if (
       this.store
         .recordHistory(projectId, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
@@ -143,6 +150,7 @@ export class ProjectArchive {
                     ...(content.libraryReferences ?? []),
                     ...(content.presetUses ?? []).map((u) => u.preset),
                     ...(content.generation?.workflow ? [content.generation.workflow] : []),
+                    ...(content.generation?.hosted?.audioReferences ?? []),
                     ...(content.generation?.comfyValues.flatMap((v) =>
                       v.type === 'image' ? [v.asset] : [],
                     ) ?? []),
@@ -196,6 +204,8 @@ export class ProjectArchive {
       if (task.outputMediaId) mediaIds.add(task.outputMediaId);
       if (task.snapshot.kind !== 'export')
         for (const ref of task.snapshot.references) mediaIds.add(ref.mediaId);
+      if (task.snapshot.kind === 'hosted')
+        for (const ref of task.snapshot.audioReferences) mediaIds.add(ref.mediaId);
     }
     const evidence: { id: string; sources: z.infer<typeof Evidence>[] }[] = [];
     for (const id of mediaIds) {

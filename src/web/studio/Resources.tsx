@@ -689,10 +689,12 @@ export function AudioPicker({
   projectId,
   onPick,
   onClose,
+  actionLabel = '加入编排',
 }: {
   projectId: string | null;
   onPick: (audio: RecordOf<'audio'>) => Promise<void>;
   onClose: () => void;
+  actionLabel?: string;
 }) {
   const [selected, setSelected] = useState<Resource>(),
     action = useAction();
@@ -728,7 +730,7 @@ export function AudioPicker({
                 })
               }
             >
-              加入编排
+              {actionLabel}
             </button>
           </>
         ) : (

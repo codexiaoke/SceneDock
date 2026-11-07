@@ -14,7 +14,16 @@ import {
   X,
 } from 'lucide-react';
 import { z } from 'zod';
-import { GenerationDraft, Parameters, MODEL_SPECS } from '../../contracts/generation.js';
+import {
+  GenerationDraft,
+  Parameters,
+  MODEL_SPECS,
+  H3_DEFAULTS,
+  generationDefaults,
+} from '../../contracts/generation.js';
+import { H3Controls } from '../components/H3Controls.js';
+import { AudioPlayer } from '../components/MediaPlayer.js';
+import { AudioPicker } from './Resources.js';
 import {
   NodePatch,
   type NodeRecord,
@@ -135,20 +144,33 @@ function PlanEditor({
     [imagePort, setImagePort] = useState<string>(),
     [register, setRegister] = useState<NodeRecord>(),
     [workflowImport, setWorkflowImport] = useState(false),
+    [audioPicker, setAudioPicker] = useState(false),
     [prepared, setPrepared] = useState<string>();
   const p = draft.value,
     model = MODEL_SPECS.find((m) => m.model === p.model) ?? MODEL_SPECS[3];
-  const generation: pGeneration = p.generation ?? {
-    providerId: providers.value?.find((p) => p.enabled)?.id ?? null,
-    modelId: model.modelIds[0],
-    resolution: '720p',
-    audio: true,
-    watermark: false,
-    tempo: '1.5x',
-    workflow: null,
-    comfyValues: [],
-  };
+  const generation: pGeneration =
+    p.generation ??
+    generationDefaults(
+      p.model,
+      providers.value?.find(
+        (provider) =>
+          provider.enabled &&
+          (p.model === 'h3' ? provider.kind === 'autodl-comfy' : provider.kind === 'autodl'),
+      )?.id ?? null,
+    );
   const provider = providers.value?.find((x) => x.id === generation.providerId);
+  const hosted = generation.hosted ?? H3_DEFAULTS;
+  const audioRows = useResource(
+    async (signal) =>
+      Promise.all(
+        hosted.audioReferences.map(async (ref) => {
+          const row = await api.call('record_read', ref, signal);
+          if (row.kind !== 'audio') throw new Error('音频参考类型不符');
+          return row;
+        }),
+      ),
+    [JSON.stringify(hosted.audioReferences)],
+  );
   const frozenWorkflow = useResource(
     async (signal) => {
       if (!generation.workflow) return undefined;
@@ -262,7 +284,8 @@ function PlanEditor({
       </>
     );
   const invalidDuration =
-    provider?.kind !== 'comfy' && (!p.duration || p.duration < 4 || p.duration > 15);
+    provider?.kind !== 'comfy' &&
+    (!p.duration || p.duration < (provider?.kind === 'autodl-comfy' ? 1 : 4) || p.duration > 15);
   const legacy = snapshot.nodes.filter(
     (n) =>
       p.referenceNodeIds.includes(n.id) && n.content.kind === 'asset' && !n.content.libraryAsset,
@@ -321,15 +344,27 @@ function PlanEditor({
                 materials={
                   provider?.kind === 'comfy'
                     ? []
-                    : references.map((ref, index) => {
-                        const asset = assets.value?.find((a) => a.id === ref.id);
-                        return {
-                          id: ref.id,
-                          index,
-                          title: asset?.data.title ?? `素材参考 ${index + 1}`,
-                          mediaId: asset?.data.mediaId,
-                        };
-                      })
+                    : [
+                        ...references.map((ref, index) => {
+                          const asset = assets.value?.find((a) => a.id === ref.id);
+                          return {
+                            id: ref.id,
+                            index,
+                            title: asset?.data.title ?? `素材参考 ${index + 1}`,
+                            mediaId: asset?.data.mediaId,
+                          };
+                        }),
+                        ...(provider?.kind === 'autodl-comfy'
+                          ? hosted.audioReferences.map((ref, index) => ({
+                              id: ref.id,
+                              index,
+                              kind: 'audio' as const,
+                              title:
+                                audioRows.value?.find((r) => r.id === ref.id)?.data.title ??
+                                `音频参考 ${index + 1}`,
+                            }))
+                          : []),
+                      ]
                 }
               />
             </Field>
@@ -434,7 +469,26 @@ function PlanEditor({
             <Field label="生成渠道">
               <Select
                 value={generation.providerId ?? ''}
-                onChange={(e) => configure({ providerId: e.target.value || null })}
+                onChange={(e) => {
+                  const next = providers.value?.find((row) => row.id === e.target.value);
+                  if (next?.kind === 'autodl-comfy')
+                    change({
+                      model: 'h3',
+                      aspectRatio: p.aspectRatio === '9:16' ? '9:16' : '16:9',
+                      generation: {
+                        ...generation,
+                        providerId: next.id,
+                        workflow: null,
+                        comfyValues: [],
+                        modelId: null,
+                        hosted: {
+                          ...hosted,
+                          resolution: `${hosted.resolution.startsWith('480') ? '480p' : '768p'}${p.aspectRatio === '9:16' ? '竖' : '横'}`,
+                        },
+                      },
+                    });
+                  else configure({ providerId: e.target.value || null });
+                }}
               >
                 <SelectOption value="">选择生成渠道</SelectOption>
                 {providers.value?.map((provider) => (
@@ -451,7 +505,83 @@ function PlanEditor({
                 添加 AutoDL 或 ComfyUI
               </button>
             )}
-            {provider?.kind === 'comfy' ? (
+            {provider?.kind === 'autodl-comfy' || (!provider && p.model === 'h3') ? (
+              <>
+                <H3Controls
+                  plan={{ ...p, generation: { ...generation, hosted } }}
+                  onChange={change}
+                  disabled={action.busy || deleted}
+                />
+                <div className="section-title">
+                  <h4>参考音频 · {hosted.audioReferences.length}/3</h4>
+                  <button
+                    className="text-button"
+                    disabled={hosted.audioReferences.length >= 3}
+                    onClick={() => setAudioPicker(true)}
+                  >
+                    <Plus size={14} />
+                    选择音频
+                  </button>
+                </div>
+                <ErrorMessage message={audioRows.error} />
+                {hosted.audioReferences.map((ref, index) => {
+                  const row = audioRows.value?.find((r) => r.id === ref.id);
+                  const move = (offset: number) => {
+                    const next = [...hosted.audioReferences];
+                    [next[index], next[index + offset]] = [next[index + offset]!, next[index]!];
+                    configure({ hosted: { ...hosted, audioReferences: next } });
+                  };
+                  return (
+                    <div className="h3-audio-reference" key={ref.id}>
+                      <div className="section-title">
+                        <strong>
+                          音频 {index + 1} · {row?.data.title ?? '读取中'}
+                        </strong>
+                        <div className="reference-controls">
+                          <button
+                            aria-label={`插入音频 ${index + 1}`}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => promptEditor.current?.insert(ref.id)}
+                          >
+                            <Plus size={13} />
+                          </button>
+                          <button
+                            aria-label={`上移音频 ${index + 1}`}
+                            disabled={index === 0}
+                            onClick={() => move(-1)}
+                          >
+                            <ArrowUp size={13} />
+                          </button>
+                          <button
+                            aria-label={`下移音频 ${index + 1}`}
+                            disabled={index === hosted.audioReferences.length - 1}
+                            onClick={() => move(1)}
+                          >
+                            <ArrowDown size={13} />
+                          </button>
+                          <button
+                            aria-label={`移除音频 ${index + 1}`}
+                            onClick={() =>
+                              configure({
+                                hosted: {
+                                  ...hosted,
+                                  audioReferences: hosted.audioReferences.filter(
+                                    (r) => r.id !== ref.id,
+                                  ),
+                                },
+                              })
+                            }
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      </div>
+                      {row && <AudioPlayer src={`/media/${row.data.mediaId}`} />}
+                    </div>
+                  );
+                })}
+              </>
+            ) : provider?.kind === 'comfy' ? (
               <>
                 <Field label="原始工作流">
                   <Select
@@ -691,6 +821,29 @@ function PlanEditor({
           onClose={() => {
             setPicker(false);
             setImagePort(undefined);
+          }}
+        />
+      )}
+      {audioPicker && (
+        <AudioPicker
+          projectId={projectId}
+          actionLabel="添加参考"
+          onClose={() => setAudioPicker(false)}
+          onPick={async (row) => {
+            if (
+              hosted.audioReferences.some((ref) => ref.id === row.id) ||
+              audioRows.value?.some((ref) => ref.data.mediaId === row.data.mediaId)
+            )
+              throw new Error('同一段音频只需引用一次。');
+            configure({
+              hosted: {
+                ...hosted,
+                audioReferences: [
+                  ...hosted.audioReferences,
+                  { id: row.id, revision: row.revision },
+                ],
+              },
+            });
           }}
         />
       )}

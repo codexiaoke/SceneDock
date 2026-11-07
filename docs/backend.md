@@ -1,6 +1,8 @@
 # 0.4 后端与接入约定
 
-2026-11-04。首发渠道仍为 AutoDL，RunningHub 先作功能参考。当前共 92 项 Schema 明确的业务操作，91 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
+2026-11-07。视频转向 AutoDL 托管 H3 工作流，RunningHub 先作功能参考。当前共 93 项 Schema 明确的业务操作，92 项暴露为固定 MCP 工具；`canvas_read` 留给网页。契约注册表是 `src/contracts/api.ts`，输入、输出及各领域 Schema 位于 `workspace.ts`、`studio.ts`、`production.ts`。没有自然语言执行器或任意脚本接口。
+
+`hosted_prepare` 冻结 `minimax_h3_image_audio_to_video_v2_15s`、原始提示与实际提示、1～15秒、横竖480p/768p、可选种子、最多9个独立图片与3个正式音频版本/摘要。`autodl-comfy` 渠道使用固定托管端点和独立 ComfyUI 分组令牌；不同于原生图的 `comfy_prepare`。服务转换稳定图片/音频标签为 H3 各自编号，核对已保存参数；提交、对账、查询、下载、视频候选和采用复用现有持久任务。无音频生成任务或 IndexTTS 接口，参考音频也不等于关闭/替换原声。接入与验收见[工作流记录](research/autodl-comfyui-2026-11-07.md)。
 
 `provider_check(providerId, expectedRevision)` 使用本机凭证对固定的 AutoDL `/api/v1/models` 发出 GET，返回鉴权时间、渠道版本及有界目录摘要，不提交任务或回传密钥。请求前后检查版本，检测期间凭证或配置变化则拒绝使用旧结果。检测仅适用于已启用的 AutoDL 渠道。当前真实目录未列出 Seedance，因此 `videoGenerationVerified=false`，不把鉴权成功或目录缺项推断为视频已受理或不可调用。提交阶段明确的 HTTP 401/402/403/404 分别保存固定原因；超时、5xx 和缺失任务号继续进入对账状态，不回显远端响应正文。
 

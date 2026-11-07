@@ -8,7 +8,7 @@ import type { NodeRecord, SnapshotRecord } from '../../contracts/workspace.js';
 import type { RecordOf } from '../../contracts/studio.js';
 import { api, uuid, common, useResource, useRecords, useAction, useStudio } from './state.js';
 import { Busy, Empty, ErrorMessage, Field, LoadMore } from './ui.js';
-import { ComfyInputs } from './Tasks.js';
+import { ComfyInputs, HostedInputs } from './Tasks.js';
 
 export function Review({
   snapshot,
@@ -147,7 +147,9 @@ function CandidateReview({
         ? s.tempo === '1.5x'
           ? s.prompt.replace(/\n\n整体动作与对白以 1\.5× 节奏执行。$/, '')
           : s.prompt
-        : current.content.prompt;
+        : s?.kind === 'hosted'
+          ? s.sourcePrompt
+          : current.content.prompt;
     let fork = await api.call('plan_fork', {
       mutationId: uuid(),
       canvasId: node.canvasId,
@@ -177,6 +179,38 @@ function CandidateReview({
             tempo: s.tempo,
             workflow: null,
             comfyValues: [],
+          },
+        },
+      });
+    if (s?.kind === 'hosted')
+      fork = await api.call('node_update', {
+        mutationId: uuid(),
+        canvasId: node.canvasId,
+        nodeId: fork.id,
+        expectedContentRevision: fork.contentRevision,
+        content: {
+          kind: 'plan',
+          model: 'h3',
+          duration: s.parameters.duration,
+          aspectRatio: s.parameters.resolution.endsWith('横') ? '16:9' : '9:16',
+          libraryReferences: s.references.map((r) => r.asset),
+          referenceNodeIds: [],
+          presetUses: s.presetUses ?? [],
+          generation: {
+            providerId: s.providerId,
+            modelId: null,
+            resolution: '720p',
+            audio: true,
+            watermark: false,
+            tempo: s.tempo,
+            workflow: null,
+            comfyValues: [],
+            hosted: {
+              workflowId: s.parameters.workflowId,
+              resolution: s.parameters.resolution,
+              seed: s.parameters.seed,
+              audioReferences: s.audioReferences.map((r) => r.audio),
+            },
           },
         },
       });
@@ -249,6 +283,9 @@ function CandidateReview({
         )}
         {provenance.value?.task?.snapshot.kind === 'comfy' && (
           <ComfyInputs snapshot={provenance.value.task.snapshot} />
+        )}
+        {provenance.value?.task?.snapshot.kind === 'hosted' && (
+          <HostedInputs snapshot={provenance.value.task.snapshot} />
         )}
         <button
           className="text-button"

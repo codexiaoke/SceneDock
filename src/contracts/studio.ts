@@ -104,7 +104,7 @@ export const StyleData = z
       .regex(/^[a-z0-9-]+$/)
       .optional(),
     options: z.array(PresetOption).max(12).optional(),
-    models: z.array(Model).max(4).optional(),
+    models: z.array(Model).max(Model.options.length).optional(),
     origin: LibraryOrigin.optional(),
     speech: z
       .object({

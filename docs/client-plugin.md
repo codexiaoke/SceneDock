@@ -1,21 +1,21 @@
 # 客户端插件与创作技能
 
-日期：2026-11-03；仓库/发行包与插件技能资源版本：0.5.5。
+日期：2026-11-07；仓库/发行包与插件技能资源版本：0.6.0。
 
-本轮同步升级本机主服务与插件到0.5.5，增加2.5故事板用途和冻结信息。旧图片与任务版本保持兼容；新版MCP定义随插件加载。
+本轮主服务与插件升级到0.6.0，增加 H3 托管工作流、图片/音频冻结与 H3 提示技能。旧图片与任务版本保持兼容；新版MCP定义随插件加载。
 
 ## 使用方式
 
 已安装 SceneDock 后，一条命令导出独立本地市场目录：
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.5.5"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.6.0"
 ```
 
 使用当前支持本地市场的 Codex 客户端添加该目录，例如已核对当前本机 CLI 提供：
 
 ```sh
-codex plugin marketplace add "$HOME/SceneDock-plugin-0.5.5"
+codex plugin marketplace add "$HOME/SceneDock-plugin-0.6.0"
 codex plugin add scenedock@scenedock-local
 ```
 
@@ -36,6 +36,7 @@ codex plugin add scenedock@scenedock-local
       scenedock-storycraft/
       scenedock-shot-planning/
       scenedock-visual-assets/
+      scenedock-h3-video/       AutoDL 托管 H3 提示与参考音频
       scenedock-seedance-video/
       scenedock-video-review/
       sd2-pe/                   官方2.0原文与本项目接入入口
@@ -50,16 +51,17 @@ codex plugin add scenedock@scenedock-local
 
 源码在顶层 [skills](../skills/scenedock-workspace/SKILL.md)，构建复制到 `dist/skills`，发行包随应用提供；导出复制该版本的同一份资源。共享资料在 `_shared`，入口按任务和实际模型分支读取，不将全套技能、素材目录和旧项目资料一次塞进上下文。
 
-| 技能                                                         | 实际用途                                                         |
-| ------------------------------------------------------------ | ---------------------------------------------------------------- |
-| [画布操作](../skills/scenedock-workspace/SKILL.md)           | 定位作品与保存选区、有界读取、局部修改、版本冲突、分支和正式引用 |
-| [故事与剧本](../skills/scenedock-storycraft/SKILL.md)        | 原创方向、中文正文、角色行动、系列/季/集连续性与来源             |
-| [分镜与摄影](../skills/scenedock-shot-planning/SKILL.md)     | 场面调度、镜头顺序、动作交接、摄影与声音、实际生成分段           |
-| [人物与场景素材](../skills/scenedock-visual-assets/SKILL.md) | 保存真实生图提示，客户端生成/编辑，查看原图，导入和绑定用途      |
-| [Seedance 视频](../skills/scenedock-seedance-video/SKILL.md) | 按2.0系列或2.5成文，稳定素材标签、显式参数、冻结方案与执行边界   |
-| [审片与剪辑](../skills/scenedock-video-review/SKILL.md)      | 实际视频和原声、准确候选问题、返修复查、采用与编排导出           |
-| [官方2.0接入](../skills/sd2-pe/SKILL.md)                     | 官方sd2-pe完整原文，简单/复杂路径与镜头序号；按项目输入约束适配  |
-| [官方2.5接入](../skills/sd25-pe/SKILL.md)                    | 官方sd25-pe完整原文，意图/素材职责/事件状态与干净正文；固定快照  |
+| 技能                                                         | 实际用途                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| [画布操作](../skills/scenedock-workspace/SKILL.md)           | 定位作品与保存选区、有界读取、局部修改、版本冲突、分支和正式引用    |
+| [故事与剧本](../skills/scenedock-storycraft/SKILL.md)        | 原创方向、中文正文、角色行动、系列/季/集连续性与来源                |
+| [分镜与摄影](../skills/scenedock-shot-planning/SKILL.md)     | 场面调度、镜头顺序、动作交接、摄影与声音、实际生成分段              |
+| [人物与场景素材](../skills/scenedock-visual-assets/SKILL.md) | 保存真实生图提示，客户端生成/编辑，查看原图，导入和绑定用途         |
+| [Seedance 视频](../skills/scenedock-seedance-video/SKILL.md) | 按2.0系列或2.5成文，稳定素材标签、显式参数、冻结方案与执行边界      |
+| [H3 工作流](../skills/scenedock-h3-video/SKILL.md)           | 托管 H3 参数、三/六字段提示、独立图片与参考音频、稳定标签与冻结任务 |
+| [审片与剪辑](../skills/scenedock-video-review/SKILL.md)      | 实际视频和原声、准确候选问题、返修复查、采用与编排导出              |
+| [官方2.0接入](../skills/sd2-pe/SKILL.md)                     | 官方sd2-pe完整原文，简单/复杂路径与镜头序号；按项目输入约束适配     |
+| [官方2.5接入](../skills/sd25-pe/SKILL.md)                    | 官方sd25-pe完整原文，意图/素材职责/事件状态与干净正文；固定快照     |
 
 方法来自定向审阅 NarrativeOS 相关技能及2026-11-02的既有调研，再按 SceneDock 的真实契约独立编写；没有复制整套旧规则或旧工具。引用只涉及所需方法，不迁移作品、数据库、媒体和凭证。所有故事与声画判断仍由客户端完成，技能也不保证宿主有图像模型、播放器或本地文件执行能力。
 

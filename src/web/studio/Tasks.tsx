@@ -1,6 +1,6 @@
 import { Checkbox, Form } from '../components/Inputs.js';
 import { Disclosure, DisclosureTitle } from '../components/Disclosure.js';
-import { VideoPlayer } from '../components/MediaPlayer.js';
+import { VideoPlayer, AudioPlayer } from '../components/MediaPlayer.js';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -51,6 +51,7 @@ const failures: Record<string, string> = {
   REMOTE_FAILED: '远端执行失败。',
   REMOTE_EXPIRED: '远端任务已过期。',
   REMOTE_CANCELLED: '远端任务已取消。',
+  COMFY_EXECUTION_ERROR: '工作流执行失败，请查看供应商说明。',
 };
 export function TaskBadge({ state }: { state: TaskRecord['state'] }) {
   return (
@@ -83,6 +84,43 @@ export function ComfyInputs({
               alt={v.name}
             />
           )}
+        </div>
+      ))}
+    </section>
+  );
+}
+export function HostedInputs({
+  snapshot: s,
+}: {
+  snapshot: Extract<TaskRecord['snapshot'], { kind: 'hosted' }>;
+}) {
+  return (
+    <section className="frozen-prompt">
+      <div className="parameter-strip">
+        <span>H3 多图多音频</span>
+        <span>{s.parameters.duration} 秒</span>
+        <span>{s.parameters.resolution}</span>
+        <span>种子：{s.parameters.seed ?? '随机'}</span>
+        <span>方案版本 {s.plan.revision}</span>
+      </div>
+      <h4>本次实际提示</h4>
+      <pre>{s.prompt}</pre>
+      <div className="frozen-references">
+        {s.references.map((ref, index) => (
+          <figure key={ref.asset.id}>
+            <img src={`/media/${ref.mediaId}`} alt={`图片 ${index + 1}`} />
+            <figcaption>
+              图片 {index + 1} · 素材版本 {ref.asset.revision}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      {s.audioReferences.map((ref, index) => (
+        <div key={ref.audio.id}>
+          <p>
+            音频 {index + 1} · 版本 {ref.audio.revision}
+          </p>
+          <AudioPlayer src={`/media/${ref.mediaId}`} />
         </div>
       ))}
     </section>
@@ -154,7 +192,9 @@ export function TaskDetails({
               ? s.sequence.data.title
               : s.kind === 'video'
                 ? s.parameters.model.replace('seedance-', 'Seedance ')
-                : 'ComfyUI 工作流'}
+                : s.kind === 'hosted'
+                  ? 'H3 多图多音频'
+                  : 'ComfyUI 工作流'}
           </h3>
         </div>
         <TaskBadge state={task.state} />
@@ -241,6 +281,8 @@ export function TaskDetails({
         </>
       ) : s.kind === 'comfy' ? (
         <ComfyInputs snapshot={s} />
+      ) : s.kind === 'hosted' ? (
+        <HostedInputs snapshot={s} />
       ) : (
         <>
           <div className="parameter-strip">
@@ -603,6 +645,8 @@ export function Tasks({
                   </>
                 ) : t.snapshot.kind === 'comfy' ? (
                   <ComfyInputs snapshot={t.snapshot} />
+                ) : t.snapshot.kind === 'hosted' ? (
+                  <HostedInputs snapshot={t.snapshot} />
                 ) : (
                   <p className="studio-help">
                     编排版本 {t.snapshot.sequence.revision} ·{' '}

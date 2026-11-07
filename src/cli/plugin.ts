@@ -31,14 +31,14 @@ export async function exportPlugin(
     const info = {
       name: 'scenedock',
       version: VERSION,
-      description: '用映台保存画布、故事剧本、独立素材、Seedance 视频方案与审片记录。',
+      description: '用映台保存画布、故事剧本、独立素材、H3 工作流方案与审片记录。',
       author: { name: 'SceneDock' },
     };
     const presentation = {
       displayName: '映台 SceneDock',
-      shortDescription: '画布协作、故事剧本、素材与 Seedance 视频',
+      shortDescription: '画布协作、故事剧本、素材与 H3 工作流视频',
       longDescription:
-        '创作由当前客户端完成；映台保存正式版本、来源、生成方案和候选。支持 Seedance 分版本中文提示、独立人物板、无人场景板及本机媒体传输。图片生成取决于客户端实际能力。',
+        '创作由当前客户端完成；映台保存正式版本、来源、生成方案和候选。支持 AutoDL 托管 H3 工作流、有序图片与音频、独立人物板、无人场景及本机媒体传输；历史 Seedance 方案保留来源。图片生成取决于客户端实际能力。',
       developerName: 'SceneDock',
       category: 'Productivity',
       capabilities: ['Read', 'Write'],

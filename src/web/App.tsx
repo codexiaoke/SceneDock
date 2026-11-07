@@ -606,7 +606,7 @@ export function App() {
         kind: 'plan',
         title: '新方案',
         prompt: '',
-        model: 'seedance-2.5',
+        model: 'h3',
         duration: null,
         aspectRatio: '16:9',
         referenceNodeIds: [],

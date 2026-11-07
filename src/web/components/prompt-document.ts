@@ -4,7 +4,7 @@ import { promptParts, materialMention } from '../../contracts/prompt.js';
 export function promptDocument(value: string): JSONContent {
   const lines: JSONContent[][] = [[]];
   for (const part of promptParts(value)) {
-    if (part.kind === 'asset') {
+    if (part.kind !== 'text') {
       lines.at(-1)!.push({
         type: 'materialMention',
         attrs: { assetId: part.id, label: part.label, token: part.token },

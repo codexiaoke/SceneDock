@@ -7,7 +7,9 @@ import {
   MODEL_SPECS,
   Evidence,
   Task,
+  Snapshot,
   Reference,
+  AudioReference,
   productionInputs,
   productionOutputs,
   type TaskRecord,
@@ -24,10 +26,19 @@ import type {
   CloudClient,
   Connection,
 } from './ports.js';
-import { SubmitError } from './errors.js';
+import { SubmitError, ProviderPollError } from './errors.js';
 import { AUTODL } from '../contracts/production.js';
-import { PromptReferenceError, resolvePromptMentions } from '../contracts/prompt.js';
-import { SEEDANCE_IMAGE_LIMITS } from '../contracts/generation.js';
+import {
+  PromptReferenceError,
+  resolvePromptMentions,
+  resolveH3Mentions,
+} from '../contracts/prompt.js';
+import {
+  SEEDANCE_IMAGE_LIMITS,
+  AUTODL_COMFY,
+  H3_WORKFLOW,
+  H3Parameters,
+} from '../contracts/generation.js';
 
 export class Production {
   private timer?: ReturnType<typeof setInterval>;
@@ -146,6 +157,20 @@ export class Production {
         g.tempo !== snapshot.tempo
       )
         fail('PLAN_PARAMETER_CONFLICT', '执行参数与保存方案不一致，请先保存修改。', 409);
+    } else if (snapshot.kind === 'hosted') {
+      if (
+        plan.model !== 'h3' ||
+        plan.duration !== snapshot.parameters.duration ||
+        plan.aspectRatio !== (snapshot.parameters.resolution.endsWith('横') ? '16:9' : '9:16') ||
+        g.tempo !== snapshot.tempo ||
+        hash(g.hosted) !==
+          hash({
+            ...snapshot.parameters,
+            duration: undefined,
+            audioReferences: snapshot.audioReferences.map((r) => r.audio),
+          })
+      )
+        fail('PLAN_PARAMETER_CONFLICT', 'H3 参数或音频与保存方案不一致，请先保存修改。', 409);
     } else if (
       hash(g.workflow) !== hash(snapshot.workflow) ||
       hash(g.comfyValues) !== hash(snapshot.values)
@@ -153,6 +178,7 @@ export class Production {
       fail('PLAN_PARAMETER_CONFLICT', '原图输入与保存方案不一致。', 409);
   }
   private create(snapshot: TaskRecord['snapshot']) {
+    snapshot = Snapshot.parse(snapshot);
     this.checkDraft(snapshot);
     const task = Task.parse({
       id: randomUUID(),
@@ -182,7 +208,10 @@ export class Production {
       this.studio.validate(sequence);
       return;
     }
-    if (this.provider(s.providerId).kind !== (s.kind === 'video' ? 'autodl' : 'comfy'))
+    if (
+      this.provider(s.providerId).kind !==
+      (s.kind === 'video' ? 'autodl' : s.kind === 'hosted' ? 'autodl-comfy' : 'comfy')
+    )
       fail('PROVIDER_TYPE', '任务与渠道协议类型不匹配。');
     const plan = this.store.node(s.plan.id),
       version = this.store.nodeVersion(s.plan.id, s.plan.revision);
@@ -222,6 +251,8 @@ export class Production {
         s.references.length > spec.maxImages
       )
         fail('MODEL_PARAMETERS', '冻结参数不符合该模型契约。');
+    } else if (s.kind === 'hosted') {
+      await this.validateHosted(s, version.content.prompt, version.content.presetUses ?? []);
     } else {
       const workflow = this.studio.get(s.workflow.id, 'workflow', s.workflow.revision);
       this.studio.validate(workflow);
@@ -240,6 +271,97 @@ export class Production {
       )
         fail('WORKFLOW_INPUT', '图片绑定与有序参考不符。');
     }
+  }
+  private hostedPrompt(
+    text: string,
+    references: z.infer<typeof Reference>[],
+    audios: z.infer<typeof AudioReference>[],
+    tempo: '1.5x' | 'as-written',
+  ) {
+    try {
+      const resolved = resolveH3Mentions(
+        text,
+        references.map((r) => r.asset),
+        audios.map((r) => r.audio),
+      );
+      const pace =
+        'The overall action and dialogue follow a 1.5x pace, with clear speech and synchronized movement. ';
+      const result =
+        tempo === 'as-written'
+          ? resolved
+          : /(?:detailed_description|integrated_multimodal_description)\s*:/i.test(resolved)
+            ? resolved.replace(
+                /((?:detailed_description|integrated_multimodal_description)\s*:\s*)/i,
+                `$1${pace}`,
+              )
+            : `${resolved}\n\n${pace.trim()}`;
+      if (!result.trim() || result.length > 20000)
+        fail('PROMPT_LENGTH', 'H3 最终提示须为 1–20000 字符。');
+      return result;
+    } catch (error) {
+      if (error instanceof PromptReferenceError) fail('PROMPT_REFERENCE', error.message);
+      throw error;
+    }
+  }
+  private async audioReferences(refs: { id: string; revision: number }[], canvasId: string) {
+    const owner = this.store
+      .records()
+      .find((r) => !r.deleted && r.kind === 'project' && r.data.canvasIds.includes(canvasId));
+    const values: z.infer<typeof AudioReference>[] = [],
+      hashes = new Set<string>();
+    for (const ref of refs) {
+      const audio = this.studio.get(ref.id, 'audio', ref.revision);
+      this.studio.require(ref.id, owner?.id ?? null, 'audio', ref.revision);
+      const media = await this.engine.verified(audio.data.mediaId);
+      if (
+        media.kind !== 'audio' ||
+        !['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/flac', 'audio/x-flac'].includes(
+          media.mime,
+        )
+      )
+        fail('AUDIO_REFERENCE_TYPE', 'H3 音频参考需要 MP3、WAV 或 FLAC。');
+      if (this.store.durable('evidence', media.id))
+        fail('REFERENCE_INELIGIBLE', '审片派生音频不能直接作为生成参考。');
+      if (hashes.has(media.sha256)) fail('DUPLICATE_REFERENCE', '同一段音频不能重复引用。');
+      if (!(await this.engine.inspect(media.id)).hasAudio)
+        fail('AUDIO_REFERENCE_TYPE', '参考文件没有可读取的音轨。');
+      hashes.add(media.sha256);
+      values.push({ audio: ref, mediaId: media.id, sha256: media.sha256 });
+    }
+    return values;
+  }
+  private async validateHosted(
+    s: z.infer<typeof import('../contracts/production.js').HostedSnapshot>,
+    prompt: string,
+    presets: { preset: { id: string; revision: number } }[],
+  ) {
+    if (s.sourcePrompt !== prompt) fail('SNAPSHOT_PROMPT', 'H3 原始提示与正式版本不符。');
+    if (s.references.some((r) => r.role === 'storyboard'))
+      fail('STORYBOARD_MODEL', '此 H3 工作流使用独立人物、场景与道具，未开放故事板输入。');
+    for (const ref of s.references) {
+      const media = this.store.media(ref.mediaId)!;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(media.mime))
+        fail('REFERENCE_TYPE', 'H3 图片参考需要 JPG、PNG 或 WebP。');
+      const info = await this.engine.inspect(ref.mediaId);
+      if (!info.width || !info.height) fail('REFERENCE_IMAGE_INVALID', '图片无法解码。');
+    }
+    const audios = await this.audioReferences(
+      s.audioReferences.map((r) => r.audio),
+      s.canvasId,
+    );
+    if (hash(audios) !== hash(s.audioReferences))
+      fail('SNAPSHOT_REFERENCE', '冻结音频与正式版本不符。');
+    const all = [...s.references, ...audios];
+    if (
+      all.reduce((sum, r) => sum + Math.ceil(this.store.media(r.mediaId)!.size / 3) * 4, 0) >
+      60 * 1024 * 1024
+    )
+      fail('REFERENCE_SIZE', 'SceneDock 单次参考编码总量上限为 60MB。');
+    this.checkPresetModels(presets, [], 'h3');
+    if (hash(s.presetUses ?? []) !== hash(presets))
+      fail('SNAPSHOT_PRESETS', '预设版本与保存方案不符。');
+    if (s.prompt !== this.hostedPrompt(prompt, s.references, audios, s.tempo))
+      fail('SNAPSHOT_PROMPT', 'H3 提示与正式方案版本不符。');
   }
   private async checkImageDimensions(references: z.infer<typeof Reference>[]) {
     const limits = SEEDANCE_IMAGE_LIMITS;
@@ -296,7 +418,7 @@ export class Production {
     const p = this.provider(id);
     if (!p.enabled) fail('PROVIDER_DISABLED', '渠道已停用。');
     const token = (await this.credentials.read())[id] ?? null;
-    if (p.kind === 'autodl' && !token)
+    if ((p.kind === 'autodl' || p.kind === 'autodl-comfy') && !token)
       fail('CREDENTIAL_REQUIRED', '请在本机设置中填写 AutoDL 凭证。');
     return { kind: p.kind, baseUrl: p.baseUrl, token };
   }
@@ -445,6 +567,18 @@ export class Production {
           })),
           remoteCancel: false,
           reliableQuote: false,
+          hosted: {
+            endpoint: AUTODL_COMFY,
+            workflowId: H3_WORKFLOW,
+            parameters: {
+              resolutions: H3Parameters.shape.resolution.options,
+              minSeconds: 1,
+              maxSeconds: 15,
+              maxImages: 9,
+              maxAudios: 3,
+            },
+            liveVerified: false,
+          },
         };
       case 'provider_list':
         return this.store.durableList('provider').map((p) => Provider.parse(p));
@@ -488,6 +622,8 @@ export class Production {
         const url = new URL(i.baseUrl);
         if (i.kind === 'autodl' && url.href !== AUTODL)
           fail('PROVIDER_URL', 'AutoDL 视频使用固定的任务端点。');
+        if (i.kind === 'autodl-comfy' && url.href !== AUTODL_COMFY)
+          fail('PROVIDER_URL', 'AutoDL 托管工作流使用固定端点。');
         if (
           i.kind === 'comfy' &&
           (url.username ||
@@ -560,6 +696,35 @@ export class Production {
             references,
           }),
         );
+      }
+      case 'hosted_prepare': {
+        const i = productionInputs.hosted_prepare.parse(raw),
+          p = this.provider(i.providerId),
+          plan = this.plan(i.canvasId, i.plan);
+        if (p.kind !== 'autodl-comfy')
+          fail('PROVIDER_TYPE', 'H3 托管工作流须使用 AutoDL ComfyUI 渠道。');
+        if (plan.content.kind !== 'plan' || !plan.content.prompt.trim())
+          fail('PROMPT_REQUIRED', '请先保存非空提示。');
+        const references = await this.references(i.references, i.canvasId),
+          audioReferences = await this.audioReferences(i.audioReferences, i.canvasId);
+        const snapshot = {
+          kind: 'hosted' as const,
+          providerId: p.id,
+          providerRevision: p.executionRevision,
+          canvasId: i.canvasId,
+          plan: i.plan,
+          familyId: plan.familyId ?? plan.id,
+          parameters: i.parameters,
+          tempo: i.tempo,
+          references,
+          audioReferences,
+          sourcePrompt: plan.content.prompt,
+          prompt: this.hostedPrompt(plan.content.prompt, references, audioReferences, i.tempo),
+          ...(plan.content.presetUses?.length ? { presetUses: plan.content.presetUses } : {}),
+        };
+        await this.validateHosted(snapshot, plan.content.prompt, plan.content.presetUses ?? []);
+        this.plan(i.canvasId, i.plan);
+        return this.commit(name, i, () => this.create(snapshot));
       }
       case 'workflow_register': {
         const i = productionInputs.workflow_register.parse(raw);
@@ -991,6 +1156,16 @@ export class Production {
             mime: media.mime,
           });
         }
+        if (snapshot.kind === 'hosted')
+          for (const ref of snapshot.audioReferences) {
+            const media = await this.engine.verified(ref.mediaId);
+            if (media.sha256 !== ref.sha256) fail('REFERENCE_CHANGED', '冻结的音频文件发生变化。');
+            images.push({
+              assetId: ref.audio.id,
+              bytes: await this.engine.read(media.id),
+              mime: media.mime,
+            });
+          }
         const graph =
           snapshot.kind === 'comfy'
             ? this.store.durable<{ text: string }>('workflow-graph', snapshot.graphHash)
@@ -1038,7 +1213,11 @@ export class Production {
         return;
       }
       if (result.state === 'failed') {
-        this.save(t, { state: 'failed', failure: result.code });
+        this.save(t, {
+          state: 'failed',
+          failure: result.code,
+          ...(result.diagnostic ? { providerDiagnostic: result.diagnostic } : {}),
+        });
         return;
       }
       if (t.state !== 'collecting') t = this.save(t, { state: 'collecting', failure: null });
@@ -1090,7 +1269,7 @@ export class Production {
           failure: null,
         });
       });
-    } catch {
+    } catch (error) {
       const current = this.task(t.id);
       if (current.state === 'submitting')
         this.save(current, {
@@ -1110,8 +1289,17 @@ export class Production {
       else if (current.state === 'queued')
         this.save(current, { state: 'failed', failure: 'INPUT_OR_CONNECTION_INVALID' });
       else if (current.state === 'collecting') this.save(current, { failure: 'COLLECTION_FAILED' });
-      else if (current.state === 'running' && !this.stopped && current.failure !== 'POLL_FAILED')
-        this.save(current, { failure: 'POLL_FAILED' });
+      else if (
+        current.state === 'running' &&
+        !this.stopped &&
+        (current.failure !== 'POLL_FAILED' ||
+          (error instanceof ProviderPollError &&
+            hash(error.diagnostic) !== hash(current.providerDiagnostic)))
+      )
+        this.save(current, {
+          failure: 'POLL_FAILED',
+          ...(error instanceof ProviderPollError ? { providerDiagnostic: error.diagnostic } : {}),
+        });
       // 查询暂时失败保持 running，下次重查，不重新提交。
     }
   }

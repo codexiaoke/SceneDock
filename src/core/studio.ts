@@ -812,6 +812,7 @@ export class Studio {
                 ? [s.sequence.id]
                 : [
                     ...(s.kind === 'comfy' ? [s.workflow.id] : []),
+                    ...(s.kind === 'hosted' ? s.audioReferences.map((r) => r.audio.id) : []),
                     ...s.references.flatMap((r) => [
                       r.asset.id,
                       ...(r.look ? [r.look.id] : []),
@@ -834,6 +835,7 @@ export class Studio {
                         ...(c.libraryReferences ?? []),
                         ...(c.presetUses ?? []).map((u) => u.preset),
                         ...(c.generation?.workflow ? [c.generation.workflow] : []),
+                        ...(c.generation?.hosted?.audioReferences ?? []),
                         ...(c.generation?.comfyValues.flatMap((v) =>
                           v.type === 'image' ? [v.asset] : [],
                         ) ?? []),
