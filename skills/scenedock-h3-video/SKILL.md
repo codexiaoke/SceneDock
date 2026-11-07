@@ -1,13 +1,15 @@
 ---
 name: scenedock-h3-video
-description: 为 SceneDock 的 AutoDL 托管 MiniMax H3 工作流编写和返修视频提示，绑定独立图片与可选参考音频，保存显式参数并准备任务。用于 H3 生成方案；不使用 Seedance 语法，不因保存自动提交收费任务。
+description: 为 SceneDock 的 AutoDL 托管 MiniMax H3 编写、审读和返修视频提示，处理动作完成、多人身份、中文对白、声线与跨段连续性，绑定独立图片和可选音频并准备任务。不使用 Seedance 语法，不因保存自动提交收费任务。
 ---
 
 # H3 视频提示与执行方案
 
 按[共用约定](../_shared/workspace.md)定位准确方案和本段剧本，读取本次需要的素材。当前视频方向为 AutoDL 托管工作流；用 `generation_catalog.hosted` 核对准确工作流 ID 和参数，不把托管服务当作需要用户上传原始 API 图的 ComfyUI 连接。
 
-首次编写本轮 H3 提示读[写法、参考关系与完整示例](references/prompting.md)。按真实输入选择纯文本三字段或参考模式六字段，英文描述、中文对白原句；沿用本作美术、剧情、调度与用户节奏，不把人物画风改成演示角色。只优化提示时不补造新台词、秘密、角色或结局。
+首次编写本轮 H3 提示读[模式与参考映射](references/prompting.md)和[动作、表演与声音写法](references/writing-playbook.md)。需要完整结构对照时读[原创示例](references/examples.md)；准备提交、评审或返修时读[生成前联合审读](references/plan-review.md)。这些方法从 NarrativeOS 选择适配，来源与边界见[迁移说明](references/sources.md)。
+
+按真实输入选择纯文本三字段或参考模式六字段，英文描述、中文对白原句；沿用本作美术、剧情、调度与用户节奏，不把人物画风改成演示角色。只优化提示时不补造新台词、秘密、角色或结局。六字段齐全不等于动作、剧情和声音已经成立。
 
 ## 素材与声音
 
@@ -23,6 +25,6 @@ description: 为 SceneDock 的 AutoDL 托管 MiniMax H3 工作流编写和返修
 
 新方案默认 `tempo=1.5x`，服务将节奏意图插入 `detailed_description` 或纯文本的 `integrated_multimodal_description`；自由文本则追加。正文已有明确节奏或用户自定节奏时用 `as-written`，避免重复或冲突；倍率不保证执行，也不授权后期二次加速。
 
-调用 `hosted_prepare`，不用 Seedance 的 `task_prepare` 或原图的 `comfy_prepare`。审读真实快照 `sourcePrompt`、`prompt`、`parameters`、`references` 和 `audioReferences`，核对原句、切点、文件顺序、版本与种子。问题在已有返修授权内修好、保存并重新准备；最终提示不混入检查表、待办或互斥方案。
+调用 `hosted_prepare`，不用 Seedance 的 `task_prepare` 或原图的 `comfy_prepare`。按联合审读核对真实快照 `sourcePrompt`、`prompt`、`parameters`、`references` 和 `audioReferences`，不能只看编辑框或模板。问题在已有返修授权内修好、保存并重新准备；最终提示不混入检查表、待办或互斥方案。
 
 付费执行复用覆盖本次任务的明确授权；只接入或不付费验收时不调用 `task_submit`。未知提交先对账，不新建付费请求。生成、结果回收、用户采用与声画质量分别报告，保留旧模型任务的真实来源。
