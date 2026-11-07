@@ -9,7 +9,21 @@ import {
   AUTODL,
   secureDownload,
   pinnedAddress,
+  downloadAddressAllowed,
 } from '../../src/adapters/providers/client.js';
+test('托管结果只为固定AutoDL域名接受代理Fake-IP，其他内网与来源仍拒绝', () => {
+  const host = 'cg-comfyui-prod.tos-cn-beijing.volces.com';
+  for (const address of ['198.18.0.50', '198.19.255.254']) {
+    assert.equal(downloadAddressAllowed(host, address, 'autodl-comfy'), true);
+    for (const provider of [undefined, 'autodl', 'comfy'] as const)
+      assert.equal(downloadAddressAllowed(host, address, provider), false);
+    for (const other of ['example.com', `evil.${host}`, `${host}.evil.example`])
+      assert.equal(downloadAddressAllowed(other, address, 'autodl-comfy'), false);
+  }
+  for (const address of ['127.0.0.1', '10.0.0.1', '192.168.1.1', '169.254.169.254', '::1'])
+    assert.equal(downloadAddressAllowed(host, address, 'autodl-comfy'), false);
+  assert.equal(downloadAddressAllowed(host, '93.184.216.34', 'autodl-comfy'), true);
+});
 test('Node 24 固定地址连接保持单地址回调，兼容默认双栈选择', async (t) => {
   const server = tcpServer((socket) => socket.end('pinned'));
   server.listen(0, '127.0.0.1');

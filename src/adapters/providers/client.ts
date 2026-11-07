@@ -420,7 +420,7 @@ export class NetworkProvider implements ProviderClient {
     c: Connection,
     signal?: AbortSignal,
   ) {
-    if ('url' in output) return secureDownload(output.url, 0, signal);
+    if ('url' in output) return secureDownload(output.url, 0, signal, c.kind);
     const url = new URL(endpoint(c, '/view'));
     for (const [k, v] of Object.entries(output)) url.searchParams.set(k, v);
     const response = await fetch(url, {
@@ -470,6 +470,23 @@ function publicAddress(address: string) {
     !address.toLowerCase().startsWith('2001:0:')
   );
 }
+export function downloadAddressAllowed(
+  hostname: string,
+  address: string,
+  providerKind?: Connection['kind'],
+) {
+  if (publicAddress(address)) return true;
+  // 本机代理可将公网域名映射到 198.18.0.0/15。仅 AutoDL 托管结果的固定
+  // TOS 域名允许此映射；仍固定解析地址，以原域名验证 TLS，不携带供应商凭证。
+  const parts = address.split('.').map(Number);
+  return (
+    providerKind === 'autodl-comfy' &&
+    hostname === 'cg-comfyui-prod.tos-cn-beijing.volces.com' &&
+    isIP(address) === 4 &&
+    parts[0] === 198 &&
+    (parts[1] === 18 || parts[1] === 19)
+  );
+}
 export function pinnedAddress(address: {
   address: string;
   family: number;
@@ -484,6 +501,7 @@ export async function secureDownload(
   value: string,
   redirects = 0,
   signal?: AbortSignal,
+  providerKind?: Connection['kind'],
 ): Promise<Uint8Array> {
   const url = new URL(value);
   if (
@@ -496,7 +514,10 @@ export async function secureDownload(
   )
     throw new Error('远端下载地址不受支持。');
   const addresses = await lookup(url.hostname, { all: true });
-  if (!addresses.length || addresses.some((a) => !publicAddress(a.address)))
+  if (
+    !addresses.length ||
+    addresses.some((a) => !downloadAddressAllowed(url.hostname, a.address, providerKind))
+  )
     throw new Error('远端下载地址不是公网地址。');
   const selected = addresses[0]!;
   return new Promise((resolve, reject) => {
@@ -505,6 +526,7 @@ export async function secureDownload(
       {
         method: 'GET',
         signal,
+        servername: url.hostname,
         ...pinnedAddress(selected),
         timeout: 30000,
       },
@@ -512,10 +534,12 @@ export async function secureDownload(
         if (response.statusCode && [301, 302, 303, 307, 308].includes(response.statusCode)) {
           response.resume();
           if (!response.headers.location) return reject(new Error('下载重定向无效。'));
-          secureDownload(new URL(response.headers.location, url).href, redirects + 1, signal).then(
-            resolve,
-            reject,
-          );
+          secureDownload(
+            new URL(response.headers.location, url).href,
+            redirects + 1,
+            signal,
+            providerKind,
+          ).then(resolve, reject);
           return;
         }
         if (response.statusCode !== 200) {
