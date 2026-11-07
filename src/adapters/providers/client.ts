@@ -4,7 +4,8 @@ import { isIP } from 'node:net';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { TaskRecord } from '../../contracts/production.js';
-import type { StudioRecord } from '../../contracts/studio.js';
+import type { StudioRecord, WorkflowBinding } from '../../contracts/studio.js';
+import { executionWorkflowGraph } from '../../core/workflow.js';
 import { fail } from '../../core/studio.js';
 
 import { AUTODL, AUTODL_MODELS } from '../../contracts/production.js';
@@ -76,6 +77,45 @@ function diagnostic(result: Awaited<ReturnType<typeof json>>, token: string | nu
   };
 }
 export class NetworkProvider implements ProviderClient {
+  async checkComfy(c: Connection, nodeTypes: string[], signal?: AbortSignal) {
+    if (c.kind !== 'comfy') fail('PROVIDER_TYPE', '请选择自有 ComfyUI 实例。');
+    const read = async (path: string) => {
+      const result = await json(
+        endpoint(c, path),
+        { signal, headers: c.token ? { Authorization: `Bearer ${c.token}` } : {} },
+        4500,
+      ).catch(() => fail('COMFY_UNREACHABLE', 'ComfyUI 暂不可达，请启动实例并检查服务地址。', 502));
+      if ([401, 403].includes(result.response.status))
+        fail('COMFY_AUTH_REQUIRED', '实例拒绝连接，请检查服务凭证。', 403);
+      if (!result.response.ok)
+        fail('COMFY_UNREACHABLE', '实例尚未提供 ComfyUI API，请检查端口和服务状态。', 502);
+      return result.body;
+    };
+    const queue = z
+      .object({ queue_running: z.array(z.unknown()), queue_pending: z.array(z.unknown()) })
+      .safeParse(await read('/queue'));
+    if (!queue.success)
+      fail('COMFY_QUEUE_INVALID', '实例未返回 ComfyUI 队列，请检查 API 地址。', 502);
+    const missingNodeTypes: string[] = [];
+    for (let i = 0; i < nodeTypes.length; i += 6) {
+      const missing = await Promise.all(
+        nodeTypes.slice(i, i + 6).map(async (type) => {
+          const metadata = z
+            .record(z.string(), z.object({}).passthrough())
+            .safeParse(await read(`/object_info/${encodeURIComponent(type)}`));
+          if (!metadata.success)
+            fail('COMFY_NODE_INFO_INVALID', '实例未返回可识别的节点目录。', 502);
+          return Object.hasOwn(metadata.data, type) ? [] : [type];
+        }),
+      );
+      missingNodeTypes.push(...missing.flat());
+    }
+    return {
+      running: queue.data.queue_running.length,
+      pending: queue.data.queue_pending.length,
+      missingNodeTypes,
+    };
+  }
   async check(c: Connection, signal?: AbortSignal) {
     if (c.kind !== 'autodl') fail('PROVIDER_TYPE', '此连接检测仅适用于 AutoDL。');
     let result: Awaited<ReturnType<typeof json>>;
@@ -167,14 +207,13 @@ export class NetworkProvider implements ProviderClient {
       };
     } else if (s.kind === 'comfy') {
       url = endpoint(c, '/prompt');
-      const copy = structuredClone(graph) as Record<string, { inputs: Record<string, unknown> }>;
-      // 只替换注册时已存在的标量端口；不触碰图结构或连接。
-      const workflow = graph as Record<string, unknown>;
+      const workflow = graph as Parameters<typeof executionWorkflowGraph>[0];
       if (!workflow) fail('WORKFLOW_REQUIRED', '缺少原始 API 图。');
       const bindings = this.bindings.get(task.id) ?? [];
+      const { copy, byName } = executionWorkflowGraph(workflow, bindings, s.values);
       for (const binding of bindings) {
-        const value = s.values.find((v) => v.name === binding.name);
-        if (!value) fail('WORKFLOW_INPUT', '缺少原图输入。');
+        const value = byName.get(binding.name);
+        if (!value) continue;
         if (value.type === 'image') {
           const image = images.find((i) => i.assetId === value.asset.id);
           if (!image) fail('WORKFLOW_INPUT', '图片未冻结。');
@@ -190,8 +229,11 @@ export class NetworkProvider implements ProviderClient {
             method: 'POST',
             headers: c.token ? { Authorization: `Bearer ${c.token}` } : {},
             body: form,
+          }).catch(() => {
+            throw new SubmitError(false, 'COMFY_UPLOAD_FAILED');
           });
-          if (!result.response.ok) throw new SubmitError(false);
+          if (!result.response.ok)
+            throw new SubmitError(false, 'COMFY_UPLOAD_FAILED', diagnostic(result, c.token));
           const uploaded = z
             .object({ name: z.string().min(1), subfolder: z.string().default('') })
             .parse(result.body);
@@ -290,12 +332,8 @@ export class NetworkProvider implements ProviderClient {
       throw new SubmitError(true, 'SUBMISSION_REJECTED', diagnostic(result, c.token));
     return id as string;
   }
-  private bindings = new Map<string, { name: string; nodeId: string; input: string }[]>();
-  configure(
-    taskId: string,
-    bindings: { name: string; nodeId: string; input: string }[],
-    outputNode: string,
-  ) {
+  private bindings = new Map<string, WorkflowBinding[]>();
+  configure(taskId: string, bindings: WorkflowBinding[], outputNode: string) {
     this.bindings.set(taskId, bindings);
     this.outputNodes.set(taskId, outputNode);
   }

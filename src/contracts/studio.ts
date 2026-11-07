@@ -281,23 +281,22 @@ export const SequenceData = z
     fps: z.enum(['24', '25', '30']),
   })
   .strict();
-// 原始图只作为不可变文件注册。端口映射不能新增节点或改变连线。
+export const WorkflowBinding = z
+  .object({
+    name: Title,
+    nodeId: z.string().regex(/^\d+$/),
+    input: z.string().min(1).max(100),
+    type: z.enum(['text', 'number', 'image']),
+    optional: z.literal(true).optional(),
+  })
+  .strict();
+export type WorkflowBinding = z.infer<typeof WorkflowBinding>;
+// 原始图只作为不可变文件注册。H3 可选图片只在本次提交副本中跳过。
 export const WorkflowData = z
   .object({
     ...Common,
     graphHash: z.string().regex(/^[a-f0-9]{64}$/),
-    inputs: z
-      .array(
-        z
-          .object({
-            name: Title,
-            nodeId: z.string().regex(/^\d+$/),
-            input: z.string().min(1).max(100),
-            type: z.enum(['text', 'number', 'image']),
-          })
-          .strict(),
-      )
-      .max(30),
+    inputs: z.array(WorkflowBinding).max(30),
     outputNodeId: z.string().regex(/^\d+$/),
   })
   .strict();

@@ -1,5 +1,5 @@
 import { renderPreset } from '../contracts/preset.js';
-import { validateWorkflowGraph } from './workflow.js';
+import { validateWorkflowGraph, validateWorkflowValues } from './workflow.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -26,7 +26,7 @@ import type {
   CloudClient,
   Connection,
 } from './ports.js';
-import { SubmitError, ProviderPollError } from './errors.js';
+import { DomainError, SubmitError, ProviderPollError } from './errors.js';
 import { AUTODL } from '../contracts/production.js';
 import {
   PromptReferenceError,
@@ -256,15 +256,9 @@ export class Production {
     } else {
       const workflow = this.studio.get(s.workflow.id, 'workflow', s.workflow.revision);
       this.studio.validate(workflow);
-      if (
-        workflow.data.graphHash !== s.graphHash ||
-        s.values.length !== workflow.data.inputs.length ||
-        new Set(s.values.map((v) => v.name)).size !== s.values.length
-      )
+      if (workflow.data.graphHash !== s.graphHash)
         fail('WORKFLOW_INPUT', '原图版本或冻结输入不匹配。');
-      for (const b of workflow.data.inputs)
-        if (s.values.find((v) => v.name === b.name)?.type !== b.type)
-          fail('WORKFLOW_INPUT', '冻结输入类型不匹配。');
+      validateWorkflowValues(workflow.data.inputs, s.values);
       if (
         hash(s.values.flatMap((v) => (v.type === 'image' ? [v.asset] : []))) !==
         hash(s.references.map((r) => r.asset))
@@ -601,6 +595,44 @@ export class Production {
           videoGenerationVerified: false,
         };
       }
+      case 'comfy_check': {
+        const i = productionInputs.comfy_check.parse(raw),
+          provider = this.provider(i.providerId);
+        if (provider.revision !== i.expectedRevision)
+          fail('REVISION_CONFLICT', '实例配置已更新，请重新检测。', 409);
+        if (provider.kind !== 'comfy') fail('PROVIDER_TYPE', '请选择自有 ComfyUI 实例。');
+        if (!this.client.checkComfy) fail('PROVIDER_CHECK_UNAVAILABLE', '实例检测不可用。');
+        let nodeTypes: string[] = [];
+        if (i.workflow) {
+          const workflow = this.studio.get(i.workflow.id, 'workflow', i.workflow.revision);
+          const graph = this.store.durable<{ text: string }>(
+            'workflow-graph',
+            workflow.data.graphHash,
+          );
+          if (
+            !graph ||
+            validateWorkflowGraph(graph.text, workflow.data) !== workflow.data.graphHash
+          )
+            fail('WORKFLOW_HASH', '原始 API 图摘要不符。');
+          nodeTypes = [
+            ...new Set(
+              Object.values(JSON.parse(graph.text) as Record<string, { class_type: string }>).map(
+                (node) => node.class_type,
+              ),
+            ),
+          ];
+          if (nodeTypes.length > 120) fail('WORKFLOW_CHECK_LIMIT', '一次最多核对 120 种节点类型。');
+        }
+        const result = await this.client.checkComfy(await this.connection(provider.id), nodeTypes);
+        if (this.provider(provider.id).revision !== i.expectedRevision)
+          fail('REVISION_CONFLICT', '检测期间实例配置已更新，请重新检测。', 409);
+        return {
+          ...result,
+          providerId: provider.id,
+          providerRevision: provider.revision,
+          workflow: i.workflow ?? null,
+        };
+      }
       case 'provider_save': {
         const i = productionInputs.provider_save.parse(raw),
           old = this.store.durable<z.infer<typeof Provider>>('provider', i.id);
@@ -744,14 +776,7 @@ export class Production {
           .records()
           .find((r) => !r.deleted && r.kind === 'project' && r.data.canvasIds.includes(i.canvasId));
         this.studio.require(workflow.id, owner?.id ?? null, 'workflow', workflow.revision);
-        if (
-          i.values.length !== workflow.data.inputs.length ||
-          new Set(i.values.map((v) => v.name)).size !== i.values.length
-        )
-          fail('WORKFLOW_INPUT', '输入必须逐项匹配原图绑定。');
-        for (const binding of workflow.data.inputs)
-          if (i.values.find((v) => v.name === binding.name)?.type !== binding.type)
-            fail('WORKFLOW_INPUT', '输入名称或类型不匹配。');
+        validateWorkflowValues(workflow.data.inputs, i.values);
         const refs = i.values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
           references = await this.references(refs, i.canvasId);
         if (references.some((r) => r.role === 'storyboard'))
@@ -1146,6 +1171,17 @@ export class Production {
         c = await this.connection(snapshot.providerId);
       this.configure(t);
       if (t.state === 'queued') {
+        if (snapshot.kind === 'comfy' && this.client.checkComfy) {
+          try {
+            await this.client.checkComfy(c, [], this.controller.signal);
+          } catch (error) {
+            const current = this.task(t.id);
+            const failure = error instanceof DomainError ? error.code : 'COMFY_UNREACHABLE';
+            if (!this.stopped && current.state === 'queued' && current.failure !== failure)
+              this.save(current, { failure });
+            return;
+          }
+        }
         const images = [];
         for (const ref of snapshot.references) {
           const media = await this.engine.verified(ref.mediaId);

@@ -151,6 +151,11 @@ export interface ProviderClient {
     connection: Connection,
     signal?: AbortSignal,
   ): Promise<{ modelCount: number; listedSeedanceModels: string[] }>;
+  checkComfy?(
+    connection: Connection,
+    nodeTypes: string[],
+    signal?: AbortSignal,
+  ): Promise<{ running: number; pending: number; missingNodeTypes: string[] }>;
   submit(
     task: import('../contracts/production.js').TaskRecord,
     connection: Connection,
@@ -170,7 +175,7 @@ export interface ProviderClient {
   ): Promise<Uint8Array>;
   configure?(
     taskId: string,
-    bindings: { name: string; nodeId: string; input: string }[],
+    bindings: import('../contracts/studio.js').WorkflowBinding[],
     outputNode: string,
   ): void;
 }

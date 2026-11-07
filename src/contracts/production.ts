@@ -201,6 +201,9 @@ export const productionInputs = {
   generation_catalog: z.object({}).strict(),
   provider_list: z.object({}).strict(),
   provider_check: z.object({ providerId: Id, expectedRevision: Revision }).strict(),
+  comfy_check: z
+    .object({ providerId: Id, expectedRevision: Revision, workflow: Ref.optional() })
+    .strict(),
   provider_save: Provider.omit({ revision: true, hasCredential: true, executionRevision: true })
     .extend({ ...Mutation, expectedRevision: Revision })
     .strict(),
@@ -373,6 +376,16 @@ export const productionOutputs = {
     .strict(),
   provider_list: z.array(Provider),
   provider_check: ProviderCheck,
+  comfy_check: z
+    .object({
+      providerId: Id,
+      providerRevision: Revision,
+      workflow: Ref.nullable(),
+      running: z.number().int().nonnegative(),
+      pending: z.number().int().nonnegative(),
+      missingNodeTypes: z.array(z.string()),
+    })
+    .strict(),
   provider_save: Provider,
   task_prepare: Task,
   hosted_prepare: Task,

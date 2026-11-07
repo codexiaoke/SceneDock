@@ -9,6 +9,7 @@ import {
   Check,
   ImagePlus,
   Plus,
+  PlugZap,
   Save,
   Settings2,
   X,
@@ -21,6 +22,8 @@ import {
   H3_DEFAULTS,
   generationDefaults,
 } from '../../contracts/generation.js';
+import { resolveH3Mentions } from '../../contracts/prompt.js';
+import type { Output } from '../../contracts/api.js';
 import { H3Controls } from '../components/H3Controls.js';
 import { AudioPlayer } from '../components/MediaPlayer.js';
 import { AudioPicker } from './Resources.js';
@@ -145,6 +148,7 @@ function PlanEditor({
     [register, setRegister] = useState<NodeRecord>(),
     [workflowImport, setWorkflowImport] = useState(false),
     [audioPicker, setAudioPicker] = useState(false),
+    [comfyCheck, setComfyCheck] = useState<Output<'comfy_check'>>(),
     [prepared, setPrepared] = useState<string>();
   const p = draft.value,
     model = MODEL_SPECS.find((m) => m.model === p.model) ?? MODEL_SPECS[3];
@@ -181,16 +185,23 @@ function PlanEditor({
     [generation.workflow?.id, generation.workflow?.revision],
   );
   const workflow = frozenWorkflow.value;
+  const canvasReferences =
+    p.libraryReferences ??
+    p.referenceNodeIds.flatMap((id) => {
+      const n = snapshot.nodes.find((n) => n.id === id);
+      return n?.content.kind === 'asset' && n.content.libraryAsset ? [n.content.libraryAsset] : [];
+    });
   const references =
     provider?.kind === 'comfy'
       ? generation.comfyValues.flatMap((v) => (v.type === 'image' ? [v.asset] : []))
-      : (p.libraryReferences ??
-        p.referenceNodeIds.flatMap((id) => {
-          const n = snapshot.nodes.find((n) => n.id === id);
-          return n?.content.kind === 'asset' && n.content.libraryAsset
-            ? [n.content.libraryAsset]
-            : [];
-        }));
+      : canvasReferences;
+  const checkedWorkflow =
+    comfyCheck?.providerId === provider?.id &&
+    comfyCheck?.providerRevision === provider?.revision &&
+    comfyCheck?.workflow?.id === workflow?.id &&
+    comfyCheck?.workflow?.revision === workflow?.revision
+      ? comfyCheck
+      : undefined;
   const assets = useResource(
     async (signal) =>
       Promise.all(
@@ -487,7 +498,11 @@ function PlanEditor({
                         },
                       },
                     });
-                  else configure({ providerId: e.target.value || null });
+                  else
+                    configure({
+                      providerId: e.target.value || null,
+                      ...(next?.kind !== 'comfy' ? { workflow: null, comfyValues: [] } : {}),
+                    });
                 }}
               >
                 <SelectOption value="">选择生成渠道</SelectOption>
@@ -607,6 +622,68 @@ function PlanEditor({
                   <Plus size={13} />
                   导入工作流
                 </button>
+                {workflow && (
+                  <>
+                    <div className="form-actions">
+                      <button
+                        className="secondary"
+                        onClick={() =>
+                          void action.run(async () => {
+                            setComfyCheck(undefined);
+                            setComfyCheck(
+                              await api.call('comfy_check', {
+                                providerId: provider.id,
+                                expectedRevision: provider.revision,
+                                workflow: { id: workflow.id, revision: workflow.revision },
+                              }),
+                            );
+                          })
+                        }
+                      >
+                        <PlugZap size={14} />
+                        检查实例与工作流
+                      </button>
+                      {canvasReferences.length > 0 &&
+                        workflow.data.inputs.some((i) => i.type === 'image') && (
+                          <button
+                            className="secondary"
+                            onClick={() =>
+                              void action.run(async () => {
+                                const ports = workflow.data.inputs.filter(
+                                  (input) => input.type === 'image',
+                                );
+                                if (canvasReferences.length > ports.length)
+                                  throw Error('画布参考多于原图图片槽位，请逐个选择需要的参考。');
+                                configure({
+                                  comfyValues: workflow.data.inputs.flatMap((input) => {
+                                    if (input.type !== 'image')
+                                      return (
+                                        generation.comfyValues.find((v) => v.name === input.name) ??
+                                        []
+                                      );
+                                    const asset = canvasReferences[ports.indexOf(input)];
+                                    return asset
+                                      ? [{ name: input.name, type: 'image' as const, asset }]
+                                      : [];
+                                  }),
+                                });
+                              })
+                            }
+                          >
+                            <ImagePlus size={14} />
+                            填入画布参考
+                          </button>
+                        )}
+                    </div>
+                    {checkedWorkflow && (
+                      <div className="connection-check" role="status">
+                        {checkedWorkflow.missingNodeTypes.length
+                          ? `缺少节点 ${checkedWorkflow.missingNodeTypes.join('、')}`
+                          : `节点类型齐全 · 运行 ${checkedWorkflow.running} · 排队 ${checkedWorkflow.pending}`}
+                      </div>
+                    )}
+                  </>
+                )}
                 {workflow?.data.inputs.map((input) => {
                   const value = generation.comfyValues.find((v) => v.name === input.name);
                   const update = (v: pGeneration['comfyValues'][number]) => {
@@ -619,17 +696,42 @@ function PlanEditor({
                     });
                   };
                   return (
-                    <Field label={input.name} key={input.name}>
+                    <Field
+                      label={`${input.name}${input.optional ? '（可选）' : ''}`}
+                      key={input.name}
+                    >
                       {input.type === 'image' ? (
-                        <button
-                          className="secondary"
-                          onClick={() => {
-                            setImagePort(input.name);
-                            setPicker(true);
-                          }}
-                        >
-                          {value?.type === 'image' ? '更换独立图片参考' : '选择独立图片'}
-                        </button>
+                        <div className="form-actions">
+                          <button
+                            className="secondary"
+                            onClick={() => {
+                              setImagePort(input.name);
+                              setPicker(true);
+                            }}
+                          >
+                            {value?.type === 'image'
+                              ? (assets.value?.find((a) => a.id === value.asset.id)?.data.title ??
+                                '更换独立图片参考')
+                              : '选择独立图片'}
+                          </button>
+                          {input.optional &&
+                            (value ? (
+                              <button
+                                className="text-button"
+                                onClick={() =>
+                                  configure({
+                                    comfyValues: generation.comfyValues.filter(
+                                      (v) => v.name !== input.name,
+                                    ),
+                                  })
+                                }
+                              >
+                                清空参考
+                              </button>
+                            ) : (
+                              <span className="subtle">留空时跳过</span>
+                            ))}
+                        </div>
                       ) : input.type === 'number' ? (
                         <NumberInput
                           step="any"
@@ -649,13 +751,31 @@ function PlanEditor({
                           }
                         />
                       ) : (
-                        <textarea
-                          rows={3}
-                          value={value?.type === 'text' ? value.value : ''}
-                          onChange={(e) =>
-                            update({ name: input.name, type: 'text', value: e.target.value })
-                          }
-                        />
+                        <>
+                          <textarea
+                            rows={3}
+                            value={value?.type === 'text' ? value.value : ''}
+                            onChange={(e) =>
+                              update({ name: input.name, type: 'text', value: e.target.value })
+                            }
+                          />
+                          {p.model === 'h3' && p.prompt.trim() && (
+                            <button
+                              className="text-button"
+                              onClick={() =>
+                                void action.run(async () =>
+                                  update({
+                                    name: input.name,
+                                    type: 'text',
+                                    value: resolveH3Mentions(p.prompt, references, []),
+                                  }),
+                                )
+                              }
+                            >
+                              填入 H3 提示
+                            </button>
+                          )}
+                        </>
                       )}
                     </Field>
                   );
@@ -939,7 +1059,7 @@ function WorkflowImport({
         <label className="file-drop">
           <Plus size={24} />
           <strong>选择工作流文件</strong>
-          <span>只绑定已有输入，不修改节点、连线或工作流</span>
+          <span>保存原始 API 图，支持标记 H3 可选参考图</span>
           <FileInput
             aria-label="选择工作流文件"
             accept="application/json,.json"
@@ -1062,7 +1182,11 @@ function WorkflowImport({
                                 setBindings((v) =>
                                   v.map((b) =>
                                     b === binding
-                                      ? { ...b, type: e.target.value as typeof b.type }
+                                      ? {
+                                          ...b,
+                                          type: e.target.value as typeof b.type,
+                                          optional: undefined,
+                                        }
                                       : b,
                                   ),
                                 )
@@ -1077,6 +1201,20 @@ function WorkflowImport({
                                 </>
                               )}
                             </Select>
+                            {binding.type === 'image' && (
+                              <label>
+                                <Checkbox
+                                  checked={binding.optional === true}
+                                  onChange={(e) => {
+                                    const optional = e.target.checked ? true : undefined;
+                                    setBindings((v) =>
+                                      v.map((b) => (b === binding ? { ...b, optional } : b)),
+                                    );
+                                  }}
+                                />
+                                <span>允许留空</span>
+                              </label>
+                            )}
                           </>
                         )}
                       </div>

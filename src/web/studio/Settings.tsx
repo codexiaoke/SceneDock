@@ -9,18 +9,21 @@ import { Modal } from '../components/Modal.js';
 import { api, uuid, useProviders, useAction, useStudio, type ProviderRecord } from './state.js';
 import { Field, ErrorMessage, Empty, FormDialog } from './ui.js';
 
+const instanceTitle = '自有 ComfyUI';
+const localComfyUrl = 'http://127.0.0.1:8188';
+
 export function Settings({ onClose }: { onClose: () => void }) {
   const providers = useProviders(),
     { notify } = useStudio(),
     action = useAction();
   const [selected, setSelected] = useState<string>(),
-    [kind, setKind] = useState<ProviderRecord['kind']>('autodl-comfy'),
-    [title, setTitle] = useState('AutoDL 工作流'),
-    [url, setUrl] = useState('http://127.0.0.1:8188'),
+    [kind, setKind] = useState<ProviderRecord['kind']>('comfy'),
+    [title, setTitle] = useState(instanceTitle),
+    [url, setUrl] = useState(localComfyUrl),
     [concurrency, setConcurrency] = useState(1),
     [token, setToken] = useState(''),
     [checking, setChecking] = useState(false),
-    [checked, setChecked] = useState<Output<'provider_check'>>(),
+    [checked, setChecked] = useState<Output<'provider_check'> | Output<'comfy_check'>>(),
     [editing, setEditing] = useState(false);
   const record = providers.value?.find((p) => p.id === selected);
   const baseline = useRef<ProviderRecord | undefined>(undefined);
@@ -28,17 +31,16 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const dirty =
     editing &&
     (!!token ||
-      title !== (baseline.current?.title ?? 'AutoDL 工作流') ||
-      kind !== (baseline.current?.kind ?? 'autodl-comfy') ||
-      url !==
-        (baseline.current?.kind === 'comfy' ? baseline.current.baseUrl : 'http://127.0.0.1:8188') ||
+      title !== (baseline.current?.title ?? instanceTitle) ||
+      kind !== (baseline.current?.kind ?? 'comfy') ||
+      url !== (baseline.current?.kind === 'comfy' ? baseline.current.baseUrl : localComfyUrl) ||
       concurrency !== (baseline.current?.concurrency ?? 1));
   const edit = (provider?: ProviderRecord) => {
     baseline.current = provider;
     setSelected(provider?.id);
-    setKind(provider?.kind ?? 'autodl-comfy');
-    setTitle(provider?.title ?? 'AutoDL 工作流');
-    setUrl(provider?.kind === 'comfy' ? provider.baseUrl : 'http://127.0.0.1:8188');
+    setKind(provider?.kind ?? 'comfy');
+    setTitle(provider?.title ?? instanceTitle);
+    setUrl(provider?.kind === 'comfy' ? provider.baseUrl : localComfyUrl);
     setConcurrency(provider?.concurrency ?? 1);
     setToken('');
     setChecked(undefined);
@@ -94,12 +96,20 @@ export function Settings({ onClose }: { onClose: () => void }) {
                     ? 'AutoDL Seedance'
                     : p.kind === 'autodl-comfy'
                       ? 'AutoDL · H3 工作流'
-                      : '原始 ComfyUI'}{' '}
+                      : instanceTitle}{' '}
                   · {p.enabled ? '允许执行' : '已暂停'}
                 </small>
               </div>
               <span
-                className={`connection-dot ${p.hasCredential || p.kind === 'comfy' ? 'ready' : ''}`}
+                className={`connection-dot ${
+                  p.kind === 'comfy'
+                    ? checked?.providerId === p.id && checked.providerRevision === p.revision
+                      ? 'ready'
+                      : ''
+                    : p.hasCredential
+                      ? 'ready'
+                      : ''
+                }`}
               />
             </button>
           ))}
@@ -153,22 +163,30 @@ export function Settings({ onClose }: { onClose: () => void }) {
                     {record.hasCredential ? '已保存凭证' : '未填写凭证'}
                   </span>
                 )}
-                {record?.kind === 'autodl' && (
+                {record && record.kind !== 'autodl-comfy' && (
                   <button
                     type="button"
                     className="secondary"
                     disabled={
-                      action.busy || dirty || conflict || !record.hasCredential || !record.enabled
+                      action.busy ||
+                      dirty ||
+                      conflict ||
+                      (record.kind === 'autodl' && !record.hasCredential) ||
+                      !record.enabled
                     }
                     onClick={() =>
                       void action.run(async () => {
                         setChecked(undefined);
                         setChecking(true);
                         try {
-                          const result = await api.call('provider_check', {
+                          const input = {
                             providerId: record.id,
                             expectedRevision: record.revision,
-                          });
+                          };
+                          const result =
+                            record.kind === 'comfy'
+                              ? await api.call('comfy_check', input)
+                              : await api.call('provider_check', input);
                           setChecked(result);
                         } finally {
                           setChecking(false);
@@ -189,9 +207,13 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   <div className="connection-check" role="status">
                     <span>
                       <Check size={15} />
-                      密钥验证通过
+                      {'running' in checked ? 'ComfyUI 已连接' : '密钥验证通过'}
                     </span>
-                    <small>视频生成尚未实测</small>
+                    <small>
+                      {'running' in checked
+                        ? `运行 ${checked.running} · 排队 ${checked.pending}`
+                        : '视频生成尚未实测'}
+                    </small>
                   </div>
                 )}
               <ErrorMessage
@@ -247,7 +269,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                         ? 'AutoDL'
                         : k === 'autodl-comfy'
                           ? 'AutoDL 工作流'
-                          : 'ComfyUI',
+                          : instanceTitle,
                     );
                   }}
                 >
@@ -255,7 +277,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   {record?.kind === 'autodl' && (
                     <SelectOption value="autodl">AutoDL · Seedance</SelectOption>
                   )}
-                  <SelectOption value="comfy">原始 ComfyUI</SelectOption>
+                  <SelectOption value="comfy">自有 ComfyUI 实例</SelectOption>
                 </Select>
               </Field>
               <Field label="连接名称">

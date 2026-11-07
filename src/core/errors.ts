@@ -20,6 +20,7 @@ export class SubmitError extends Error {
       | 'PROVIDER_ACCESS_DENIED'
       | 'PROVIDER_BALANCE_LOW'
       | 'PROVIDER_PORTRAIT_REQUIRED'
+      | 'COMFY_UPLOAD_FAILED'
       | 'PROVIDER_ENDPOINT_UNAVAILABLE' = 'SUBMISSION_REJECTED',
     readonly diagnostic?: ProviderDiagnosticRecord,
   ) {

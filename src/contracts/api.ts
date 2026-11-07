@@ -57,6 +57,8 @@ const descriptions: Partial<Record<Operation, string>> = {
   ...workspaceDescriptions,
   provider_check:
     '使用本机已存凭证只读检查 AutoDL 模型目录鉴权，不提交生成、不返回密钥；目录未列出视频模型不代表不可调用，鉴权成功也不代表视频受理或声画验收通过。',
+  comfy_check:
+    '只读检查自有 ComfyUI 实例队列和指定原图版本的节点类型。不开关机、不提交生成；节点齐全不代表模型文件与成片已验收。',
   style_save:
     '保存风格或方法的准确内容版本；收藏使用 library_favorite_set，favorite 仅为旧记录兼容字段。内置内容只能另存副本。',
   library_preferences_read: '读取本机持久收藏与最近应用，不返回资源正文。',
@@ -85,7 +87,8 @@ const descriptions: Partial<Record<Operation, string>> = {
   comfy_prepare: '冻结用户原始 API 图的准确版本与已声明输入，不改写工作流或增加节点。',
   hosted_prepare:
     '冻结 AutoDL 托管 H3 工作流、提示、显式参数、有序独立图片与音频；只准备任务，不提交收费生成。',
-  workflow_register: '注册用户提供的原始 API JSON 图及已有标量端口映射。不生成、转换或改写工作流。',
+  workflow_register:
+    '保存原始 API JSON 图和已有标量端口。可将只接到 H3 专用参考槽的图片标记为 optional，空槽只影响该次提交副本。登记不执行生成。',
   export_prepare:
     '冻结序列准确版本，创建本地导出草稿；明确 task_submit 后后台生成 MP4、SRT 与 OTIO 文件。',
   media_frame: '提取真实视频指定时间点的检查帧并保存来源，检查帧不能作为视频图片参考。',

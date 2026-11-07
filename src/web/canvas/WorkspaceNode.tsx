@@ -441,7 +441,9 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                 </div>
               }
             />
-            {content.model === 'h3' ? (
+            {generation?.workflow ? (
+              <div className="plan-task">自有 ComfyUI 工作流</div>
+            ) : content.model === 'h3' ? (
               <H3Controls compact plan={content} onChange={editPlan} disabled={deleted} />
             ) : (
               <div className="node-quick-parameters nodrag nopan nowheel">
