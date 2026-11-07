@@ -428,10 +428,12 @@ test('H3未知提交持久对账并占用容量，不自动创建或发送第二
     ...input,
     mutationId: uuid(),
   });
-  await f.current.backend.execute('task_submit', submit(second));
+  await assert.rejects(f.current.backend.execute('task_submit', submit(second)), {
+    code: 'TASK_DUPLICATE',
+  });
   await f.current.production.tick();
   assert.equal(calls, 1);
-  assert.equal(f.current.production.task(second.id).state, 'queued');
+  assert.equal(f.current.production.task(second.id).state, 'prepared');
 });
 
 test('H3引用按图片与声音分别编号，断开的标签和越界原生编号被拒绝', () => {

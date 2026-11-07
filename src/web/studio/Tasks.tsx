@@ -16,7 +16,7 @@ import {
   Download,
 } from 'lucide-react';
 import type { TaskRecord } from '../../contracts/production.js';
-import { DeliveryManifest } from '../../contracts/api.js';
+import { DeliveryManifest, type Output } from '../../contracts/api.js';
 import { Modal } from '../components/Modal.js';
 import {
   api,
@@ -164,22 +164,27 @@ export function TaskDetails({
     );
   const s = task.snapshot,
     candidateId = task.candidateId,
+    prior = task.priorExecution,
     provider =
       s.kind === 'export' ? undefined : providers.value?.find((p) => p.id === s.providerId),
     needsCredential =
       s.kind !== 'export' &&
       (!provider || !provider.enabled || (provider.kind === 'autodl' && !provider.hasCredential));
-  const submit = () =>
+  const submit = (repeatOf?: string) =>
     void action.run(async () => {
       await api.call('task_submit', {
         mutationId: uuid(),
-        tasks: [{ id: task.id, revision: task.revision, snapshotHash: task.snapshotHash }],
+        tasks: [
+          { id: task.id, revision: task.revision, snapshotHash: task.snapshotHash, repeatOf },
+        ],
         maxTasks: 1,
         maxAmount: null,
         reason:
           s.kind === 'export'
             ? '用户在导出预览中明确提交本次本地导出'
-            : '用户在准确输入预览中明确提交本次生成',
+            : repeatOf
+              ? '用户查看同输入任务后明确选择重新生成'
+              : '用户在准确输入预览中明确提交本次生成',
       });
       notify(s.kind === 'export' ? '导出已进入后台队列。' : '生成任务已进入队列。');
     });
@@ -224,6 +229,7 @@ export function TaskDetails({
         </section>
       )}
       {provider && <p className="studio-help">生成渠道：{provider.title}</p>}
+      {s.kind !== 'export' && task.stages && <TaskTiming task={task} />}
       {provider && !provider.enabled && activeStates.has(task.state) && (
         <p className="studio-help warning">
           {task.state === 'queued'
@@ -321,16 +327,45 @@ export function TaskDetails({
       <div className="task-actions">
         {task.state === 'prepared' && (
           <>
+            {prior && (
+              <div className="studio-help warning">
+                <p>
+                  {prior.state === 'failed'
+                    ? '上一条同输入任务已停止监控，远端结果仍未知。'
+                    : `已有同输入任务，${taskLabels[prior.state]}。`}
+                </p>
+                <button className="text-button" onClick={() => setActiveId(prior.id)}>
+                  查看原任务
+                </button>
+                {prior.candidateId && onCandidate && (
+                  <button className="text-button" onClick={() => onCandidate(prior.candidateId!)}>
+                    查看已有候选
+                  </button>
+                )}
+              </div>
+            )}
             {needsCredential ? (
               <button className="primary" onClick={onSettings}>
                 配置生成渠道
                 <ArrowRight size={15} />
               </button>
             ) : (
-              <button className="primary" disabled={action.busy || !online} onClick={submit}>
-                <Play size={15} />
-                {action.busy ? '正在提交…' : s.kind === 'export' ? '开始导出' : '提交这次生成'}
-              </button>
+              (!prior || prior.canRepeat) && (
+                <button
+                  className={prior ? 'secondary' : 'primary'}
+                  disabled={action.busy || !online}
+                  onClick={() => submit(prior?.id)}
+                >
+                  <Play size={15} />
+                  {action.busy
+                    ? '正在提交…'
+                    : prior
+                      ? '仍然重新生成'
+                      : s.kind === 'export'
+                        ? '开始导出'
+                        : '提交这次生成'}
+                </button>
+              )
             )}
             <p className="studio-help">
               {s.kind === 'export'
@@ -511,7 +546,7 @@ export function Tasks({
     tasks = useTasks(filter),
     [selected, setSelected] = useState(initialId),
     [checked, setChecked] = useState<string[]>([]),
-    [review, setReview] = useState<TaskRecord[]>(),
+    [review, setReview] = useState<Output<'task_read'>[]>(),
     action = useAction(),
     { notify, online } = useStudio();
   const items = tasks.items.filter(
@@ -522,6 +557,8 @@ export function Tasks({
       (filter === 'attention' &&
         (t.state === 'failed' || t.state === 'reconciling' || !!t.failure)),
   );
+  const videoDrafts = review?.filter((t) => t.snapshot.kind !== 'export') ?? [];
+  const duplicates = new Set(videoDrafts.map((t) => t.snapshotHash)).size !== videoDrafts.length;
   if (selected)
     return (
       <TaskDetails
@@ -634,6 +671,20 @@ export function Tasks({
                     · {t.id.slice(0, 8)}
                   </span>
                 </div>
+                {t.priorExecution && (
+                  <p className="studio-help warning">
+                    已有同输入任务 · {taskLabels[t.priorExecution.state]}。
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        setReview(undefined);
+                        setSelected(t.priorExecution!.id);
+                      }}
+                    >
+                      查看原任务
+                    </button>
+                  </p>
+                )}
                 {t.snapshot.kind === 'video' ? (
                   <>
                     <div className="parameter-strip">
@@ -672,9 +723,15 @@ export function Tasks({
               </article>
             ))}
             <p>提交 {review.length} 个任务；视频生成由渠道计费。</p>
+            {duplicates && <p className="studio-help warning">本批包含相同输入，请保留一项。</p>}
             <button
               className="primary"
-              disabled={action.busy || !online || review.some((t) => t.state !== 'prepared')}
+              disabled={
+                action.busy ||
+                !online ||
+                duplicates ||
+                review.some((t) => t.state !== 'prepared' || t.priorExecution)
+              }
               onClick={() =>
                 void action.run(async () => {
                   await api.call('task_submit', {
@@ -700,6 +757,34 @@ export function Tasks({
         </Modal>
       )}
     </>
+  );
+}
+
+function TaskTiming({ task }: { task: TaskRecord }) {
+  const { queued, submitting, running, collecting } = task.stages!;
+  const phases = [
+    ['本机排队', queued, submitting],
+    ['素材上传与提交', submitting, task.binding === 'submitted' ? running : undefined],
+    ['远端等待与执行', running, collecting],
+    ['结果回收', collecting, task.state === 'succeeded' ? task.updatedAt : undefined],
+  ];
+  const measured = phases.flatMap(([label, start, end]) => {
+    if (!start || !end) return [];
+    const seconds = Math.round((Date.parse(end) - Date.parse(start)) / 1000);
+    return Number.isFinite(seconds) && seconds >= 0 ? [{ label, seconds }] : [];
+  });
+  if (!measured.length) return null;
+  return (
+    <section aria-label="任务各阶段耗时">
+      <div className="parameter-strip">
+        {measured.map(({ label, seconds }) => (
+          <span key={label}>
+            {label} {seconds} 秒
+          </span>
+        ))}
+      </div>
+      <p className="studio-help">按映台观测的状态计算。远端阶段包含排队和轮询，账单以渠道为准。</p>
+    </section>
   );
 }
 

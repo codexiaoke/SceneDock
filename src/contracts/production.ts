@@ -187,12 +187,24 @@ export const Task = z
     authorizationId: Id.nullable(),
     failure: z.string().nullable(),
     providerDiagnostic: ProviderDiagnostic.optional(),
+    stages: z
+      .object({
+        queued: z.string().optional(),
+        submitting: z.string().optional(),
+        running: z.string().optional(),
+        collecting: z.string().optional(),
+      })
+      .strict()
+      .optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })
   .strict();
 export type TaskRecord = z.infer<typeof Task>;
-export const TaskSummary = Task.omit({ snapshot: true })
+const PriorExecution = Task.pick({ id: true, state: true, candidateId: true }).extend({
+  canRepeat: z.boolean(),
+});
+export const TaskSummary = Task.omit({ snapshot: true, stages: true })
   .extend({
     kind: z.enum(['video', 'comfy', 'hosted', 'export']),
     source: Ref,
@@ -271,7 +283,16 @@ export const productionInputs = {
     .object({
       ...Mutation,
       tasks: z
-        .array(z.object({ id: Id, revision: Revision, snapshotHash: z.string() }).strict())
+        .array(
+          z
+            .object({
+              id: Id,
+              revision: Revision,
+              snapshotHash: z.string(),
+              repeatOf: Id.optional(),
+            })
+            .strict(),
+        )
         .min(1)
         .max(50),
       maxTasks: z.number().int().min(1).max(50),
@@ -428,7 +449,7 @@ export const productionOutputs = {
   provider_save: Provider,
   task_prepare: Task,
   hosted_prepare: Task,
-  task_read: Task,
+  task_read: Task.extend({ priorExecution: PriorExecution.optional() }),
   task_list: z.object({ items: z.array(TaskSummary), next: Id.nullable() }).strict(),
   task_submit: z
     .object({ authorizationId: Id, tasks: z.array(Task), cost: z.literal('unknown') })

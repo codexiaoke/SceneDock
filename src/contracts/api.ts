@@ -79,7 +79,7 @@ const descriptions: Partial<Record<Operation, string>> = {
   task_prepare:
     '检查并冻结方案、参数、有序独立参考及准确版本，准备可审阅任务，不提交生成。tempo=as-written 表示按用户已写节奏执行。',
   task_submit:
-    '明确授权所列准确快照进入队列。maxTasks 限制任务数；渠道费用未知，不接受未经核验的金额保证。编辑和准备任务不调用此工具。',
+    '明确授权所列快照进入队列。同输入进行中时禁止重复提交；task_read 显示可重跑的 priorExecution 时，须获明确授权并传 repeatOf=原任务ID。maxTasks 限制任务数；费用未知。',
   task_retry: '仅对已确认失败任务建立新的 prepared 任务，不自动生成。未知提交先对账。',
   task_reconcile: '以可查询的远端编号和用户依据绑定未知提交；查询成功不能自动证明任务身份。',
   task_resolve_unknown:

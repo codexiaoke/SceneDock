@@ -1,6 +1,7 @@
 import { renderPreset } from '../contracts/preset.js';
 import { CloudControl } from './cloud-control.js';
 import {
+  executionWorkflowGraph,
   resolveWorkflowValues,
   validateWorkflowGraph,
   validateWorkflowValues,
@@ -134,10 +135,87 @@ export class Production {
   tasks() {
     return this.store.durableList('task').map((t) => Task.parse(t));
   }
+  private executionKey(task: TaskRecord) {
+    const s = task.snapshot;
+    if (s.kind !== 'comfy') return task.snapshotHash;
+    const workflow = this.studio.get(s.workflow.id, 'workflow', s.workflow.revision);
+    const graph = this.store.durable<{ text: string }>('workflow-graph', s.graphHash);
+    if (!graph) fail('WORKFLOW_HASH', '缺少任务的原始 API 图。');
+    const { copy, byName } = executionWorkflowGraph(
+      JSON.parse(graph.text),
+      workflow.data.inputs,
+      s.values,
+    );
+    for (const binding of workflow.data.inputs) {
+      const value = byName.get(binding.name);
+      if (!value) continue;
+      if (value.type === 'image') {
+        const ref = s.references.find((r) => r.asset.id === value.asset.id);
+        if (!ref) fail('WORKFLOW_INPUT', '任务缺少冻结图片。');
+        copy[binding.nodeId]!.inputs[binding.input] = { imageHash: ref.sha256 };
+      } else {
+        copy[binding.nodeId]!.inputs[binding.input] = value.value;
+      }
+    }
+    return hash({
+      provider: s.providerId,
+      revision: s.providerRevision,
+      graph: copy,
+      output: workflow.data.outputNodeId,
+    });
+  }
+  private priorExecution(task: TaskRecord, tasks: TaskRecord[], key = this.executionKey(task)) {
+    if (task.snapshot.kind === 'export' || task.state !== 'prepared') return;
+    const s = task.snapshot;
+    const matches = tasks
+      .filter((other) => {
+        if (other.id === task.id || other.state === 'prepared' || other.state === 'cancelled')
+          return false;
+        if (other.snapshotHash === task.snapshotHash) return true;
+        const prior = other.snapshot;
+        return (
+          s.kind === 'comfy' &&
+          prior.kind === 'comfy' &&
+          prior.providerId === s.providerId &&
+          prior.providerRevision === s.providerRevision &&
+          prior.familyId === s.familyId &&
+          prior.graphHash === s.graphHash &&
+          this.executionKey(other) === key
+        );
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    const pending = matches.find((other) =>
+      ['queued', 'submitting', 'reconciling', 'running', 'collecting'].includes(other.state),
+    );
+    const prior =
+      pending ??
+      matches.find(
+        (other) => other.state === 'succeeded' || other.failure === 'MONITORING_ABANDONED',
+      );
+    if (prior)
+      return {
+        id: prior.id,
+        state: prior.state,
+        candidateId: prior.candidateId,
+        canRepeat: !pending,
+      };
+  }
   private save(task: TaskRecord, patch: Partial<TaskRecord>) {
     const current = this.task(task.id);
     if (current.revision !== task.revision) fail('TASK_CONFLICT', '任务状态已变化。', 409);
-    const next = Task.parse({ ...task, ...patch, revision: task.revision + 1, updatedAt: now() });
+    const updatedAt = now();
+    const state = patch.state;
+    const stage =
+      state === 'queued' || state === 'submitting' || state === 'running' || state === 'collecting';
+    const next = Task.parse({
+      ...task,
+      ...patch,
+      ...(stage && state !== task.state && !task.stages?.[state]
+        ? { stages: { ...task.stages, [state]: updatedAt } }
+        : {}),
+      revision: task.revision + 1,
+      updatedAt,
+    });
     this.store.saveDurable('task', next.id, next);
     this.cloudControl.noteTask(next, task.state);
     return next;
@@ -829,8 +907,14 @@ export class Production {
         this.studio.validate(sequence);
         return this.commit(name, i, () => this.create({ kind: 'export', sequence }));
       }
-      case 'task_read':
-        return this.task(productionInputs.task_read.parse(raw).taskId);
+      case 'task_read': {
+        const task = this.task(productionInputs.task_read.parse(raw).taskId);
+        const priorExecution =
+          task.state === 'prepared' && task.snapshot.kind !== 'export'
+            ? this.priorExecution(task, this.tasks())
+            : undefined;
+        return priorExecution ? { ...task, priorExecution } : task;
+      }
       case 'task_list': {
         const i = productionInputs.task_list.parse(raw),
           all = this.tasks();
@@ -857,7 +941,7 @@ export class Production {
           .sort(i.order === 'recent' ? recent : (a, b) => a.id.localeCompare(b.id));
         return {
           items: items.slice(0, i.limit).map((t) => {
-            const { snapshot, ...rest } = t;
+            const { snapshot, stages: _stages, ...rest } = t;
             return {
               ...rest,
               kind: snapshot.kind,
@@ -905,6 +989,22 @@ export class Production {
               fail('PROVIDER_CONFLICT', '配置变化后需要重新准备任务。', 409);
             return t;
           });
+          const submitted = new Set<string>();
+          const existing = tasks.some((task) => task.snapshot.kind !== 'export')
+            ? this.tasks()
+            : [];
+          for (const [index, task] of tasks.entries()) {
+            if (task.snapshot.kind === 'export') continue;
+            const key = this.executionKey(task);
+            if (submitted.has(key)) fail('TASK_DUPLICATE', '本批包含相同输入，请保留一项。', 409);
+            submitted.add(key);
+            const prior = this.priorExecution(task, existing, key);
+            const repeatOf = i.tasks[index]!.repeatOf;
+            if (prior && (!prior.canRepeat || prior.id !== repeatOf))
+              fail('TASK_DUPLICATE', '已有同输入任务，请刷新并查看原任务后再决定。', 409);
+            if (!prior && repeatOf)
+              fail('TASK_DUPLICATE', '原任务状态已变化，请刷新任务后重新审阅。', 409);
+          }
           const authorizationId = randomUUID();
           this.store.saveDurable('authorization', authorizationId, {
             id: authorizationId,

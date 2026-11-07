@@ -153,17 +153,22 @@ test('空闲关机等待队列和本机回收，停机未知跨重启只查询�
     data: { title: '空闲关机夹具', tags: [], references: [], inputs: [], outputNodeId: '1' },
     graph: JSON.stringify({ '1': { class_type: 'SaveVideo', inputs: {} } }),
   });
-  const prepare = () =>
+  const secondPlan = await b.execute('node_create', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    content: { ...plan.content, title: '下一段' },
+  });
+  const prepare = (source: typeof plan) =>
     b.execute('comfy_prepare', {
       mutationId: uuid(),
       providerId: alias.id,
       canvasId: canvas.id,
-      plan: { id: plan.id, revision: plan.contentRevision },
+      plan: { id: source.id, revision: source.contentRevision },
       workflow: { id: workflow.id, revision: workflow.revision },
       values: [],
     });
-  const first = await prepare(),
-    second = await prepare();
+  const first = await prepare(plan),
+    second = await prepare(secondPlan);
   assert.equal((await tick(0)).status, 'busy');
   queuePending = 0;
   assert.equal((await tick(30)).status, 'idle');

@@ -302,7 +302,7 @@ test('未知提交占用容量、跨重启不重发；重试须先对账；凭�
     providerId: provider.id,
     canvasId: canvas.id,
     plan: { id: plan.id, revision: 1 },
-    parameters,
+    parameters: { ...parameters, duration: 7 },
     references: [],
   });
   await b.execute('task_submit', submit(second));
@@ -646,7 +646,7 @@ test('批量并发同时计入远端执行与正在准备提交的任务，不�
         providerId: provider.id,
         canvasId: canvas.id,
         plan: { id: plan.id, revision: 1 },
-        parameters,
+        parameters: { ...parameters, duration: parameters.duration + i },
         references: [],
       }),
     );
