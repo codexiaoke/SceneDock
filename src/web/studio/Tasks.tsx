@@ -104,7 +104,7 @@ export function HostedInputs({
         <span>方案版本 {s.plan.revision}</span>
       </div>
       <h4>本次实际提示</h4>
-      <pre>{s.prompt}</pre>
+      <p>{s.prompt}</p>
       <div className="frozen-references">
         {s.references.map((ref, index) => (
           <figure key={ref.asset.id}>
