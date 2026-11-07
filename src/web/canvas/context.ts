@@ -6,10 +6,14 @@ import type {
   NodeRecord,
   SnapshotRecord,
 } from '../../contracts/workspace.js';
+import type { TaskBrief } from '../studio/state.js';
 
 export interface CanvasActions {
   snapshot: SnapshotRecord;
   media: Map<string, MediaRecord>;
+  activePlanTasks: ReadonlyMap<string, TaskBrief>;
+  latestPlanCandidates: ReadonlyMap<string, NodeRecord>;
+  openTask: (id: string) => void;
   save: (node: NodeRecord, content: NodeData, revision: number) => Promise<NodeRecord>;
   dirty: (id: string, value: boolean) => void;
   fork: (node: NodeRecord) => Promise<void>;

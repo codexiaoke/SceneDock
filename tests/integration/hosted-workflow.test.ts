@@ -371,6 +371,12 @@ test('H3重启后只查询已提交任务；回收重试不重发，旧方案和
     expectedContentRevision: node.contentRevision,
     content: { kind: 'plan', prompt: '新的草稿，不应覆盖旧任务' },
   });
+  const moved = { x: 2400, y: 900 };
+  await f.current.backend.execute('layout_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodes: [{ nodeId: node.id, expectedLayoutRevision: node.layoutRevision, position: moved }],
+  });
   await f.current.production.tick();
   assert.equal(f.current.production.task(task.id).state, 'collecting');
   assert.equal(calls, 1);
@@ -389,6 +395,8 @@ test('H3重启后只查询已提交任务；回收重试不重发，旧方案和
   assert.ok(done.candidateId);
   const candidate = f.current.workspace.store.node(done.candidateId!);
   assert.equal(candidate?.source?.revision, node.contentRevision);
+  assert.equal(candidate?.position.y, moved.y);
+  assert.ok(candidate!.position.x > moved.x);
   assert.equal(f.current.workspace.store.adoptions(canvas.id).length, 0);
 });
 

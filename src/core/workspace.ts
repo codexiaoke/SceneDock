@@ -26,16 +26,18 @@ export class Workspace {
       note: [280, 180],
       asset: [300, 340],
       plan: [398, 450],
-      candidate: [390, 320],
+      candidate: [390, 402],
     } as const;
     const [width, height] = sizes[content.kind];
     const nodes = this.store.nodes(canvasId);
+    const besidePlan = content.kind === 'candidate' && preferred !== undefined;
     const position = {
       ...(preferred ?? {
         x: content.kind === 'plan' ? 470 : content.kind === 'candidate' ? 990 : 80,
         y: 145,
       }),
     };
+    if (besidePlan) position.x = Math.min(position.x + sizes.plan[0] + 62, 99000);
     for (let attempt = 0; attempt <= 500; attempt++) {
       if (position.y > 99000) {
         position.y = 145;
@@ -51,7 +53,8 @@ export class Workspace {
         );
       });
       if (!overlaps) return position;
-      position.y += height + 70;
+      if (besidePlan && position.x + width + 70 <= 99000) position.x += width + 70;
+      else position.y += height + 70;
     }
     throw new DomainError('LAYOUT_LIMIT', '无法为新节点找到空位，请先整理画布。');
   }
@@ -326,7 +329,7 @@ export class Workspace {
           id,
           canvasId: i.canvasId,
           content: i.content,
-          position: i.position ?? this.freePosition(i.canvasId, i.content),
+          position: i.position ?? this.freePosition(i.canvasId, i.content, origin?.position),
           contentRevision: 1,
           layoutRevision: 1,
           source: origin ? { nodeId: origin.id, revision: origin.contentRevision } : null,

@@ -1322,6 +1322,49 @@ input[type='checkbox'] {
 .task-badge.cancelled {
   color: #909988;
 }
+.task-progress {
+  height: 5px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #394131;
+}
+.task-progress > span {
+  display: block;
+  width: 34%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.task-progress[data-status='moving'] > span {
+  animation: task-progress-sweep 1.65s ease-in-out infinite;
+}
+.task-progress[data-status='complete'] > span {
+  width: 100%;
+}
+.task-progress[data-status='paused'] > span {
+  width: 100%;
+  background: repeating-linear-gradient(120deg, #9d884d 0 5px, transparent 5px 11px);
+}
+.task-detail > .task-progress {
+  margin: 12px 0;
+}
+.task-result {
+  margin-bottom: 16px;
+}
+@keyframes task-progress-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-progress[data-status='moving'] > span {
+    animation: none;
+  }
+}
 .parameter-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1441,7 +1484,7 @@ input[type='checkbox'] {
   background: #cadf8a13;
   color: #b5c994;
 }
-.task-row button > div {
+.task-row > button > div:not(.task-progress) {
   flex: 1;
   display: flex;
   flex-direction: column;

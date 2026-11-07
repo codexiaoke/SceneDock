@@ -3,7 +3,8 @@ import { Select, SelectOption } from '../components/Select.js';
 import { PromptEditor, type PromptEditorHandle } from '../components/PromptEditor.js';
 import { MODEL_SPECS, generationDefaults } from '../../contracts/generation.js';
 import { H3Controls } from '../components/H3Controls.js';
-import { api, useResource } from '../studio/state.js';
+import { TaskProgress } from '../components/TaskProgress.js';
+import { api, taskLabels, useResource } from '../studio/state.js';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import {
@@ -129,6 +130,8 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
     draft = useDraft(node, deleted),
     content = draft.state.content;
   const [preparing, setPreparing] = useState(false);
+  const task = actions.activePlanTasks.get(node.id);
+  const candidate = actions.latestPlanCandidates.get(node.id);
   const promptEditor = useRef<PromptEditorHandle>(null);
   const media =
     content.kind === 'asset' || content.kind === 'candidate'
@@ -532,6 +535,33 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                     ))}
                   </Select>
                 </label>
+              </div>
+            )}
+            {(task || candidate) && (
+              <div className="plan-task nodrag">
+                <div>
+                  {task ? (
+                    <>
+                      <span>
+                        {taskLabels[task.state]}
+                        {task.failure ? ' · 需要处理' : ''}
+                      </span>
+                      <button className="text-button" onClick={() => actions.openTask(task.id)}>
+                        查看任务
+                      </button>
+                    </>
+                  ) : (
+                    candidate && (
+                      <>
+                        <span>已有视频候选</span>
+                        <button className="text-button" onClick={() => actions.review(candidate)}>
+                          查看最新候选
+                        </button>
+                      </>
+                    )
+                  )}
+                </div>
+                {task && <TaskProgress task={task} />}
               </div>
             )}
             <div className="plan-footer nodrag">

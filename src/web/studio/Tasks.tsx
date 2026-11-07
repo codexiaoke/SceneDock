@@ -1,6 +1,7 @@
 import { Checkbox, Form } from '../components/Inputs.js';
 import { Disclosure, DisclosureTitle } from '../components/Disclosure.js';
 import { VideoPlayer, AudioPlayer } from '../components/MediaPlayer.js';
+import { TaskProgress } from '../components/TaskProgress.js';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -157,6 +158,7 @@ export function TaskDetails({
       </>
     );
   const s = task.snapshot,
+    candidateId = task.candidateId,
     provider =
       s.kind === 'export' ? undefined : providers.value?.find((p) => p.id === s.providerId),
     needsCredential =
@@ -199,6 +201,23 @@ export function TaskDetails({
         </div>
         <TaskBadge state={task.state} />
       </div>
+      <TaskProgress task={task} paused={provider?.enabled === false} />
+      {task.outputMediaId && (
+        <section className="task-result" aria-label={s.kind === 'export' ? '导出结果' : '生成结果'}>
+          <VideoPlayer
+            className="task-video"
+            src={`/media/${task.outputMediaId}`}
+            preload="metadata"
+          />
+          {candidateId && onCandidate && (
+            <button className="primary" onClick={() => onCandidate(candidateId)}>
+              <Check size={15} />
+              查看画布候选
+            </button>
+          )}
+          {task.artifactId && <Delivery id={task.artifactId} />}
+        </section>
+      )}
       {provider && <p className="studio-help">生成渠道：{provider.title}</p>}
       {provider && !provider.enabled && activeStates.has(task.state) && (
         <p className="studio-help warning">
@@ -293,20 +312,6 @@ export function TaskDetails({
             <span>{s.sequence.data.fps} 帧/秒</span>
           </div>
         </>
-      )}
-      {task.outputMediaId && (
-        <VideoPlayer
-          className="task-video"
-          src={`/media/${task.outputMediaId}`}
-          preload="metadata"
-        />
-      )}
-      {task.artifactId && <Delivery id={task.artifactId} />}
-      {task.candidateId && onCandidate && (
-        <button className="primary" onClick={() => onCandidate(task.candidateId!)}>
-          <Check size={15} />
-          查看候选与审片
-        </button>
       )}
       <div className="task-actions">
         {task.state === 'prepared' && (
@@ -590,6 +595,7 @@ export function Tasks({
                 })}
                 {t.failure ? ' · 需要处理' : ''}
               </span>
+              <TaskProgress task={t} />
             </div>
             <TaskBadge state={t.state} />
           </button>

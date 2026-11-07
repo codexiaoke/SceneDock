@@ -80,6 +80,7 @@ import {
   useRecord,
   activeStates,
   errorText,
+  type TaskBrief,
 } from './studio/state.js';
 import { Home } from './studio/Home.js';
 import { ResourceLibrary, PresetPicker } from './studio/Resources.js';
@@ -148,6 +149,27 @@ export function App() {
   const { notify: toast, epoch, online, refresh } = useStudio();
   const projects = useRecords('project', null),
     tasks = useTasks('active');
+  const activePlanTasks = useMemo(() => {
+    const result = new Map<string, TaskBrief>();
+    for (const task of tasks.items) {
+      if (
+        task.canvasId === snapshot?.canvas.id &&
+        activeStates.has(task.state) &&
+        !result.has(task.source.id)
+      )
+        result.set(task.source.id, task);
+    }
+    return result;
+  }, [tasks.items, snapshot?.canvas.id]);
+  const latestPlanCandidates = useMemo(() => {
+    const result = new Map<string, NodeRecord>();
+    for (const node of snapshot?.nodes ?? []) {
+      if (node.content.kind !== 'candidate') continue;
+      const old = result.get(node.content.planNodeId);
+      if (!old || node.createdAt > old.createdAt) result.set(node.content.planNodeId, node);
+    }
+    return result;
+  }, [snapshot?.nodes]);
   useEffect(() => {
     if (projects.more && !projects.loading && !projects.error) projects.loadMore();
   }, [projects.more, projects.items.length, projects.loading]);
@@ -756,6 +778,9 @@ export function App() {
   const actions: CanvasActions | undefined = snapshot && {
     snapshot,
     media: new Map(snapshot.media.map((m) => [m.id, m])),
+    activePlanTasks,
+    latestPlanCandidates,
+    openTask: (id) => openPanel({ kind: 'tasks', id }),
     toast,
     adopt,
     produce: (node) => openPanel({ kind: 'production', id: node.id }),

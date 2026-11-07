@@ -611,6 +611,29 @@ a {
 .plan-body {
   padding: 0 17px;
 }
+.plan-task {
+  margin-top: 8px;
+  padding: 6px 9px;
+  border: 1px solid #45513a;
+  border-radius: 6px;
+  background: #21271e;
+  font-size: 11px;
+  color: #c6d4ae;
+}
+.plan-task > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-task .text-button {
+  padding: 0;
+  font-size: inherit;
+  color: var(--accent);
+}
+.plan-task .task-progress {
+  margin-top: 5px;
+}
 .prompt-editor {
   display: block;
   width: 100%;
