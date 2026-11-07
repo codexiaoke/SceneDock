@@ -8,6 +8,7 @@ import { AUTODL_COMFY } from '../../contracts/generation.js';
 import { Modal } from '../components/Modal.js';
 import { api, uuid, useProviders, useAction, useStudio, type ProviderRecord } from './state.js';
 import { Field, ErrorMessage, Empty, FormDialog } from './ui.js';
+import { CloudIdleSettings } from './CloudIdleSettings.js';
 
 const instanceTitle = '自有 ComfyUI';
 const localComfyUrl = 'http://127.0.0.1:8188';
@@ -412,6 +413,14 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 添加渠道
               </button>
             </div>
+          )}
+          {editing && record?.kind === 'comfy' && (
+            <CloudIdleSettings
+              key={record.id}
+              provider={record}
+              disabled={dirty || conflict || action.busy}
+              saveCredential={(value) => credential('autodl-cloud', value)}
+            />
           )}
         </section>
       </div>

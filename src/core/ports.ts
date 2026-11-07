@@ -188,5 +188,6 @@ export interface CloudClient {
     maxPage: number;
     instances: { id: string; name: string; status: string; region: string }[];
   }>;
-  power(token: string, id: string, action: 'start' | 'stop'): Promise<void>;
+  status(token: string, id: string, signal?: AbortSignal): Promise<string>;
+  power(token: string, id: string, action: 'start' | 'stop', signal?: AbortSignal): Promise<void>;
 }

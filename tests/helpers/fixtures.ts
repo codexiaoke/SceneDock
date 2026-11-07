@@ -5,10 +5,11 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../../src/server/http/app.js';
 import type { ProviderClient } from '../../src/adapters/providers/client.js';
+import type { CloudClient } from '../../src/core/ports.js';
 import { AUTODL } from '../../src/adapters/providers/client.js';
 import type { TaskRecord } from '../../src/contracts/production.js';
 export const uuid = randomUUID;
-export async function setup(t: TestContext, client?: ProviderClient) {
+export async function setup(t: TestContext, client?: ProviderClient, cloud?: CloudClient) {
   const home = await mkdtemp(join(tmpdir(), 'scenedock-studio-'));
   let current = await createApp({
     home,
@@ -17,6 +18,7 @@ export async function setup(t: TestContext, client?: ProviderClient) {
     builtinRoot: false,
     startWorkers: false,
     providerClient: client,
+    cloudClient: cloud,
   });
   t.after(async () => {
     await current.app.close();
@@ -36,13 +38,14 @@ export async function setup(t: TestContext, client?: ProviderClient) {
         builtinRoot: false,
         startWorkers: false,
         providerClient: client,
+        cloudClient: cloud,
       });
     },
   };
 }
 const common = { tags: [], references: [] };
-export async function projectFixture(t: TestContext, client?: ProviderClient) {
-  const f = await setup(t, client),
+export async function projectFixture(t: TestContext, client?: ProviderClient, cloud?: CloudClient) {
+  const f = await setup(t, client, cloud),
     b = f.current.backend,
     canvas = await b.execute('canvas_create', { mutationId: uuid(), title: '自由试验' }),
     project = await b.execute('project_save', {

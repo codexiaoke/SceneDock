@@ -607,12 +607,17 @@ export async function secureDownload(
 }
 
 export class AutoDLCloud implements CloudClient {
-  private async call(token: string, path: string, body: unknown) {
-    const result = await json(`https://www.autodl.art/api/v1/adl_dev/dev/instance/pro/${path}`, {
-      method: 'POST',
-      headers: { Authorization: token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+  private async call(token: string, path: string, body?: unknown, signal?: AbortSignal) {
+    const result = await json(
+      `https://www.autodl.art/api/v1/adl_dev/dev/instance/pro/${path}`,
+      {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { Authorization: token, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      },
+      15000,
+    );
     if (!result.response.ok) fail('CLOUD_REQUEST_FAILED', '云机服务未接受请求。');
     const value = z.object({ code: z.string(), data: z.unknown() }).parse(result.body);
     if (value.code !== 'Success') fail('CLOUD_REQUEST_FAILED', '云机请求未成功。');
@@ -643,10 +648,20 @@ export class AutoDLCloud implements CloudClient {
       })),
     };
   }
-  async power(token: string, id: string, action: 'start' | 'stop') {
-    await this.call(token, action === 'start' ? 'power_on' : 'power_off', {
-      instance_uuid: id,
-      ...(action === 'start' ? { payload: 'gpu' } : {}),
-    });
+  async status(token: string, id: string, signal?: AbortSignal) {
+    const path = `status?${new URLSearchParams({ instance_uuid: id })}`;
+    return z
+      .string()
+      .min(1)
+      .max(100)
+      .parse(await this.call(token, path, undefined, signal));
+  }
+  async power(token: string, id: string, action: 'start' | 'stop', signal?: AbortSignal) {
+    await this.call(
+      token,
+      action === 'start' ? 'power_on' : 'power_off',
+      { instance_uuid: id, ...(action === 'start' ? { payload: 'gpu' } : {}) },
+      signal,
+    );
   }
 }

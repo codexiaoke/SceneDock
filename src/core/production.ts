@@ -1,4 +1,5 @@
 import { renderPreset } from '../contracts/preset.js';
+import { CloudControl } from './cloud-control.js';
 import {
   resolveWorkflowValues,
   validateWorkflowGraph,
@@ -52,13 +53,18 @@ export class Production {
   private busy = new Set<string>();
   private flight = new Set<Promise<void>>();
   private activeMutations = new Map<string, { digest: string; promise: Promise<unknown> }>();
+  private readonly cloudControl: CloudControl;
   constructor(
     readonly studio: Studio,
     readonly engine: MediaEnginePort,
     readonly credentials: CredentialStore,
     readonly client: ProviderClient,
-    readonly cloudClient: CloudClient,
-  ) {}
+    cloudClient: CloudClient,
+  ) {
+    this.cloudControl = new CloudControl(this.store, credentials, cloudClient, client, () =>
+      this.tasks(),
+    );
+  }
   get store() {
     return this.studio.store;
   }
@@ -133,6 +139,7 @@ export class Production {
     if (current.revision !== task.revision) fail('TASK_CONFLICT', '任务状态已变化。', 409);
     const next = Task.parse({ ...task, ...patch, revision: task.revision + 1, updatedAt: now() });
     this.store.saveDurable('task', next.id, next);
+    this.cloudControl.noteTask(next, task.state);
     return next;
   }
   private checkDraft(snapshot: TaskRecord['snapshot']) {
@@ -408,6 +415,7 @@ export class Production {
     if (value !== null && (!value.trim() || value.length > 4000 || /[\r\n]/.test(value)))
       fail('CREDENTIAL_FORMAT', '凭证格式无效。');
     await this.credentials.set(id, value);
+    this.cloudControl.noteConnection(id);
     if (id !== 'autodl-cloud') {
       const p = this.provider(id);
       this.store.saveDurable('provider', id, {
@@ -690,6 +698,11 @@ export class Production {
         });
         return this.commit(name, i, () => {
           this.store.saveDurable('provider', p.id, p);
+          if (
+            old &&
+            (old.baseUrl !== p.baseUrl || old.kind !== p.kind || old.enabled !== p.enabled)
+          )
+            this.cloudControl.noteConnection(p.id);
           return p;
         });
       }
@@ -1065,30 +1078,19 @@ export class Production {
       }
       case 'cloud_list': {
         const i = productionInputs.cloud_list.parse(raw);
-        return this.cloudClient.list(await this.cloudToken(), i.page);
+        return this.cloudControl.list(i.page);
       }
-      case 'cloud_power': {
-        const i = productionInputs.cloud_power.parse(raw);
-        // 外部动作的请求先落库。断线后同幂等键不重发电源请求。
-        const receipt = this.store.durable<{ state: string }>('cloud-action', i.mutationId);
-        if (receipt)
-          fail('CLOUD_ACTION_UNKNOWN', '电源请求已有提交记录，请先查询云机状态，不自动重发。', 409);
-        this.store.saveDurable('cloud-action', i.mutationId, {
-          state: 'submitting',
-          instanceId: i.instanceId,
-          action: i.action,
-          at: now(),
-        });
-        await this.cloudClient.power(await this.cloudToken(), i.instanceId, i.action);
-        this.store.saveDurable('cloud-action', i.mutationId, { state: 'accepted', at: now() });
-        return { accepted: true, status: 'requested' };
-      }
+      case 'cloud_power':
+        return this.cloudControl.power(productionInputs.cloud_power.parse(raw));
+      case 'cloud_idle_read':
+        return this.cloudControl.read();
+      case 'cloud_idle_save':
+        return this.cloudControl.save(productionInputs.cloud_idle_save.parse(raw));
+      case 'cloud_idle_resolve':
+        return this.cloudControl.resolve(
+          productionInputs.cloud_idle_resolve.parse(raw).expectedRevision,
+        );
     }
-  }
-  private async cloudToken() {
-    const token = (await this.credentials.read())['autodl-cloud'];
-    if (!token) fail('CREDENTIAL_REQUIRED', '请配置独立的 AutoDL 云机开发凭证。');
-    return token;
   }
   private check(task: TaskRecord, revision: number) {
     if (task.revision !== revision) fail('TASK_CONFLICT', '任务已更新。', 409);
@@ -1128,6 +1130,11 @@ export class Production {
   }
   async tick() {
     if (this.stopped) return;
+    const idle = this.cloudControl.tick(this.controller.signal);
+    if (idle) {
+      const work = idle.finally(() => this.flight.delete(work));
+      this.flight.add(work);
+    }
     const providers = this.store.durableList('provider').map((p) => Provider.parse(p));
     const tasks = this.tasks();
     for (const t of tasks) {
@@ -1184,6 +1191,11 @@ export class Production {
         c = await this.connection(snapshot.providerId);
       this.configure(t);
       if (t.state === 'queued') {
+        if (snapshot.kind === 'comfy' && this.cloudControl.blocksSubmission(snapshot.providerId)) {
+          if (t.failure !== 'COMFY_SHUTDOWN_PENDING')
+            this.save(t, { failure: 'COMFY_SHUTDOWN_PENDING' });
+          return;
+        }
         if (snapshot.kind === 'comfy' && this.client.checkComfy) {
           try {
             await this.client.checkComfy(c, [], this.controller.signal);
@@ -1228,7 +1240,8 @@ export class Production {
         if (
           ready.state !== 'queued' ||
           !ready.authorizationId ||
-          !this.provider(snapshot.providerId).enabled
+          !this.provider(snapshot.providerId).enabled ||
+          (snapshot.kind === 'comfy' && this.cloudControl.blocksSubmission(snapshot.providerId))
         )
           return;
         t = this.save(ready, { state: 'submitting', failure: null });

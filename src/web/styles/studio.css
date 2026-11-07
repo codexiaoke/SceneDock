@@ -997,6 +997,11 @@ input[type='checkbox'] {
 .connection-editor {
   min-width: 0;
 }
+.cloud-idle-settings {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
 .connection-check {
   display: grid;
   gap: 6px;

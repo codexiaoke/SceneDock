@@ -100,6 +100,10 @@ const descriptions: Partial<Record<Operation, string>> = {
   library_search: '按作品、类型、标签和文字检索正式记录，分页；指定目标后按需 record_read。',
   cloud_power:
     '明确请求指定云机开机或关机。先持久记录，未知响应不自动重发；操作会影响云机运行和费用。',
+  cloud_idle_read: '读取本机空闲关机策略、倒计时和待确认状态。回包不含凭证。',
+  cloud_idle_save:
+    '绑定已保存的自有 ComfyUI 渠道与 AutoDL 实例，并明确授权持续空闲后关机。policy=null 关闭策略。',
+  cloud_idle_resolve: '用户在控制台核对后解除待确认关机。运行中解除会关闭策略，停机则确认原请求。',
 };
 export const toolDescriptions: Partial<Record<Operation, string>> = Object.fromEntries(
   Object.keys(inputs)

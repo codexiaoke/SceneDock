@@ -47,6 +47,7 @@ export function createMcpServer(invoke: Invoke) {
             'recycle_remove',
             'canvas_delete',
             'cloud_power',
+            'cloud_idle_save',
           ].includes(name),
           idempotentHint: true,
           openWorldHint: [
@@ -54,6 +55,8 @@ export function createMcpServer(invoke: Invoke) {
             'task_reconcile',
             'cloud_list',
             'cloud_power',
+            'cloud_idle_save',
+            'cloud_idle_resolve',
             'provider_check',
             'comfy_check',
           ].includes(name),

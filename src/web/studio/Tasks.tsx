@@ -57,6 +57,7 @@ const failures: Record<string, string> = {
   COMFY_AUTH_REQUIRED: '实例拒绝连接，请检查 ComfyUI 连接凭证。',
   COMFY_QUEUE_INVALID: '当前地址没有返回 ComfyUI 队列，请检查 API 地址。',
   COMFY_UPLOAD_FAILED: '参考图未上传成功，任务还未发到 ComfyUI 队列。',
+  COMFY_SHUTDOWN_PENDING: '等待实例停机确认。任务留在本机队列。',
 };
 export function TaskBadge({ state }: { state: TaskRecord['state'] }) {
   return (

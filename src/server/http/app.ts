@@ -21,6 +21,7 @@ import { Production } from '../../core/production.js';
 import { Backend } from '../../core/backend.js';
 import { MediaEngine, type Artifact } from '../../adapters/media/engine.js';
 import type { ProviderClient } from '../../adapters/providers/client.js';
+import type { CloudClient } from '../../core/ports.js';
 import { ProjectArchive } from '../../adapters/media/archive.js';
 import { LocalCredentials } from '../../adapters/providers/credentials.js';
 import { NetworkProvider, AutoDLCloud } from '../../adapters/providers/client.js';
@@ -36,6 +37,7 @@ interface AppOptions {
   onShutdown?: () => void;
   startWorkers?: boolean;
   providerClient?: ProviderClient;
+  cloudClient?: CloudClient;
 }
 const contentTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -63,7 +65,7 @@ export async function createApp(options: AppOptions) {
       engine,
       new LocalCredentials(options.home),
       options.providerClient ?? new NetworkProvider(),
-      new AutoDLCloud(),
+      options.cloudClient ?? new AutoDLCloud(),
     ),
     archive = new ProjectArchive(store, studio, engine),
     backend = new Backend(studio, production, archive);

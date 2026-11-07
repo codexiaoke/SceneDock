@@ -201,6 +201,29 @@ export const TaskSummary = Task.omit({ snapshot: true })
   })
   .strict();
 const Mutation = { mutationId: Id };
+const CloudInstanceId = z.string().regex(/^pro-[a-zA-Z0-9_-]{1,100}$/);
+const IdleMinutes = z.number().int().min(1).max(120);
+export const CloudIdleSettings = z
+  .object({
+    revision: Revision,
+    hasCredential: z.boolean(),
+    policy: z
+      .object({ providerId: Id, instanceId: CloudInstanceId, idleMinutes: IdleMinutes })
+      .strict()
+      .nullable(),
+    status: z.enum([
+      'disabled',
+      'waiting',
+      'busy',
+      'idle',
+      'stopped',
+      'unavailable',
+      'stop-pending',
+    ]),
+    idleSince: z.string().datetime().nullable(),
+    stopRequestedAt: z.string().datetime().nullable(),
+  })
+  .strict();
 export const productionInputs = {
   generation_catalog: z.object({}).strict(),
   provider_list: z.object({}).strict(),
@@ -324,10 +347,22 @@ export const productionInputs = {
   cloud_power: z
     .object({
       ...Mutation,
-      instanceId: z.string().regex(/^pro-[a-zA-Z0-9_-]{1,100}$/),
+      instanceId: CloudInstanceId,
       action: z.enum(['start', 'stop']),
     })
     .strict(),
+  cloud_idle_read: z.object({}).strict(),
+  cloud_idle_save: z
+    .object({
+      ...Mutation,
+      expectedRevision: Revision,
+      policy: z
+        .object({ provider: Ref, instanceId: CloudInstanceId, idleMinutes: IdleMinutes })
+        .strict()
+        .nullable(),
+    })
+    .strict(),
+  cloud_idle_resolve: z.object({ ...Mutation, expectedRevision: Revision }).strict(),
 } as const;
 export const Inspection = z
   .object({
@@ -439,6 +474,9 @@ export const productionOutputs = {
     })
     .strict(),
   cloud_power: z.object({ accepted: z.boolean(), status: z.literal('requested') }).strict(),
+  cloud_idle_read: CloudIdleSettings,
+  cloud_idle_save: CloudIdleSettings,
+  cloud_idle_resolve: CloudIdleSettings,
 } as const;
 export type ProductionOperation = keyof typeof productionInputs;
 export type ProductionInput<K extends ProductionOperation> = z.input<(typeof productionInputs)[K]>;
