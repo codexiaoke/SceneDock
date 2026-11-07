@@ -105,6 +105,10 @@ export const ComfySnapshot = z
     familyId: Id,
     workflow: Ref,
     graphHash: z.string(),
+    sourcePrompt: z
+      .object({ input: z.string().min(1).max(120), text: z.string().max(20000) })
+      .strict()
+      .optional(),
     values: z.array(ComfyValue).max(30),
     references: z.array(Reference).max(30),
   })

@@ -156,7 +156,16 @@ export class Workspace {
         const g = content.generation;
         if (g.providerId && !this.store.providerRecord(g.providerId))
           throw new DomainError('PROVIDER_NOT_FOUND', '渠道不存在。');
-        if (g.workflow) requireRecord(g.workflow.id, g.workflow.revision, 'workflow');
+        const workflow =
+          g.workflow && requireRecord(g.workflow.id, g.workflow.revision, 'workflow');
+        if (
+          g.comfyPromptInput &&
+          (content.model !== 'h3' ||
+            workflow?.kind !== 'workflow' ||
+            !workflow.data.inputs.some((b) => b.name === g.comfyPromptInput && b.type === 'text') ||
+            g.comfyValues.some((v) => v.name === g.comfyPromptInput))
+        )
+          throw new DomainError('WORKFLOW_INPUT', '请为 H3 画布提示选择一个独立的原图文字端口。');
         for (const ref of g.hosted?.audioReferences ?? [])
           requireRecord(ref.id, ref.revision, 'audio');
         for (const v of g.comfyValues)

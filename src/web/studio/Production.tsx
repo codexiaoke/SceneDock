@@ -22,7 +22,6 @@ import {
   H3_DEFAULTS,
   generationDefaults,
 } from '../../contracts/generation.js';
-import { resolveH3Mentions } from '../../contracts/prompt.js';
 import type { Output } from '../../contracts/api.js';
 import { H3Controls } from '../components/H3Controls.js';
 import { AudioPlayer } from '../components/MediaPlayer.js';
@@ -352,31 +351,27 @@ function PlanEditor({
                 value={p.prompt}
                 onChange={(prompt) => change({ prompt })}
                 disabled={deleted || action.busy}
-                materials={
-                  provider?.kind === 'comfy'
-                    ? []
-                    : [
-                        ...references.map((ref, index) => {
-                          const asset = assets.value?.find((a) => a.id === ref.id);
-                          return {
-                            id: ref.id,
-                            index,
-                            title: asset?.data.title ?? `素材参考 ${index + 1}`,
-                            mediaId: asset?.data.mediaId,
-                          };
-                        }),
-                        ...(provider?.kind === 'autodl-comfy'
-                          ? hosted.audioReferences.map((ref, index) => ({
-                              id: ref.id,
-                              index,
-                              kind: 'audio' as const,
-                              title:
-                                audioRows.value?.find((r) => r.id === ref.id)?.data.title ??
-                                `音频参考 ${index + 1}`,
-                            }))
-                          : []),
-                      ]
-                }
+                materials={[
+                  ...references.map((ref, index) => {
+                    const asset = assets.value?.find((a) => a.id === ref.id);
+                    return {
+                      id: ref.id,
+                      index,
+                      title: asset?.data.title ?? `素材参考 ${index + 1}`,
+                      mediaId: asset?.data.mediaId,
+                    };
+                  }),
+                  ...(provider?.kind === 'autodl-comfy'
+                    ? hosted.audioReferences.map((ref, index) => ({
+                        id: ref.id,
+                        index,
+                        kind: 'audio' as const,
+                        title:
+                          audioRows.value?.find((r) => r.id === ref.id)?.data.title ??
+                          `音频参考 ${index + 1}`,
+                      }))
+                    : []),
+                ]}
               />
             </Field>
             <div className="section-title">
@@ -413,16 +408,14 @@ function PlanEditor({
                       </small>
                     </div>
                     <div className="reference-controls">
-                      {provider?.kind !== 'comfy' && (
-                        <button
-                          aria-label={`插入参考 ${i + 1}`}
-                          data-tooltip="插入提示词"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => promptEditor.current?.insert(ref.id)}
-                        >
-                          <Plus size={13} />
-                        </button>
-                      )}
+                      <button
+                        aria-label={`插入参考 ${i + 1}`}
+                        data-tooltip="插入提示词"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => promptEditor.current?.insert(ref.id)}
+                      >
+                        <Plus size={13} />
+                      </button>
                       <button
                         aria-label={`上移参考 ${i + 1}`}
                         disabled={provider?.kind === 'comfy' || i === 0}
@@ -491,6 +484,7 @@ function PlanEditor({
                         providerId: next.id,
                         workflow: null,
                         comfyValues: [],
+                        comfyPromptInput: undefined,
                         modelId: null,
                         hosted: {
                           ...hosted,
@@ -501,7 +495,9 @@ function PlanEditor({
                   else
                     configure({
                       providerId: e.target.value || null,
-                      ...(next?.kind !== 'comfy' ? { workflow: null, comfyValues: [] } : {}),
+                      ...(next?.kind !== 'comfy'
+                        ? { workflow: null, comfyValues: [], comfyPromptInput: undefined }
+                        : {}),
                     });
                 }}
               >
@@ -606,6 +602,7 @@ function PlanEditor({
                       configure({
                         workflow: w ? { id: w.id, revision: w.revision } : null,
                         comfyValues: [],
+                        comfyPromptInput: undefined,
                       });
                     }}
                   >
@@ -686,6 +683,7 @@ function PlanEditor({
                 )}
                 {workflow?.data.inputs.map((input) => {
                   const value = generation.comfyValues.find((v) => v.name === input.name);
+                  const linked = generation.comfyPromptInput === input.name;
                   const update = (v: pGeneration['comfyValues'][number]) => {
                     const values = generation.comfyValues.filter((x) => x.name !== input.name);
                     values.push(v);
@@ -715,15 +713,11 @@ function PlanEditor({
                               : '选择独立图片'}
                           </button>
                           {input.optional &&
-                            (value ? (
+                            (value?.type === 'image' ? (
                               <button
                                 className="text-button"
                                 onClick={() =>
-                                  configure({
-                                    comfyValues: generation.comfyValues.filter(
-                                      (v) => v.name !== input.name,
-                                    ),
-                                  })
+                                  change(withoutLibraryReference(p, value.asset.id, snapshot.nodes))
                                 }
                               >
                                 清空参考
@@ -750,6 +744,16 @@ function PlanEditor({
                                 })
                           }
                         />
+                      ) : linked ? (
+                        <div className="form-actions">
+                          <span className="subtle">使用画布提示，准备时按已选图片编号</span>
+                          <button
+                            className="text-button"
+                            onClick={() => configure({ comfyPromptInput: undefined })}
+                          >
+                            改为手动输入
+                          </button>
+                        </div>
                       ) : (
                         <>
                           <textarea
@@ -759,20 +763,19 @@ function PlanEditor({
                               update({ name: input.name, type: 'text', value: e.target.value })
                             }
                           />
-                          {p.model === 'h3' && p.prompt.trim() && (
+                          {p.model === 'h3' && !generation.comfyPromptInput && (
                             <button
                               className="text-button"
                               onClick={() =>
-                                void action.run(async () =>
-                                  update({
-                                    name: input.name,
-                                    type: 'text',
-                                    value: resolveH3Mentions(p.prompt, references, []),
-                                  }),
-                                )
+                                configure({
+                                  comfyPromptInput: input.name,
+                                  comfyValues: generation.comfyValues.filter(
+                                    (v) => v.name !== input.name,
+                                  ),
+                                })
                               }
                             >
-                              填入 H3 提示
+                              关联画布提示
                             </button>
                           )}
                         </>
@@ -1004,7 +1007,11 @@ function PlanEditor({
           projectId={projectId}
           onClose={() => setWorkflowImport(false)}
           onSaved={(w) =>
-            configure({ workflow: { id: w.id, revision: w.revision }, comfyValues: [] })
+            configure({
+              workflow: { id: w.id, revision: w.revision },
+              comfyValues: [],
+              comfyPromptInput: undefined,
+            })
           }
         />
       )}

@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createServer as tcpServer, createConnection } from 'node:net';
 import { executionWorkflowGraph, validateWorkflowGraph } from '../../src/core/workflow.js';
+import { generationDefaults } from '../../src/contracts/generation.js';
 import {
   NetworkProvider,
   SubmitError,
@@ -181,7 +182,7 @@ test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指�
       },
       graph: JSON.stringify(graph),
     }),
-    task = await b.execute('comfy_prepare', {
+    manual = await b.execute('comfy_prepare', {
       mutationId: uuid(),
       providerId: provider.id,
       canvasId: canvas.id,
@@ -190,6 +191,54 @@ test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指�
       values: [{ name: '提示', type: 'text', value: '明确的新文本' }],
     }),
     connection = { kind: 'comfy' as const, baseUrl: provider.baseUrl, token: null };
+  const prompt = '画布提示随方案保存，空参考可以跳过。';
+  const workflowRef = { id: workflow.id, revision: 1 };
+  const linked = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: plan.id,
+    expectedContentRevision: 1,
+    content: {
+      kind: 'plan',
+      model: 'h3',
+      prompt,
+      generation: {
+        ...generationDefaults('h3', provider.id),
+        workflow: workflowRef,
+        comfyPromptInput: '提示',
+      },
+    },
+  });
+  const prepareInput = {
+    providerId: provider.id,
+    canvasId: canvas.id,
+    plan: { id: linked.id, revision: linked.contentRevision },
+    workflow: workflowRef,
+  };
+  await assert.rejects(
+    b.execute('comfy_prepare', {
+      ...prepareInput,
+      mutationId: uuid(),
+      values: [{ name: '提示', type: 'text', value: '覆盖画布提示' }],
+    }),
+    { code: 'WORKFLOW_INPUT' },
+  );
+  const task = await b.execute('comfy_prepare', {
+    ...prepareInput,
+    mutationId: uuid(),
+    values: [],
+  });
+  assert.equal(manual.snapshot.kind, 'comfy');
+  assert.deepEqual(manual.snapshot.values, [{ name: '提示', type: 'text', value: '明确的新文本' }]);
+  assert.equal(task.snapshot.kind, 'comfy');
+  assert.deepEqual(task.snapshot.sourcePrompt, { input: '提示', text: prompt });
+  await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: linked.id,
+    expectedContentRevision: linked.contentRevision,
+    content: { kind: 'plan', prompt: '较新的画布提示' },
+  });
   await b.execute('task_submit', {
     mutationId: uuid(),
     tasks: [{ id: task.id, revision: task.revision, snapshotHash: task.snapshotHash }],
@@ -227,7 +276,7 @@ test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指�
   assert.equal(submits.length, 1);
   assert.deepEqual(graph, original);
   const submitted = submits[0]!.body as { prompt: typeof graph };
-  assert.equal(submitted.prompt['1'].inputs.text, '明确的新文本');
+  assert.equal(submitted.prompt['1'].inputs.text, prompt);
   assert.deepEqual(submitted.prompt['2'], original['2']);
   assert.deepEqual(submitted.prompt['3'], original['3']);
   assert.equal(submitted.prompt['4'], undefined);

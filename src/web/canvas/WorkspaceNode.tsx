@@ -345,7 +345,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
               aria-label="生成提示词"
               value={content.prompt}
               disabled={deleted}
-              materials={generation?.workflow ? [] : promptMaterials}
+              materials={promptMaterials}
               onChange={(prompt) => draft.change({ ...content, prompt })}
               onBlur={() => void draft.save()}
               attachments={
@@ -360,11 +360,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
                       <span className="reference-chip" key={id}>
                         <button
                           className="reference-insert"
-                          disabled={
-                            !!generation?.workflow ||
-                            ref.content.kind !== 'asset' ||
-                            !ref.content.libraryAsset
-                          }
+                          disabled={ref.content.kind !== 'asset' || !ref.content.libraryAsset}
                           aria-label={`插入素材${ref.content.title}`}
                           data-tooltip="插入提示词"
                           onMouseDown={(e) => e.preventDefault()}
@@ -442,7 +438,9 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
               }
             />
             {generation?.workflow ? (
-              <div className="plan-task">自有 ComfyUI 工作流</div>
+              <div className="plan-task">
+                自有 ComfyUI 工作流{generation.comfyPromptInput ? ' · 使用画布提示' : ''}
+              </div>
             ) : content.model === 'h3' ? (
               <H3Controls compact plan={content} onChange={editPlan} disabled={deleted} />
             ) : (

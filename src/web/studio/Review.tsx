@@ -149,7 +149,9 @@ function CandidateReview({
           : s.prompt
         : s?.kind === 'hosted'
           ? s.sourcePrompt
-          : current.content.prompt;
+          : s?.kind === 'comfy'
+            ? (s.sourcePrompt?.text ?? current.content.prompt)
+            : current.content.prompt;
     let fork = await api.call('plan_fork', {
       mutationId: uuid(),
       canvasId: node.canvasId,
@@ -222,6 +224,7 @@ function CandidateReview({
         expectedContentRevision: fork.contentRevision,
         content: {
           kind: 'plan',
+          ...(s.sourcePrompt ? { model: 'h3' as const } : {}),
           libraryReferences: s.values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
           generation: {
             providerId: s.providerId,
@@ -231,7 +234,8 @@ function CandidateReview({
             watermark: false,
             tempo: 'as-written',
             workflow: s.workflow,
-            comfyValues: s.values,
+            comfyValues: s.values.filter((v) => v.name !== s.sourcePrompt?.input),
+            comfyPromptInput: s.sourcePrompt?.input,
           },
         },
       });

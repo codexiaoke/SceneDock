@@ -94,6 +94,7 @@ export const GenerationDraft = z
     tempo: z.enum(['1.5x', 'as-written']),
     workflow: Ref.nullable(),
     comfyValues: z.array(ComfyValue).max(30),
+    comfyPromptInput: z.string().min(1).max(120).optional(),
     hosted: H3Draft.optional(),
   })
   .strict();

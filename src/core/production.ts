@@ -1,5 +1,10 @@
 import { renderPreset } from '../contracts/preset.js';
-import { validateWorkflowGraph, validateWorkflowValues } from './workflow.js';
+import {
+  resolveWorkflowValues,
+  validateWorkflowGraph,
+  validateWorkflowValues,
+  workflowPromptSource,
+} from './workflow.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -171,11 +176,15 @@ export class Production {
           })
       )
         fail('PLAN_PARAMETER_CONFLICT', 'H3 参数或音频与保存方案不一致，请先保存修改。', 409);
-    } else if (
-      hash(g.workflow) !== hash(snapshot.workflow) ||
-      hash(g.comfyValues) !== hash(snapshot.values)
-    )
-      fail('PLAN_PARAMETER_CONFLICT', '原图输入与保存方案不一致。', 409);
+    } else {
+      const sourcePrompt = workflowPromptSource(plan);
+      if (
+        hash(g.workflow) !== hash(snapshot.workflow) ||
+        hash(sourcePrompt ?? null) !== hash(snapshot.sourcePrompt ?? null) ||
+        hash(resolveWorkflowValues(g.comfyValues, sourcePrompt)) !== hash(snapshot.values)
+      )
+        fail('PLAN_PARAMETER_CONFLICT', '原图输入与保存方案不一致。', 409);
+    }
   }
   private create(snapshot: TaskRecord['snapshot']) {
     snapshot = Snapshot.parse(snapshot);
@@ -776,8 +785,11 @@ export class Production {
           .records()
           .find((r) => !r.deleted && r.kind === 'project' && r.data.canvasIds.includes(i.canvasId));
         this.studio.require(workflow.id, owner?.id ?? null, 'workflow', workflow.revision);
-        validateWorkflowValues(workflow.data.inputs, i.values);
-        const refs = i.values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
+        const sourcePrompt =
+          plan.content.kind === 'plan' ? workflowPromptSource(plan.content) : undefined;
+        const values = resolveWorkflowValues(i.values, sourcePrompt);
+        validateWorkflowValues(workflow.data.inputs, values);
+        const refs = values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
           references = await this.references(refs, i.canvasId);
         if (references.some((r) => r.role === 'storyboard'))
           fail('STORYBOARD_MODEL', '故事板参考当前只接入 Seedance 2.5。');
@@ -792,7 +804,8 @@ export class Production {
             familyId: plan.familyId ?? plan.id,
             workflow: i.workflow,
             graphHash: workflow.data.graphHash,
-            values: i.values,
+            ...(sourcePrompt ? { sourcePrompt } : {}),
+            values,
             references,
           }),
         );

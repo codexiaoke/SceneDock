@@ -2,10 +2,37 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { WorkflowBinding, WorkflowData } from '../contracts/studio.js';
 import type { ComfyValue } from '../contracts/generation.js';
+import type { ComfySnapshot } from '../contracts/production.js';
+import type { PlanContent } from '../contracts/workspace.js';
 import { PromptReferenceError, resolveH3Mentions } from '../contracts/prompt.js';
 import { DomainError } from './errors.js';
 
 type Graph = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+
+export function workflowPromptSource(plan: z.infer<typeof PlanContent>) {
+  const input = plan.generation?.comfyPromptInput;
+  return input ? { input, text: plan.prompt } : undefined;
+}
+
+export function resolveWorkflowValues(
+  values: z.infer<typeof ComfyValue>[],
+  source: z.infer<typeof ComfySnapshot>['sourcePrompt'],
+): z.infer<typeof ComfyValue>[] {
+  if (!source) return values;
+  if (values.some((v) => v.name === source.input))
+    throw new DomainError('WORKFLOW_INPUT', '关联画布的提示端口不能同时填写独立文本。');
+  try {
+    const refs = values.flatMap((v) => (v.type === 'image' ? [v.asset] : []));
+    const value = resolveH3Mentions(source.text, refs, []);
+    if (!value.trim() || value.length > 20000)
+      throw new DomainError('WORKFLOW_INPUT', '关联的 H3 提示须为 1–20000 字符。');
+    return [...values, { name: source.input, type: 'text', value }];
+  } catch (error) {
+    if (error instanceof PromptReferenceError)
+      throw new DomainError('PROMPT_REFERENCE', error.message);
+    throw error;
+  }
+}
 
 function optionalImageLink(graph: Graph, binding: WorkflowBinding) {
   const loader = graph[binding.nodeId];

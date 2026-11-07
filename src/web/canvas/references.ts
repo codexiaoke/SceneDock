@@ -1,4 +1,5 @@
 import type { NodeData, NodeRecord } from '../../contracts/workspace.js';
+import { promptParts } from '../../contracts/prompt.js';
 
 type Plan = Extract<NodeData, { kind: 'plan' }>;
 
@@ -92,6 +93,19 @@ export function withNodeReference(plan: Plan, sourceId: string, nodes: NodeRecor
 export function withoutLibraryReference(plan: Plan, assetId: string, nodes: NodeRecord[]): Plan {
   return {
     ...plan,
+    ...(plan.generation?.comfyPromptInput
+      ? {
+          prompt: promptParts(plan.prompt)
+            .map((part) =>
+              part.kind === 'text'
+                ? part.text
+                : part.kind === 'asset' && part.id === assetId
+                  ? part.label
+                  : part.token,
+            )
+            .join(''),
+        }
+      : {}),
     referenceNodeIds: plan.referenceNodeIds.filter((id) => {
       const node = nodes.find((n) => n.id === id);
       return node?.content.kind !== 'asset' || node.content.libraryAsset?.id !== assetId;
