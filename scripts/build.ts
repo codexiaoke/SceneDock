@@ -25,6 +25,7 @@ await mkdir('dist/runtime', { recursive: true });
 for (const file of await readdir(mediaRuntime))
   if (!file.endsWith('.zip')) await cp(join(mediaRuntime, file), join('dist/runtime', file));
 
+await rm('dist/builtin', { recursive: true, force: true });
 await cp('assets/builtin', 'dist/builtin', { recursive: true });
 await rm('dist/skills', { recursive: true, force: true });
 await cp('skills', 'dist/skills', { recursive: true });
