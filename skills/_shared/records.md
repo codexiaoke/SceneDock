@@ -9,7 +9,7 @@
 | 剧本/图片提示/制作决定 | `document_save`：category=script / direction / decision 等，body, episodeId, sourceUrl；图片提示存 direction 文档，不伪造图片生成任务                                                             |
 | 身份→造型→图片候选     | `subject_save`：role, description, voice?；`look_save`：subjectId, description, scope；`asset_save`：mediaId, lookId, source, parentAssetId, videoReference。三个对象分别有版本                   |
 | 图片采用               | `asset_adoption_save`：lookId, assetId, locked；不是上传成功就采用                                                                                                                                |
-| 实际素材用在哪         | `binding_save` 保存 assetId / targetId / purpose；画布资产节点的 libraryAsset 为准确资产 Ref，计划 libraryReferences 为准确资产 Ref 数组                                                          |
+| 实际素材用在哪         | 画布资产节点的 libraryAsset 为准确资产 Ref，计划 libraryReferences 为准确资产 Ref 数组                                                                                                            |
 | 场次与镜头             | `scene_save`：episodeId, document, order, body, lookIds；`shot_save`：sceneId, order, action, dialogue, direction, camera, sound, plan, lookIds                                                   |
 | 同画布分场             | `group_save`：canvasId, nodeIds, color；`episode_canvas_create` 只用于确需新建的本集画布，不按场次重复建                                                                                          |
 | 生成草稿               | `node_create` 的 content.kind=plan；`node_update` 提交 kind=plan 的局部字段。`plan_fork` 保留来源，不生成                                                                                         |

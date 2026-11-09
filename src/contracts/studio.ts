@@ -153,9 +153,6 @@ export const ShotData = z
     lookIds: z.array(Id).max(50),
   })
   .strict();
-export const BindingData = z
-  .object({ ...Common, assetId: Id, targetId: Id, purpose: ShortText })
-  .strict();
 export const SeriesData = z.object({ ...Common, premise: ShortText }).strict();
 export const SeasonData = z
   .object({ ...Common, seriesId: Id, order: z.number().int().nonnegative(), arc: ShortText })
@@ -312,7 +309,6 @@ export const schemas = {
   audio: AudioData,
   scene: SceneData,
   shot: ShotData,
-  binding: BindingData,
   series: SeriesData,
   season: SeasonData,
   episode: EpisodeData,
@@ -351,7 +347,6 @@ export const records = {
   audio: record('audio'),
   scene: record('scene'),
   shot: record('shot'),
-  binding: record('binding'),
   series: record('series'),
   season: record('season'),
   episode: record('episode'),
@@ -375,7 +370,6 @@ export const RecordSchema = z.discriminatedUnion('kind', [
   records.audio,
   records.scene,
   records.shot,
-  records.binding,
   records.series,
   records.season,
   records.episode,
@@ -431,7 +425,6 @@ export const studioInputs = {
   audio_save: saveInput('audio'),
   scene_save: saveInput('scene'),
   shot_save: saveInput('shot'),
-  binding_save: saveInput('binding'),
   series_save: saveInput('series'),
   season_save: saveInput('season'),
   episode_save: saveInput('episode'),
@@ -603,7 +596,6 @@ export const studioOutputs = {
   audio_save: records.audio,
   scene_save: records.scene,
   shot_save: records.shot,
-  binding_save: records.binding,
   series_save: records.series,
   season_save: records.season,
   episode_save: records.episode,

@@ -44,7 +44,6 @@ export const operationTraits = {
   audio_save: { access: 'write' },
   scene_save: { access: 'write' },
   shot_save: { access: 'write' },
-  binding_save: { access: 'write' },
   series_save: { access: 'write' },
   season_save: { access: 'write' },
   episode_save: { access: 'write' },

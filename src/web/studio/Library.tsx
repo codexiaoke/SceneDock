@@ -470,9 +470,7 @@ export function RemoveRecord({ record, onClose }: { record: StudioRecord; onClos
                       ? !!r.data.sceneId && ids.has(r.data.sceneId)
                       : r.kind === 'character_state'
                         ? ids.has(r.data.episode.id)
-                        : r.kind === 'binding'
-                          ? ids.has(r.data.targetId)
-                          : false;
+                        : false;
             if (child && !ids.has(r.id)) {
               ids.add(r.id);
               changed = true;

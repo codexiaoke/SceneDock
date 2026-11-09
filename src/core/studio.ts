@@ -84,9 +84,6 @@ export class Studio {
         if (row.data.sceneId) result.push({ id: row.data.sceneId });
         result.push(...row.data.lookIds.map((id) => ({ id })));
         break;
-      case 'binding':
-        result.push({ id: row.data.assetId }, { id: row.data.targetId });
-        break;
       case 'season':
         result.push({ id: row.data.seriesId });
         break;
@@ -137,7 +134,7 @@ export class Studio {
         ? row.data.episodeId === relation.id
         : row.kind === 'character_state'
           ? row.data.episode.id === relation.id
-          : row.kind === 'binding' && row.data.targetId === relation.id;
+          : false;
     return false;
   }
   mediaIds(row: StudioRecord): string[] {
@@ -352,9 +349,6 @@ export class Studio {
             fail('PLAN_REQUIRED', '镜头须关联有效生成方案。');
           this.checkCanvas(p, n.canvasId);
         }
-        break;
-      case 'binding':
-        check(row.data.assetId, 'asset');
         break;
       case 'season':
         check(row.data.seriesId, 'series');

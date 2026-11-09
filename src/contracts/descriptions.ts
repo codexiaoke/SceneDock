@@ -44,7 +44,6 @@ export const descriptions: Record<Exclude<Operation, 'canvas_read'>, string> = {
   style_save: save('风格或方法预设') + ' 内置内容只能另存副本；收藏用 library_favorite_set。',
   scene_save: save('场次'),
   shot_save: save('镜头'),
-  binding_save: save('素材与目标的使用关系'),
   series_save: save('系列'),
   season_save: save('分季'),
   episode_save: save('分集'),

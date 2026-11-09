@@ -890,3 +890,18 @@ test('节点撤销历史先筛选再限量，缩放与平移不挤掉删除记�
     code: 'NOT_FOUND',
   });
 });
+
+test('数据库含已移除的 binding 记录时拒绝打开，不静默丢弃', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'scenedock-removed-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const path = join(home, 'scenedock.sqlite');
+  new SqliteStore(path).close();
+  const db = new DatabaseSync(path);
+  db.prepare('INSERT INTO studio_records(id, kind, record) VALUES (?, ?, ?)').run(
+    uuid(),
+    'binding',
+    '{}',
+  );
+  db.close();
+  assert.throws(() => new SqliteStore(path), /已移除的 binding 记录/);
+});

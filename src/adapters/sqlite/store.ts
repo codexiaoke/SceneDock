@@ -79,6 +79,18 @@ export class SqliteStore implements WorkspaceStore {
       );
     // v4 adds audio records and preset provenance; older apps must refuse the new data format.
     if (version < 4) this.transaction(() => this.db.exec('PRAGMA user_version=4;'));
+    // 已移除的资料类型；存在记录时停止打开，避免静默丢弃数据。
+    const removed = this.db
+      .prepare(
+        "SELECT kind FROM studio_records WHERE kind IN ('binding') UNION SELECT json_extract(record,'$.kind') FROM studio_versions WHERE json_extract(record,'$.kind') IN ('binding') LIMIT 1",
+      )
+      .get() as { kind: string } | undefined;
+    if (removed) {
+      this.db.close();
+      throw new Error(
+        `数据库含本版本已移除的 ${removed.kind} 记录。请先用之前版本导出或删除这些记录，再升级。`,
+      );
+    }
   }
   providerRecord(id: string) {
     const raw = this.durable('provider', id);
