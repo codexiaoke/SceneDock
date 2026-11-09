@@ -9,6 +9,7 @@ import { productionInputs, productionOutputs } from './production.js';
 import { libraryInputs, libraryOutputs } from './library.js';
 import { Id, Media } from './workspace.js';
 import { Ref } from './common.js';
+import { traits } from './operations.js';
 export const Artifact = z
   .object({
     id: Id,
@@ -113,7 +114,7 @@ const descriptions: Partial<Record<Operation, string>> = {
 };
 export const toolDescriptions: Partial<Record<Operation, string>> = Object.fromEntries(
   Object.keys(inputs)
-    .filter((n) => n !== 'canvas_read')
+    .filter((n) => traits(n as Operation).mcp !== false)
     .map((name) => [
       name,
       descriptions[name as Operation] ??

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { inputs, outputs, toolDescriptions } from '../../contracts/api.js';
 import type { Input, Operation, Output } from '../../contracts/api.js';
 import { DomainError } from '../../core/errors.js';
+import { traits } from '../../contracts/operations.js';
 
 export type Invoke = <K extends Operation>(
   name: K,
@@ -12,28 +13,7 @@ export type Invoke = <K extends Operation>(
 export function createMcpServer(invoke: Invoke) {
   const server = new McpServer({ name: 'scenedock', version: VERSION });
   for (const name of Object.keys(toolDescriptions) as Operation[]) {
-    const readOnly =
-      name.endsWith('_read') ||
-      name.endsWith('_list') ||
-      [
-        'library_search',
-        'resource_search',
-        'media_waveform',
-        'record_history',
-        'record_diff',
-        'record_impact',
-        'studio_changes',
-        'media_inspect',
-        'generation_catalog',
-        'provider_check',
-        'comfy_check',
-        'media_provenance',
-        'candidate_provenance',
-        'operation_history',
-      ].includes(name) ||
-      ['canvas_list', 'canvas_inspect', 'node_read', 'selection_read', 'history_read'].includes(
-        name,
-      );
+    const t = traits(name);
     server.registerTool(
       name,
       {
@@ -41,25 +21,10 @@ export function createMcpServer(invoke: Invoke) {
         inputSchema: inputs[name],
         outputSchema: z.object({ result: outputs[name] }),
         annotations: {
-          readOnlyHint: readOnly,
-          destructiveHint: [
-            'node_remove',
-            'recycle_remove',
-            'canvas_delete',
-            'cloud_power',
-            'cloud_idle_save',
-          ].includes(name),
+          readOnlyHint: t.access === 'read',
+          destructiveHint: t.destructive === true,
           idempotentHint: true,
-          openWorldHint: [
-            'task_submit',
-            'task_reconcile',
-            'cloud_list',
-            'cloud_power',
-            'cloud_idle_save',
-            'cloud_idle_resolve',
-            'provider_check',
-            'comfy_check',
-          ].includes(name),
+          openWorldHint: t.external === true,
         },
       },
       async (raw: unknown) => {

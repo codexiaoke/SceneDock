@@ -15,6 +15,7 @@ import { inputs } from '../contracts/api.js';
 import { Library } from './library.js';
 import { libraryOutputs, libraryInputs, type LibraryOperation } from '../contracts/library.js';
 import type { ArchivePort } from './ports.js';
+import { journaledOperations } from '../contracts/operations.js';
 
 interface Journal {
   id: string;
@@ -75,19 +76,7 @@ export class Backend {
     }
     if (name === 'operation_undo' || name === 'operation_redo')
       return this.undo(name, input, actor) as Output<K>;
-    const journaled = [
-      'library_template_use',
-      'preset_apply',
-      'preset_remove',
-      'node_create',
-      'node_update',
-      'node_remove',
-      'plan_fork',
-      'layout_update',
-      'canvas_copy',
-      'canvas_arrange',
-      'canvas_restore_node',
-    ].includes(name);
+    const journaled = journaledOperations.has(name);
     if (journaled) {
       const i = (name in workspaceInputs
         ? workspaceInputs[name as WorkspaceOperation]
