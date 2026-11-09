@@ -73,8 +73,7 @@ export const descriptions: Record<Exclude<Operation, 'canvas_read'>, string> = {
   library_preferences_read: '读取收藏与最近应用。',
   library_favorite_set: '收藏或取消收藏某个资源版本。',
   library_template_use: '从图片模板创建独立的人物身份、造型和素材，可放入画布。',
-  preset_apply: '把预设文字写入方案并记录来源；已手改的文字不会被覆盖。',
-  preset_remove: '移除方案中的预设文字；keepText=true 只解除关联、保留文字。',
+  preset_apply: '把预设文字追加到方案提示词末尾并记录来源；之后可自由修改。',
   audio_add_to_sequence: '把音频的指定范围追加到编排序列，不替换原声。',
 
   // 生成与任务

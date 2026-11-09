@@ -265,7 +265,7 @@ test('真实内置包可分页检索、持久收藏、重启与重复安装；�
   assert.ok((await local.execute('library_preferences_read', {})).favorites.includes(mine.id));
 });
 
-test('参数化预设保护改写、冲突与幂等，支持撤销，任务冻结实际正文和来源', async (t) => {
+test('参数化预设追加文字、冲突与幂等，支持撤销，任务冻结实际正文和来源', async (t) => {
   const { f, canvas, plan } = await projectFixture(t);
   await installBuiltin(f.current.studio);
   const b = f.current.backend,
@@ -328,14 +328,6 @@ test('参数化预设保护改写、冲突与幂等，支持撤销，任务冻�
     expectedContentRevision: applied.contentRevision,
     content: { kind: 'plan', prompt: applied.content.prompt.replace('推近', '靠近') },
   });
-  await assert.rejects(
-    b.execute('preset_apply', {
-      ...input,
-      mutationId: uuid(),
-      node: { id: plan.id, revision: changed.contentRevision },
-    }),
-    { code: 'PRESET_TEXT_EDITED' },
-  );
   await assert.rejects(b.execute('preset_apply', { ...input, mutationId: uuid() }), {
     code: 'REVISION_CONFLICT',
   });
@@ -343,10 +335,11 @@ test('参数化预设保护改写、冲突与幂等，支持撤销，任务冻�
     ...input,
     mutationId: uuid(),
     node: { id: plan.id, revision: changed.contentRevision },
-    mode: 'append' as const,
   };
   const appended = await b.execute('preset_apply', append);
+  // 再次应用只追加，保留用户改写过的文字。
   assert.ok(appended.content.kind === 'plan' && appended.content.prompt.includes('靠近'));
+  assert.ok(appended.content.kind === 'plan' && appended.content.presetUses?.length === 2);
   await b.execute('operation_undo', { mutationId: uuid(), operationId: append.mutationId });
   const restored = await b.execute('node_read', { canvasId: canvas.id, nodeId: plan.id });
   assert.deepEqual(restored.content, changed.content);

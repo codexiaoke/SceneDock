@@ -108,7 +108,6 @@ export const operationTraits = {
   library_preferences_read: { access: 'read' },
   library_favorite_set: { access: 'write' },
   preset_apply: { access: 'write', journaled: true },
-  preset_remove: { access: 'write', journaled: true },
   audio_add_to_sequence: { access: 'write' },
   library_template_use: { access: 'write', journaled: true },
   media_waveform: { access: 'read' },

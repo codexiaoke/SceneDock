@@ -46,17 +46,6 @@ export const libraryInputs = {
       node: Ref,
       preset: Ref,
       values: PresetValues.default([]),
-      mode: z.enum(['replace', 'append']).default('replace'),
-      useId: Id.optional(),
-    })
-    .strict(),
-  preset_remove: z
-    .object({
-      ...Mutation,
-      canvasId: Id,
-      node: Ref,
-      useId: Id,
-      keepText: z.boolean().default(false),
     })
     .strict(),
   audio_add_to_sequence: z
@@ -95,7 +84,6 @@ export const libraryOutputs = {
   library_preferences_read: LibraryPreferences,
   library_favorite_set: LibraryPreferences,
   preset_apply: CanvasNode,
-  preset_remove: CanvasNode,
   audio_add_to_sequence: records.sequence,
   library_template_use: z
     .object({

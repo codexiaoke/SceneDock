@@ -453,13 +453,12 @@ export function PresetDetail({
   canUse = true,
 }: {
   preset: RecordOf<'style'>;
-  onUse: (values: Input<'preset_apply'>['values'], mode: 'replace' | 'append') => Promise<void>;
+  onUse: (values: Input<'preset_apply'>['values']) => Promise<void>;
   onBack: () => void;
   extra?: ReactNode;
   canUse?: boolean;
 }) {
   const [values, setValues] = useState<Input<'preset_apply'>['values']>([]),
-    [append, setAppend] = useState(false),
     [title, setTitle] = useState(preset.data.title),
     action = useAction(),
     { notify, refresh } = useStudio();
@@ -513,17 +512,11 @@ export function PresetDetail({
           <div className="preset-text">{rendered.text}</div>
           {preset.data.avoid && <small>{preset.data.avoid}</small>}
           {extra}
-          <label className="check-line">
-            <Checkbox checked={append} onChange={(e) => setAppend(e.target.checked)} />
-            保留已有预设文字，追加本项
-          </label>
           <ErrorMessage message={action.error} />
           <button
             className="primary"
             disabled={action.busy || !canUse}
-            onClick={() =>
-              void action.run(() => onUse(rendered.values, append ? 'append' : 'replace'))
-            }
+            onClick={() => void action.run(() => onUse(rendered.values))}
           >
             <Check size={16} />
             应用到提示词
@@ -594,7 +587,6 @@ export function PresetPicker({
 }) {
   const [node, setNode] = useState(initial),
     [selected, setSelected] = useState<Resource>(),
-    [removing, setRemoving] = useState(false),
     action = useAction(),
     { refresh } = useStudio();
   const detail = useResource(
@@ -617,7 +609,6 @@ export function PresetPicker({
         {!selected && node.content.kind === 'plan' && !!node.content.presetUses?.length && (
           <div className="applied-presets">
             <h4>已应用</h4>
-            <ErrorMessage message={action.error} />
             {node.content.presetUses.map((u) => (
               <div key={u.id}>
                 <span>
@@ -626,31 +617,8 @@ export function PresetPicker({
                     ? ' · 文字已改写'
                     : ''}
                 </span>
-                <button
-                  className="text-button"
-                  disabled={action.busy}
-                  onClick={() =>
-                    void action.run(async () =>
-                      update(
-                        await api.call('preset_remove', {
-                          mutationId: uuid(),
-                          canvasId: node.canvasId,
-                          node: { id: node.id, revision: node.contentRevision },
-                          useId: u.id,
-                          keepText: !removing,
-                        }),
-                      ),
-                    )
-                  }
-                >
-                  {removing ? '移除文字' : '解除关联'}
-                </button>
               </div>
             ))}
-            <label className="check-line">
-              <Checkbox checked={removing} onChange={(e) => setRemoving(e.target.checked)} />
-              同时移除未改写的预设文字
-            </label>
           </div>
         )}
         {detail.error && <ErrorMessage message={detail.error} />}{' '}
@@ -660,7 +628,7 @@ export function PresetPicker({
               key={detail.value.id}
               preset={detail.value}
               onBack={() => setSelected(undefined)}
-              onUse={async (values, mode) => {
+              onUse={async (values) => {
                 await update(
                   await api.call('preset_apply', {
                     mutationId: uuid(),
@@ -668,7 +636,6 @@ export function PresetPicker({
                     node: { id: node.id, revision: node.contentRevision },
                     preset: ref(detail.value!),
                     values,
-                    mode,
                   }),
                 );
                 setSelected(undefined);
@@ -1133,7 +1100,7 @@ export function ResourceLibrary({
               )}
             </>
           }
-          onUse={async (values, mode) => {
+          onUse={async (values) => {
             if (!targetBaseline) throw new Error('请先在画布新建视频生成方案');
             const next = await api.call('preset_apply', {
               mutationId: uuid(),
@@ -1141,7 +1108,6 @@ export function ResourceLibrary({
               node: { id: targetBaseline.id, revision: targetBaseline.contentRevision },
               preset: ref(detail.value!),
               values,
-              mode,
             });
             setTargetBaseline(next);
             onUpdated(next);

@@ -203,30 +203,16 @@ export class Library {
           fail('PRESET_VALUES', (e as Error).message);
         }
         if (!rendered.text.trim()) fail('PRESET_EMPTY', '预设内容为空，请先填写内容。');
-        const uses = [...(n.content.presetUses ?? [])],
-          old = i.useId
-            ? uses.find((u) => u.id === i.useId)
-            : i.mode === 'replace'
-              ? uses.find((u) => u.category === p.data.category)
-              : undefined;
-        if (i.useId && !old) fail('PRESET_USE_NOT_FOUND', '原预设应用记录不存在。');
-        let prompt = n.content.prompt;
-        if (old && i.mode === 'replace') {
-          if (prompt.split(old.text).length !== 2)
-            fail('PRESET_TEXT_EDITED', '原预设文字已被改写或出现多次，请选择保留文字后追加。', 409);
-          prompt = prompt.replace(old.text, rendered.text);
-        } else prompt = [prompt, rendered.text].filter(Boolean).join('\n\n');
+        // 预设只追加文字并记录来源；之后的文字由用户自由修改，不再追踪或保护。
+        const prompt = [n.content.prompt, rendered.text].filter(Boolean).join('\n\n');
         const use = {
-          id: old && i.mode === 'replace' ? old.id : randomUUID(),
+          id: randomUUID(),
           preset: i.preset,
           title: p.data.title,
           category: p.data.category,
           ...rendered,
         };
-        const presetUses =
-          old && i.mode === 'replace'
-            ? uses.map((u) => (u.id === old.id ? use : u))
-            : [...uses, use];
+        const presetUses = [...(n.content.presetUses ?? []), use];
         const result = this.studio.workspace.execute(
           'node_update',
           {
@@ -240,36 +226,6 @@ export class Library {
         );
         this.recent(p.id);
         return result;
-      }
-      case 'preset_remove': {
-        const i = libraryInputs.preset_remove.parse(raw),
-          n = store.node(i.node.id);
-        if (
-          !n ||
-          n.canvasId !== i.canvasId ||
-          n.content.kind !== 'plan' ||
-          n.contentRevision !== i.node.revision
-        )
-          fail('REVISION_CONFLICT', '方案已变化。', 409);
-        const old = n.content.presetUses?.find((u) => u.id === i.useId);
-        if (!old) fail('PRESET_USE_NOT_FOUND', '应用记录不存在。');
-        if (!i.keepText && n.content.prompt.split(old.text).length !== 2)
-          fail('PRESET_TEXT_EDITED', '文字已改写，解除关联时请保留正文。', 409);
-        return this.studio.workspace.execute(
-          'node_update',
-          {
-            mutationId: randomUUID(),
-            canvasId: i.canvasId,
-            nodeId: n.id,
-            expectedContentRevision: n.contentRevision,
-            content: {
-              kind: 'plan',
-              prompt: i.keepText ? n.content.prompt : n.content.prompt.replace(old.text, ''),
-              presetUses: n.content.presetUses!.filter((u) => u.id !== old.id),
-            },
-          },
-          actor,
-        );
       }
       case 'library_template_use': {
         const i = libraryInputs.library_template_use.parse(raw),
