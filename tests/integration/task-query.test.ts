@@ -17,13 +17,14 @@ test('并发提交相同快照只授权一次，停止监控后须明确确认�
   });
   const b = f.current.backend;
   const { provider, task: first } = await prepare(f, canvas.id, plan.id);
-  const second = await b.execute('task_prepare', {
+  const second = await b.execute('hosted_prepare', {
     mutationId: uuid(),
     providerId: provider.id,
     canvasId: canvas.id,
     plan: { id: plan.id, revision: 1 },
     parameters,
     references: [],
+    audioReferences: [],
   });
   const batch = {
     ...submit(first),
@@ -88,13 +89,14 @@ test('任务先筛选再分页，近期排序游标允许上页任务改变状�
   const rows = [task];
   for (let n = 0; n < 2; n++)
     rows.push(
-      await b.execute('task_prepare', {
+      await b.execute('hosted_prepare', {
         mutationId: uuid(),
         providerId: provider.id,
         canvasId: canvas.id,
         plan: { id: plan.id, revision: 1 },
         parameters,
         references: [],
+        audioReferences: [],
       }),
     );
   const sorted = rows.toSorted((a, b) => a.id.localeCompare(b.id)),

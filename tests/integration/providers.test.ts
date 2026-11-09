@@ -13,6 +13,7 @@ import {
   pinnedAddress,
   downloadAddressAllowed,
 } from '../../src/adapters/providers/client.js';
+import type { TaskRecord } from '../../src/contracts/production.js';
 test('托管结果只为固定AutoDL域名接受代理Fake-IP，其他内网与来源仍拒绝', () => {
   const host = 'cg-comfyui-prod.tos-cn-beijing.volces.com';
   for (const address of ['198.18.0.50', '198.19.255.254']) {
@@ -43,64 +44,35 @@ test('Node 24 固定地址连接保持单地址回调，兼容默认双栈选择
   assert.equal(bytes.toString(), 'pinned');
 });
 import { projectFixture, prepare, uuid } from '../helpers/fixtures.js';
-test('AutoDL 显式视频协议、UTF 模型编号和不确定提交分类；下载拒绝内网', async (t) => {
+test('已冻结的 Seedance 历史任务不再发送提交请求；下载拒绝内网', async (t) => {
   const { f, canvas, plan } = await projectFixture(t),
     { task } = await prepare(f, canvas.id, plan.id),
-    client = new NetworkProvider(),
-    connection = { kind: 'autodl' as const, baseUrl: AUTODL, token: 'local-fixture-token' },
     original = globalThis.fetch;
   t.after(() => {
     globalThis.fetch = original;
   });
-  let mode: 'ok' | 'missing' | 'reject' | 'mismatch' = 'ok',
-    calls = 0;
-  globalThis.fetch = async (url, options) => {
+  let calls = 0;
+  globalThis.fetch = async () => {
     calls++;
-    assert.match(
-      String(url),
-      /^https:\/\/www\.autodl\.art\/api\/v1\/ark\/v3\/contents\/generations\/tasks/,
-    );
-    assert.equal(
-      (options!.headers as Record<string, string>).Authorization,
-      'Bearer local-fixture-token',
-    );
-    if (options?.method === 'POST') {
-      const body = JSON.parse(options.body as string);
-      assert.equal(body.model, 'doubao-seedance-2-5-260628');
-      assert.equal(body.duration, 6);
-      assert.equal(body.generate_audio, true);
-      assert.equal(body.watermark, false);
-      assert.equal(body.content[0].type, 'text');
-      if (mode === 'reject') return Response.json({ error: 'no' }, { status: 400 });
-      return Response.json(mode === 'missing' ? {} : { id: 'remote' });
-    }
-    return Response.json({
-      id: mode === 'mismatch' ? 'other' : 'remote',
-      status: 'succeeded',
-      content: { video_url: 'https://example.invalid/result.mp4' },
-    });
+    return Response.json({ id: 'remote' });
   };
-  assert.equal(await client.submit(task, connection, []), 'remote');
-  mode = 'missing';
+  const legacy = {
+    ...task,
+    snapshot: { ...task.snapshot, kind: 'video' },
+  } as unknown as TaskRecord;
   await assert.rejects(
-    client.submit(task, connection, []),
-    (e: unknown) => e instanceof SubmitError && e.uncertain,
+    new NetworkProvider().submit(
+      legacy,
+      { kind: 'autodl', baseUrl: AUTODL, token: 'local-fixture-token' },
+      [],
+    ),
+    { code: 'SEEDANCE_FROZEN' },
   );
-  mode = 'reject';
-  await assert.rejects(
-    client.submit(task, connection, []),
-    (e: unknown) => e instanceof SubmitError && !e.uncertain,
-  );
-  assert.equal(calls, 3);
-  mode = 'ok';
-  assert.equal((await client.poll({ ...task, remoteId: 'remote' }, connection)).state, 'succeeded');
-  mode = 'mismatch';
-  await assert.rejects(client.poll({ ...task, remoteId: 'remote' }, connection), {
-    code: 'REMOTE_ID_MISMATCH',
-  });
+  assert.equal(calls, 0);
   await assert.rejects(secureDownload('https://127.0.0.1/private'), /公网/);
   await assert.rejects(secureDownload('http://example.com/file'), /不受支持/);
 });
+
 test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指定输出', async (t) => {
   const seen: { url: string; body: unknown }[] = [];
   let available = false,

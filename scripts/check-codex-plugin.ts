@@ -77,15 +77,12 @@ try {
     'scenedock-scene-direction',
     'scenedock-shot-planning',
     'scenedock-visual-assets',
-    'scenedock-seedance-video',
     'scenedock-h3-video',
     'scenedock-video-review',
     'scenedock-video-plan-review',
     'scenedock-film-editing',
     'scenedock-sound-design',
     'scenedock-voice-performance',
-    'sd2-pe',
-    'sd25-pe',
   ];
   const names = new Set(enabled.map((skill: any) => skill.name));
   if (

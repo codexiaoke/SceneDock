@@ -9,7 +9,7 @@ import { importLocalMedia, exportLocalMedia } from '../../src/cli/media.js';
 import { createApp } from '../../src/server/http/app.js';
 import { SceneDockClient } from '../../src/client/client.js';
 import { VERSION } from '../../src/contracts/version.js';
-import { Parameters } from '../../src/contracts/generation.js';
+import { AUTODL_COMFY, H3_WORKFLOW, generationDefaults } from '../../src/contracts/generation.js';
 
 test('导出插件在独立目录解析全部资源；连接不含凭证，不覆盖已有导出', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'scenedock-plugin-'));
@@ -34,17 +34,10 @@ test('导出插件在独立目录解析全部资源；连接不含凭证，不�
   const market = await json(join(target, '.agents/plugins/marketplace.json'));
   assert.equal(resolve(target, market.plugins[0].source.path), result.plugin);
   const skills = join(result.plugin, 'skills');
-  assert.equal((await readdir(skills)).filter((name) => name.startsWith('scenedock-')).length, 19);
-  const upstream = await json(join(skills, 'upstream.lock.json'));
-  assert.deepEqual(Object.keys(upstream.skills).sort(), ['sd2-pe', 'sd25-pe']);
-  for (const name of ['sd2-pe', 'sd25-pe']) {
-    await access(join(skills, name, 'SKILL.md'));
-    const entry = upstream.skills[name];
-    const original = await readFile(join(skills, entry.file));
-    assert.equal(original.length, entry.bytes);
-    assert.equal(createHash('sha256').update(original).digest('hex'), entry.sha256);
-    assert.deepEqual(original, await readFile(resolve('skills', entry.file)));
-  }
+  assert.equal((await readdir(skills)).filter((name) => name.startsWith('scenedock-')).length, 18);
+  // Seedance 已停用，官方 Seedance 技能不再随插件提供。
+  for (const name of ['sd2-pe', 'sd25-pe', 'scenedock-seedance-video'])
+    await assert.rejects(access(join(skills, name)));
   async function inspect(directory: string) {
     for (const item of await readdir(directory, { withFileTypes: true })) {
       const path = join(directory, item.name);
@@ -66,7 +59,7 @@ test('导出插件在独立目录解析全部资源；连接不含凭证，不�
   assert.deepEqual(await json(join(result.plugin, 'mcp.json')), portable);
 });
 
-test('本机媒体走真实认证HTTP导入/取回，正式资料和Seedance准备共用同一图片与版本', async (t) => {
+test('本机媒体走真实认证HTTP导入/取回，正式资料和H3准备共用同一图片与版本', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'scenedock-media-client-'));
   const token = 'local-fixture-token',
     instanceId = randomUUID();
@@ -149,64 +142,42 @@ test('本机媒体走真实认证HTTP导入/取回，正式资料和Seedance准�
     id: randomUUID(),
     expectedRevision: 0,
     title: '不提交的夹具渠道',
-    kind: 'autodl',
-    baseUrl: 'https://www.autodl.art/api/v1/ark/v3/contents/generations/tasks',
+    kind: 'autodl-comfy',
+    baseUrl: AUTODL_COMFY,
     concurrency: 1,
     enabled: true,
   });
   const catalog = await client.call('generation_catalog', {});
-  for (const model of ['seedance-2.0', 'seedance-2.5'] as const) {
-    const spec = catalog.models.find((m) => m.model === model)!;
-    const prompt = `@[人物板](asset:${asset.id})只提供同一个人的身份与服装。${model === 'seedance-2.0' ? '镜头一：人物抬手。' : '0–8秒：人物抬手。'}`;
-    const generation = {
-      providerId: provider.id,
-      modelId: Parameters.shape.modelId.parse(spec.modelIds[0]),
-      resolution: '720p' as const,
-      audio: true,
-      watermark: true,
-      tempo: '1.5x' as const,
-      workflow: null,
-      comfyValues: [],
-    };
-    const plan = await client.call('node_create', {
-      mutationId: randomUUID(),
-      canvasId: canvas.id,
-      content: {
-        kind: 'plan',
-        title: model,
-        prompt,
-        model,
-        duration: 8,
-        aspectRatio: '16:9',
-        referenceNodeIds: [],
-        libraryReferences: [{ id: asset.id, revision: asset.revision }],
-        generation,
-      },
-    });
-    const prepared = await client.call('task_prepare', {
-      mutationId: randomUUID(),
-      providerId: provider.id,
-      canvasId: canvas.id,
-      plan: { id: plan.id, revision: plan.contentRevision },
-      parameters: {
-        model,
-        modelId: generation.modelId,
-        resolution: '720p',
-        duration: 8,
-        ratio: '16:9',
-        audio: true,
-        watermark: true,
-      },
-      tempo: '1.5x',
-      references: [{ id: asset.id, revision: asset.revision }],
-    });
-    assert.equal(prepared.state, 'prepared');
-    assert.ok(prepared.snapshot.kind === 'video');
-    assert.match(prepared.snapshot.prompt, /@图片1（人物板）/);
-    assert.equal(prepared.snapshot.prompt.match(/1\.5×/g)?.length, 1);
-    assert.equal(prepared.snapshot.references[0]?.mediaId, media.id);
-    assert.equal(prepared.snapshot.parameters.model, model);
-  }
+  assert.equal(catalog.hosted.workflowId, H3_WORKFLOW);
+  const plan = await client.call('node_create', {
+    mutationId: randomUUID(),
+    canvasId: canvas.id,
+    content: {
+      kind: 'plan',
+      title: 'H3',
+      prompt: `@[人物板](asset:${asset.id}) raises a hand.`,
+      model: 'h3',
+      duration: 8,
+      aspectRatio: '16:9',
+      referenceNodeIds: [],
+      libraryReferences: [{ id: asset.id, revision: asset.revision }],
+      generation: generationDefaults('h3', provider.id),
+    },
+  });
+  const prepared = await client.call('hosted_prepare', {
+    mutationId: randomUUID(),
+    providerId: provider.id,
+    canvasId: canvas.id,
+    plan: { id: plan.id, revision: plan.contentRevision },
+    parameters: { workflowId: H3_WORKFLOW, duration: 8, resolution: '768p横', seed: null },
+    tempo: '1.5x',
+    references: [{ id: asset.id, revision: asset.revision }],
+    audioReferences: [],
+  });
+  assert.equal(prepared.state, 'prepared');
+  assert.ok(prepared.snapshot.kind === 'hosted');
+  assert.match(prepared.snapshot.prompt, /<Picture 1>/);
+  assert.equal(prepared.snapshot.references[0]?.mediaId, media.id);
   assert.equal(
     (await client.call('task_list', {})).items.every((task) => task.state === 'prepared'),
     true,

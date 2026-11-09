@@ -1,7 +1,7 @@
 import { VideoPlayer } from '../components/MediaPlayer.js';
 import { Select, SelectOption } from '../components/Select.js';
 import { PromptEditor, type PromptEditorHandle } from '../components/PromptEditor.js';
-import { MODEL_SPECS, generationDefaults } from '../../contracts/generation.js';
+import { generationDefaults } from '../../contracts/generation.js';
 import { H3Controls } from '../components/H3Controls.js';
 import { TaskProgress } from '../components/TaskProgress.js';
 import { api, taskLabels, useResource } from '../studio/state.js';
@@ -202,8 +202,6 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
           })),
         ]
       : [];
-  const spec =
-    MODEL_SPECS.find((s) => content.kind === 'plan' && s.model === content.model) ?? MODEL_SPECS[3];
   const generation =
     content.kind === 'plan' ? (content.generation ?? generationDefaults(content.model)) : undefined;
   function editPlan(patch: Partial<Extract<NodeData, { kind: 'plan' }>>) {
@@ -444,97 +442,17 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
             ) : content.model === 'h3' ? (
               <H3Controls compact plan={content} onChange={editPlan} disabled={deleted} />
             ) : (
-              <div className="node-quick-parameters nodrag nopan nowheel">
-                <label>
-                  <span>模型</span>
-                  <Select
-                    aria-label="生成模型"
-                    disabled={deleted || !!generation?.workflow}
-                    value={content.model ?? ''}
-                    onChange={(e) => {
-                      const next = MODEL_SPECS.find((s) => s.model === e.target.value);
-                      editPlan({
-                        model: next?.model ?? null,
-                        generation: {
-                          ...generation!,
-                          modelId: next?.modelIds[0] ?? null,
-                          resolution: next?.resolutions.some((r) => r === generation!.resolution)
-                            ? generation!.resolution
-                            : '720p',
-                        },
-                      });
-                    }}
-                  >
-                    <SelectOption value="">选择模型</SelectOption>
-                    {MODEL_SPECS.map((s) => (
-                      <SelectOption key={s.model} value={s.model}>
-                        {s.model.replace('seedance-', 'Seedance ')}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                </label>
-                <label>
-                  <span>片长</span>
-                  <Select
-                    aria-label="生成片长"
-                    disabled={deleted}
-                    value={content.duration ?? ''}
-                    onChange={(e) =>
-                      editPlan({ duration: e.target.value ? Number(e.target.value) : null })
-                    }
-                  >
-                    <SelectOption value="">未定</SelectOption>
-                    {content.duration && content.duration < 4 && (
-                      <SelectOption value={content.duration}>
-                        {content.duration} 秒 · 草稿
-                      </SelectOption>
-                    )}
-                    {Array.from({ length: 12 }, (_, i) => i + 4).map((d) => (
-                      <SelectOption key={d} value={d}>
-                        {d} 秒
-                      </SelectOption>
-                    ))}
-                  </Select>
-                </label>
-                <label>
-                  <span>画幅</span>
-                  <Select
-                    aria-label="生成画幅"
-                    disabled={deleted}
-                    value={content.aspectRatio}
-                    onChange={(e) =>
-                      editPlan({ aspectRatio: e.target.value as typeof content.aspectRatio })
-                    }
-                  >
-                    {['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'adaptive'].map((r) => (
-                      <SelectOption key={r} value={r}>
-                        {r === 'adaptive' ? '自适应' : r}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                </label>
-                <label>
-                  <span>清晰度</span>
-                  <Select
-                    aria-label="生成清晰度"
-                    disabled={deleted || !!generation?.workflow}
-                    value={generation?.resolution ?? '720p'}
-                    onChange={(e) =>
-                      editPlan({
-                        generation: {
-                          ...generation!,
-                          resolution: e.target.value as '480p' | '720p' | '1080p',
-                        },
-                      })
-                    }
-                  >
-                    {spec.resolutions.map((r) => (
-                      <SelectOption key={r} value={r}>
-                        {r}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                </label>
+              <div className="plan-task nodrag nopan">
+                Seedance 已停用 · 历史方案
+                <button
+                  className="text-button"
+                  disabled={deleted}
+                  onClick={() =>
+                    editPlan({ model: 'h3', generation: generationDefaults('h3', null) })
+                  }
+                >
+                  改用 H3
+                </button>
               </div>
             )}
             {(task || candidate) && (

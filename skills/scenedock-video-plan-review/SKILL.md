@@ -10,6 +10,5 @@ description: 在生成前审读映台的准确分镜、实际执行提示、参�
 沿实际播放顺序检查前置动作、人物相对位置、关键接触和结果、镜头连接、说话人、原句、发声窗口与段尾状态。比如镜头切到接收者的手之前，观众必须先明白谁在交哪件东西，切后继续同一次接触。分镜未覆盖动作就先修分镜，提示翻译遗漏就修实际执行正文，图片顺序错位就修绑定。
 
 - 自有 H3 核对 `comfy_prepare` 的 `workflow`、`graphHash`、`values` 和 `references`；正文看实际冻结的文字端口。托管 H3 核对 `hosted_prepare` 的实际参数、`prompt`、图片和音频。详细检查见[H3 联合审读](../scenedock-h3-video/references/plan-review.md)。
-- Seedance 按实际 2.0 系列或 2.5 分开核对。[Seedance 生成前审读](../scenedock-seedance-video/references/prompt-review.md)。
 
 只评审时给准确位置、可观察后果与改法。已委托修复时，改完并保存实际新版，重读相邻镜头及准备后的输入，记录已修、仍有问题及未查范围。需要留存的说明用 `document_save` 关联正式资料，并在正文写清准确节点版本与任务摘要。准备与评审不会取得付费提交授权；真实出片另用[审片](../scenedock-video-review/SKILL.md)核对。

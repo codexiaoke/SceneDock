@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { installBuiltin, builtinId } from '../../src/content/install.js';
 import { mediaBinary } from '../../src/adapters/media/engine.js';
-import { setup, projectFixture, uuid, parameters } from '../helpers/fixtures.js';
+import { setup, projectFixture, uuid, parameters, hostedProvider } from '../helpers/fixtures.js';
 const run = promisify(execFile);
 const ref = (r: { id: string; revision: number }) => ({ id: r.id, revision: r.revision });
 const common = { tags: [], references: [] };
@@ -49,6 +49,27 @@ async function userCharacter(f: Fixture, projectId: string | null, title = '用�
       source: '用户导入',
       parentAssetId: null,
       videoReference: 'character-board',
+    },
+  });
+}
+
+/** 用户自建、不限模型的参数化方法预设。 */
+async function userPreset(f: Fixture) {
+  return f.current.backend.execute('style_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: null,
+    expectedRevision: 0,
+    data: {
+      ...common,
+      title: '缓慢推近',
+      category: 'camera',
+      body: 'Camera slowly pushes in, {{speed}}.',
+      coverMediaId: null,
+      favorite: false,
+      options: [
+        { name: 'speed', label: '速度', choices: ['steady', 'restrained'], default: 'steady' },
+      ],
     },
   });
 }
@@ -269,13 +290,23 @@ test('参数化预设追加文字、冲突与幂等，支持撤销，任务冻�
   const { f, canvas, plan } = await projectFixture(t);
   await installBuiltin(f.current.studio);
   const b = f.current.backend,
-    preset = { id: builtinId('v1-camera-push'), revision: 1 };
+    preset = ref(await userPreset(f));
+  // 内置预设只声明了已停用的 Seedance 模型，不能应用到 H3 方案。
+  await assert.rejects(
+    b.execute('preset_apply', {
+      mutationId: uuid(),
+      canvasId: canvas.id,
+      node: { id: plan.id, revision: 1 },
+      preset: { id: builtinId('v1-camera-push'), revision: 1 },
+    }),
+    { code: 'PRESET_MODEL' },
+  );
   const input = {
     mutationId: uuid(),
     canvasId: canvas.id,
     node: { id: plan.id, revision: 1 },
     preset,
-    values: [{ name: 'speed', value: '缓慢克制' }],
+    values: [{ name: 'speed', value: 'restrained' }],
   };
   await assert.rejects(
     b.execute('preset_apply', { ...input, values: [{ name: 'undeclared', value: 'x' }] }),
@@ -287,35 +318,19 @@ test('参数化预设追加文字、冲突与幂等，支持撤销，任务冻�
   if (applied.content.kind !== 'plan') throw new Error();
   assert.ok(!applied.content.prompt.includes('{{'));
   assert.equal(applied.content.presetUses?.length, 1);
-  const provider = await b.execute('provider_save', {
-    mutationId: uuid(),
-    id: uuid(),
-    title: '测试',
-    kind: 'autodl',
-    baseUrl: AUTODL,
-    concurrency: 1,
-    enabled: true,
-    expectedRevision: 0,
-  });
+  const provider = await hostedProvider(f);
   // Use the pinned applied version, without submitting a paid task.
-  const task = await b.execute('task_prepare', {
+  const task = await b.execute('hosted_prepare', {
     mutationId: uuid(),
     providerId: provider.id,
     canvasId: canvas.id,
     plan: { id: plan.id, revision: applied.contentRevision },
-    parameters: {
-      model: 'seedance-2.5',
-      modelId: 'doubao-seedance-2-5-260628',
-      duration: 6,
-      resolution: '720p',
-      ratio: '16:9',
-      audio: true,
-      watermark: false,
-    },
+    parameters,
     references: [],
+    audioReferences: [],
   });
-  assert.equal(task.snapshot.kind, 'video');
-  if (task.snapshot.kind === 'video')
+  assert.equal(task.snapshot.kind, 'hosted');
+  if (task.snapshot.kind === 'hosted')
     assert.deepEqual(task.snapshot.presetUses, applied.content.presetUses);
   assert.equal(
     f.current.production.tasks().every((t) => t.state === 'prepared'),
@@ -326,7 +341,7 @@ test('参数化预设追加文字、冲突与幂等，支持撤销，任务冻�
     canvasId: canvas.id,
     nodeId: plan.id,
     expectedContentRevision: applied.contentRevision,
-    content: { kind: 'plan', prompt: applied.content.prompt.replace('推近', '靠近') },
+    content: { kind: 'plan', prompt: applied.content.prompt.replace('pushes in', 'drifts in') },
   });
   await assert.rejects(b.execute('preset_apply', { ...input, mutationId: uuid() }), {
     code: 'REVISION_CONFLICT',
@@ -338,7 +353,7 @@ test('参数化预设追加文字、冲突与幂等，支持撤销，任务冻�
   };
   const appended = await b.execute('preset_apply', append);
   // 再次应用只追加，保留用户改写过的文字。
-  assert.ok(appended.content.kind === 'plan' && appended.content.prompt.includes('靠近'));
+  assert.ok(appended.content.kind === 'plan' && appended.content.prompt.includes('drifts in'));
   assert.ok(appended.content.kind === 'plan' && appended.content.presetUses?.length === 2);
   await b.execute('operation_undo', { mutationId: uuid(), operationId: append.mutationId });
   const restored = await b.execute('node_read', { canvasId: canvas.id, nodeId: plan.id });
@@ -376,7 +391,7 @@ test('素材模板建立独立身份，归档复用准确依赖，不覆盖目�
       id: f.current.workspace.snapshot(canvas.id).nodes.find((n) => n.content.kind === 'plan')!.id,
       revision: 1,
     },
-    preset: { id: builtinId('v1-visual-cel'), revision: 1 },
+    preset: ref(await userPreset(f)),
   });
   const subject = await b.execute('subject_save', {
     mutationId: uuid(),
@@ -385,31 +400,20 @@ test('素材模板建立独立身份，归档复用准确依赖，不覆盖目�
     expectedRevision: a.subject.revision,
     data: { ...a.subject.data, voice: { id: builtinId('v1-voice-youth-male'), revision: 1 } },
   });
-  const provider = await b.execute('provider_save', {
-    mutationId: uuid(),
-    id: uuid(),
-    title: '测试',
-    kind: 'autodl',
-    baseUrl: AUTODL,
-    concurrency: 1,
-    enabled: true,
-    expectedRevision: 0,
-  });
   const plan = f.current.workspace
     .snapshot(canvas.id)
     .nodes.find((n) => n.content.kind === 'plan')!;
-  const task = await b.execute('task_prepare', {
+  const provider = await hostedProvider(f);
+  const task = await b.execute('hosted_prepare', {
     mutationId: uuid(),
     providerId: provider.id,
     canvasId: canvas.id,
     plan: { id: plan.id, revision: plan.contentRevision },
     parameters,
     references: [ref(a.asset)],
+    audioReferences: [],
   });
-  assert.ok(
-    task.snapshot.kind === 'video' &&
-      task.snapshot.prompt.includes('新人物（@图片1）的声音：采用清晰、自然的青年男声'),
-  );
+  assert.ok(task.snapshot.kind === 'hosted');
   assert.ok(task.snapshot.references[0]!.subject!.revision === subject.revision);
   await b.execute('subject_save', {
     mutationId: uuid(),
@@ -418,7 +422,7 @@ test('素材模板建立独立身份，归档复用准确依赖，不覆盖目�
     expectedRevision: subject.revision,
     data: { ...subject.data, voice: null },
   });
-  assert.ok(f.current.production.task(task.id).snapshot.kind === 'video');
+  assert.ok(f.current.production.task(task.id).snapshot.kind === 'hosted');
 
   const artifact = await f.current.archive.export(project.id),
     fresh = await setup(t);

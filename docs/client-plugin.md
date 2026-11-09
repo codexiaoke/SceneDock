@@ -2,7 +2,7 @@
 
 日期：2026-11-07；仓库/发行包与插件技能资源版本：0.6.12。
 
-本轮从 NarrativeOS 定向迁入故事、审稿、长线、改编、研究、题材、声音、剪辑与生成前评审方法，补齐自有 ComfyUI 的 H3 指导。插件提供 19 项映台技能与 2 项官方 Seedance 适配入口。所用操作以映台正式契约为准。
+本轮从 NarrativeOS 定向迁入故事、审稿、长线、改编、研究、题材、声音、剪辑与生成前评审方法，补齐自有 ComfyUI 的 H3 指导。插件提供 18 项映台技能；Seedance 已于 2026-11-09 冻结，其技能与官方适配入口不再随插件提供。所用操作以映台正式契约为准。
 
 ## 使用方式
 
@@ -38,11 +38,7 @@ codex plugin add scenedock@scenedock-local
       scenedock-shot-planning/
       scenedock-visual-assets/
       scenedock-h3-video/       自有与托管 H3 提示和真实输入
-      scenedock-seedance-video/
       scenedock-video-review/
-      sd2-pe/                   官方2.0原文与本项目接入入口
-      sd25-pe/                  官方2.5原文与本项目接入入口
-      upstream.lock.json        来源、版本、安装器信息与字节摘要
       _shared/                  按需读取的规则、模型分支与媒体助手
 ```
 
@@ -62,13 +58,10 @@ codex plugin add scenedock@scenedock-local
 | [场面导演](../skills/scenedock-scene-direction/SKILL.md)                                                                                                             | 人物表演、空间调度、动作覆盖、现场声源与信息揭示                 |
 | [分镜与摄影](../skills/scenedock-shot-planning/SKILL.md)                                                                                                             | 镜头顺序、机位与焦点、切点、估时和生成分段                       |
 | [人物与场景素材](../skills/scenedock-visual-assets/SKILL.md)                                                                                                         | 保存真实生图提示，客户端生成/编辑，查看原图，导入和绑定用途      |
-| [Seedance 视频](../skills/scenedock-seedance-video/SKILL.md)                                                                                                         | 按2.0系列或2.5成文，稳定素材标签、显式参数、冻结方案与执行边界   |
 | [H3 工作流](../skills/scenedock-h3-video/SKILL.md)                                                                                                                   | 自有原图与托管的三/六字段提示、真实端口与冻结任务                |
 | [生成前评审](../skills/scenedock-video-plan-review/SKILL.md)                                                                                                         | 联合检查正式分镜、实际执行正文和参考顺序                         |
 | [剪辑](../skills/scenedock-film-editing/SKILL.md)、[声音设计](../skills/scenedock-sound-design/SKILL.md)和[对白表演](../skills/scenedock-voice-performance/SKILL.md) | 入出点、相邻接缝、环境与音效、角色声线及对白表演                 |
 | [审片与剪辑](../skills/scenedock-video-review/SKILL.md)                                                                                                              | 实际视频和原声、准确候选问题、返修复查、采用与编排导出           |
-| [官方2.0接入](../skills/sd2-pe/SKILL.md)                                                                                                                             | 官方sd2-pe完整原文，简单/复杂路径与镜头序号；按项目输入约束适配  |
-| [官方2.5接入](../skills/sd25-pe/SKILL.md)                                                                                                                            | 官方sd25-pe完整原文，意图/素材职责/事件状态与干净正文；固定快照  |
 
 本轮方法取自 NarrativeOS `4c1a1495`，并按映台实际记录与任务契约改写。故事与声画判断由外部客户端完成，取用媒体时核对宿主具备的实际能力。
 
@@ -86,19 +79,9 @@ codex plugin add scenedock@scenedock-local
 
 导演、分镜与提示的交付对象、来源及贯通示例见[制作交接](../skills/_shared/script-to-video.md)。资料室交件示例从动作归属与现场声源推到两镜分段，再写成一份可审阅的 H3 六字段提示。
 
-## Seedance 与素材规范
+## 素材规范
 
-2026-11-03重读官方指南后，按[火山官方技能说明](https://docs.volcengine.com/docs/ark/ark-document-skills?lang=zh)的真实安装方式取得 `sd2-pe`、`sd25-pe`。在隔离临时目录使用固定 `skills@1.7.6` 安装，仅选这两项；原始文件逐字保存于各技能 `references/official-guide.md`，校验记录见[上游锁定文件](../skills/upstream.lock.json)。项目入口明确是本地适配，不冒充原版。官方2.5声明版本0.1.1；2.0无声明版本。未运行原文的会话自动latest升级，避免未经核对改动。
-
-- 2.0按事件/空间复杂度选一段或三部分结构，镜头用序号；Fast/Mini沿用方法但没有独立实测。2.5优先意图、素材职责、动作状态和结果，默认阶段，仅已有明确时间安排或用户要求卡点才使用整数秒，不由duration推导时间码。
-- 2.5不自动追加“高清、稳定、无水印、无字幕、无双胞胎”等包；2.0原文有自己的默认约束，两版分开。对白保留说话人、原句和声源，不用同音字替换；中文标签允许，不能误禁Seedance原生结构。
-- 人物保持左大脸、右正侧背完整全身；场景默认单幅无人空间全景，自然透视、主要布局与通道清楚。反打/局部独立补图并保持同一布局、光线和时点，不强制四宫格、不裁旧图或凑槽。道具按操作面独立展示。场景历史枚举 `empty-scene-2x2` 暂为协议兼容保留，不再作为新图排版要求。
-- 官方2.0拆人物板、合景及参考音视频建议不覆盖本项目约束。2.0多视图风险与2.5支持情况分别报告；当前AutoDL仍只有文本或独立图片。上游编辑/延长、关键帧、白模和全模态写法不等于接口已接入。
-- 只给真正上传的素材编号，未选本机库资产不为列排除项额外上传。参数单独保存，默认tempo=1.5x准备时只表达一次；具体节奏要求优先。保存/准备不提交付费生成。
-
-详细取舍见[官方技能适配](../skills/_shared/seedance-official.md)。本轮将2.5故事板接入素材库、画布、提示标签、冻结快照和AutoDL图片请求链；按[故事板规范](../skills/scenedock-visual-assets/references/storyboards.md)记录panelCount与readingOrder，不建立虚假人物身份。服务通过普通reference_image传送整图；真实供应商受理与声画效果另行验收。
-
-模型写法、素材要求、可用工具和证据分别有一份共享源，详见[素材规范](../skills/_shared/reference-assets.md)、[当前适配](../skills/_shared/seedance.md)、[核对记录](../skills/_shared/seedance-sources.md)。
+Seedance 已冻结为只读历史，`scenedock-seedance-video`、`sd2-pe`、`sd25-pe` 与 2.5 故事板制作说明已移除，历史任务与来源仍在正式数据中。人物保持左大脸、右正侧背完整全身；场景默认单幅无人空间全景，自然透视、主要布局与通道清楚；反打/局部独立补图。详见[素材规范](../skills/_shared/reference-assets.md)。
 
 ## 真实图片如何进入画布
 
@@ -129,6 +112,6 @@ scenedock media-export <媒体UUID> <新文件绝对路径>
 npm run test:codex-plugin -- /本机插件市场根目录
 ```
 
-在已安装插件的环境中运行检查。检查通过独立的 Codex app-server 读取 `skills/list`、`plugin/read` 和 `mcpServerStatus/list`，核对八项 SceneDock 技能、两项官方适配技能与实际 MCP 工具目录。结果对应新启动的加载器，旧聊天的技能列表取决于该聊天的连接状态。
+在已安装插件的环境中运行检查。检查通过独立的 Codex app-server 读取 `skills/list`、`plugin/read` 和 `mcpServerStatus/list`，核对全部 SceneDock 技能与实际 MCP 工具目录。结果对应新启动的加载器，旧聊天的技能列表取决于该聊天的连接状态。
 
 本轮视频提示与资产设计的补充依据见[调研报告](research/seedance-assets-2026-11-03.md)。新增人物、场景、道具按需设计参考和交付指导，明确声音标记、状态/空间可用性、输入规格校验缺口及肖像入口条件；没有自动改写既有方案或增加生成门槛。

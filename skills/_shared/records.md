@@ -18,8 +18,6 @@
 | 编排/导出              | `sequence_save` 保存准确片段、字幕和音轨；`export_start` 冻结该版本并在本机后台导出，不据此获得付费视频授权                                                                                       |
 | 恢复/影响              | `record_history` / `record_diff` / `record_impact`，`record_restore` 以当前 expectedRevision 形成恢复新版；画布操作有 `operation_undo` / `operation_redo`                                         |
 
-多宫格故事板直接用asset_save：lookId=null、videoReference=storyboard、storyboard={panelCount,readingOrder}，保留真实mediaId、来源和版本，不创建虚假subject/look。画布asset节点role=storyboard；2.5方案引用准确资产版本。故事板的使用由方案引用决定，不调用需要lookId的asset_adoption_save。
-
 生成方案引用可以从画布真实资产节点解析，也可直接指定 libraryReferences；不要让同一文件在两处重复输入。提示里的稳定标签 `@[人物甲](asset:实际资产UUID)` 指向资产身份，准备任务时才按实际去重后的顺序转换编号。媒体 UUID、资产 UUID、人物 UUID 和图片序号不是同一个编号。
 
-视频配置通过 `generation_catalog` 与画布 plan 保存。AutoDL 托管 H3 用 `hosted_prepare`，Seedance 用 `task_prepare`，原始 ComfyUI 图用 `comfy_prepare`。场面导演与分镜的保存关系见[制作交接](script-to-video.md)，图片文件通过[本机媒体助手](media.md)传输。
+视频配置通过 `generation_catalog` 与画布 plan 保存。AutoDL 托管 H3 用 `hosted_prepare`，原始 ComfyUI 图用 `comfy_prepare`；Seedance 已停用。场面导演与分镜的保存关系见[制作交接](script-to-video.md)，图片文件通过[本机媒体助手](media.md)传输。

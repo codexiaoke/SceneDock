@@ -1,6 +1,6 @@
 import type { SceneDockClient } from '../../client/client.js';
 import type { NodeRecord } from '../../contracts/workspace.js';
-import { Parameters, H3Parameters } from '../../contracts/generation.js';
+import { H3Parameters } from '../../contracts/generation.js';
 import { planLibraryReferences } from '../canvas/references.js';
 
 /** Prepare only: submitting remains a separate explicit user action. */
@@ -47,22 +47,5 @@ export async function preparePlan(
       audioReferences,
     });
   }
-  if (!p.model || !p.duration || !g.modelId) throw new Error('请补齐模型与片长。');
-  return client.call('task_prepare', {
-    mutationId: crypto.randomUUID(),
-    providerId: provider.id,
-    canvasId: node.canvasId,
-    plan: { id: node.id, revision: node.contentRevision },
-    parameters: Parameters.parse({
-      model: p.model,
-      modelId: g.modelId,
-      duration: p.duration,
-      resolution: g.resolution,
-      ratio: p.aspectRatio,
-      audio: g.audio,
-      watermark: g.watermark,
-    }),
-    tempo: g.tempo,
-    references: planLibraryReferences(p, nodes),
-  });
+  throw new Error('Seedance 已停用，请在更多设置中改用 H3 或自有 ComfyUI 渠道。');
 }

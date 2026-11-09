@@ -77,14 +77,12 @@ export const descriptions: Record<Exclude<Operation, 'canvas_read'>, string> = {
   audio_add_to_sequence: '把音频的指定范围追加到编排序列，不替换原声。',
 
   // 生成与任务
-  generation_catalog: '列出可用模型、时长和渠道能力。',
+  generation_catalog: '列出 H3 托管工作流的参数范围和渠道能力。',
   provider_list: '列出生成渠道配置，不含凭证。',
   provider_save: '保存生成渠道配置。凭证只能在本机设置中填写。',
-  provider_check: '用本机凭证只读检查渠道鉴权，不提交生成。',
   comfy_check: '检查自有 ComfyUI 的队列和工作流所需节点类型，不提交生成。',
   workflow_register:
     '登记 ComfyUI 原始 API 工作流及可绑定端口。只接 H3 专用参考槽的图片可标为 optional。',
-  task_prepare: '冻结方案、参数和有序参考，生成可审阅的任务快照；不提交。',
   comfy_prepare: '按原始工作流和已声明端口冻结 ComfyUI 任务；不提交。',
   hosted_prepare: '冻结 AutoDL 托管 H3 任务的提示、参数、图片和音频；不提交。',
   export_start: '冻结编排序列并在本机后台导出 MP4、SRT、OTIO；不产生费用，用 task_read 查看进度。',

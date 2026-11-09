@@ -4,7 +4,7 @@
 
 `hosted_prepare` 冻结 `minimax_h3_image_audio_to_video_v2_15s`、原始提示与实际提示、1～15秒、横竖480p/768p、可选种子、最多9个独立图片与3个正式音频版本/摘要。`autodl-comfy` 渠道使用固定托管端点和独立 ComfyUI 分组令牌；不同于原生图的 `comfy_prepare`。服务转换稳定图片/音频标签为 H3 各自编号，核对已保存参数；提交、对账、查询、下载、视频候选和采用复用现有持久任务。无音频生成任务或 IndexTTS 接口，参考音频也不等于关闭/替换原声。接入与验收见[工作流记录](research/autodl-comfyui-2026-11-07.md)。
 
-`provider_check(providerId, expectedRevision)` 使用本机凭证对固定的 AutoDL `/api/v1/models` 发出 GET，返回鉴权时间、渠道版本及有界目录摘要，不提交任务或回传密钥。请求前后检查版本，检测期间凭证或配置变化则拒绝使用旧结果。检测仅适用于已启用的 AutoDL 渠道。当前真实目录未列出 Seedance，因此 `videoGenerationVerified=false`，不把鉴权成功或目录缺项推断为视频已受理或不可调用。提交阶段明确的 HTTP 401/402/403/404 分别保存固定原因；超时、5xx 和缺失任务号继续进入对账状态，不回显远端响应正文。
+Seedance 自 2026-11-09 冻结：`task_prepare` 与 `provider_check` 已移除，不能新建 `autodl` 渠道或故事板素材；历史 `video` 任务不能提交或重试，冻结前已排队的标记为 `SEEDANCE_FROZEN` 失败，不发送请求。各渠道提交阶段明确的 HTTP 401/402/403/404 分别保存固定原因；超时、5xx 和缺失任务号继续进入对账状态，不回显远端响应正文。
 
 ## 业务范围
 
@@ -39,7 +39,7 @@ HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功
 
 ## 生成状态与授权
 
-`task_prepare` / `comfy_prepare` 只创建 `prepared` 任务，保存输入快照及摘要；本机导出用 `export_start` 冻结编排后直接排队，不经过付费授权。快照固定方案版本、最终提示、模型参数、有序参考、素材/造型/身份版本和原始文件摘要。普通编辑不排队。
+`hosted_prepare` / `comfy_prepare` 只创建 `prepared` 任务，保存输入快照及摘要；本机导出用 `export_start` 冻结编排后直接排队，不经过付费授权。快照固定方案版本、最终提示、模型参数、有序参考、素材/造型/身份版本和原始文件摘要。普通编辑不排队。
 
 `task_submit` 明确列出任务 ID、准确版本、快照摘要、任务数上限和授权依据。整组验证成功后，授权与队列一次事务保存，再返回。调用方使用同一 `mutationId` 重试。供应商尚无可靠报价：`maxAmount` 必须为 `null`，费用返回 `unknown`，填金额上限会拒绝提交。
 
@@ -49,9 +49,7 @@ HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功
 
 取消只支持尚未发送的 `prepared/queued` 任务；尚未核验供应商的单任务远端取消接口，不用 ComfyUI 全局中断代替。`task_retry` 创建新草稿，仍需新授权；未知提交不能重试。手工绑定远端编号必须可查询并保存依据，但不能证明远端输入与本地快照相同。当前渠道无法证明未知任务“未被接收”，该声明会拒绝；放弃监控不代表取消，也不能据此重试。
 
-`generation_catalog` 返回当前明确参数及 `liveVerified=false`。模型编号和限额经过契约与夹具检查，未做本轮真实出片验收；2.0 多视图风险与 2.5 支持仍需分别验证。默认准备提示追加中文 1.5×动作/对白节奏；用户已指定节奏时客户端应使用 `tempo=as-written`，保留原文。文字要求不是执行效果保证。
-
-Seedance在准备、提交与执行前用本地探测器读取准确参考图片，检查宽高各300–6000像素、宽高比0.4–2.5（含边界）。不可读取、尺寸或比例不合规时本地拒绝，并保留普通导入与草稿；ComfyUI不套用此限制。该技术检查不判定人物身份、空间语义或上游人脸资格。依据为2026-11-04核对的[通用视频教程](https://docs.volcengine.com/docs/ark/video-generation-tutorial?lang=zh)。
+`generation_catalog` 返回 H3 托管工作流参数范围及 `liveVerified=false`。默认准备提示追加 1.5×动作/对白节奏；用户已指定节奏时客户端应使用 `tempo=as-written`，保留原文。文字要求不是执行效果保证。
 
 ## HTTP、客户端与同步
 
@@ -89,7 +87,7 @@ JSON 必须符合对应操作的契约，不是任意 JSON 执行器。`scenedoc
 
 AutoDL 视频和云机请求按原软件已有适配逻辑逐项审查后在 SceneDock 重写；没有迁移旧数据库、作品、媒体、凭证或工具集。补充对照了 [Seedance 2.5 官方说明](https://docs.volcengine.com/docs/ark/seedance-2-5?lang=zh)、[Seedance 2.0 官方说明](https://docs.byteplus.com/en/docs/ModelArk/seedance-2-0)、[ComfyUI 原始服务协议](https://github.com/Comfy-Org/ComfyUI/blob/master/server.py)。AutoDL 的[托管 ComfyUI API](https://www.autodl.art/docs/comfyui_api/)是另一种协议，不能当作原始 `/prompt` 服务。
 
-提示词可通过 `@[素材名](asset:素材UUID)` 引用已连接的素材。名称内 `\` 与 `]` 分别写成 `\\` 与 `\]`；普通文本、手写 `@图片N` 保持原样。`task_prepare` 按本次实际输入顺序将正式标签转换为 `@图片N（素材名）` 并冻结，缺少对应输入返回 `PROMPT_REFERENCE`，客户端不能自行填写编号跳过检查。图号规则对照 [Seedance 2.0](https://docs.volcengine.com/docs/ark/seedance-2-0?lang=zh) 与 [2.5](https://docs.volcengine.com/docs/ark/seedance-2-5?lang=zh) 官方参考指代说明；尚未据此验收真实供应商出片。ComfyUI 仍只使用原图声明的输入。
+提示词可通过 `@[素材名](asset:素材UUID)` 引用已连接的素材。名称内 `\` 与 `]` 分别写成 `\\` 与 `\]`；普通文本、手写 `@图片N` 保持原样。`hosted_prepare` 按本次实际输入顺序将正式标签转换为 H3 的图片/音频编号并冻结，缺少对应输入返回 `PROMPT_REFERENCE`，客户端不能自行填写编号跳过检查。ComfyUI 仍只使用原图声明的输入。
 
 macOS arm64 发行构建使用固定并核对发布方 SHA-256 的 [FFmpeg 9.0.2 构建](https://ffmpeg.martin-riedl.de/)，FFprobe 来自锁定的 `@ffprobe-installer/darwin-arm64` 5.0.1（实际 4.4.1）。二进制、版本、许可和来源说明进入发行包；含 nonfree 选项的构建会被打包检查拒绝。Windows/Linux/Intel macOS 需各自构建和真实验收，不能沿用本机结果。
 

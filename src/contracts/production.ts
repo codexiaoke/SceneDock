@@ -12,18 +12,6 @@ import { z } from 'zod';
 import { Id, Model, CanvasNode, CandidateContent, Media } from './workspace.js';
 import { Ref, Revision, records, WorkflowData, StoryboardData } from './studio.js';
 export const AUTODL = 'https://www.autodl.art/api/v1/ark/v3/contents/generations/tasks';
-export const AUTODL_MODELS = 'https://www.autodl.art/api/v1/models';
-export const ProviderCheck = z
-  .object({
-    providerId: Id,
-    providerRevision: Revision,
-    checkedAt: z.string().datetime(),
-    credential: z.literal('valid'),
-    modelCount: z.number().int().nonnegative(),
-    listedSeedanceModels: z.array(z.string().max(200)).max(30),
-    videoGenerationVerified: z.literal(false),
-  })
-  .strict();
 export const Evidence = z.discriminatedUnion('kind', [
   z
     .object({
@@ -239,23 +227,11 @@ export const CloudIdleSettings = z
 export const productionInputs = {
   generation_catalog: z.object({}).strict(),
   provider_list: z.object({}).strict(),
-  provider_check: z.object({ providerId: Id, expectedRevision: Revision }).strict(),
   comfy_check: z
     .object({ providerId: Id, expectedRevision: Revision, workflow: Ref.optional() })
     .strict(),
   provider_save: Provider.omit({ revision: true, hasCredential: true, executionRevision: true })
     .extend({ ...Mutation, expectedRevision: Revision })
-    .strict(),
-  task_prepare: z
-    .object({
-      ...Mutation,
-      providerId: Id,
-      canvasId: Id,
-      plan: Ref,
-      parameters: Parameters,
-      tempo: z.enum(['1.5x', 'as-written']).default('1.5x'),
-      references: z.array(Ref).max(30),
-    })
     .strict(),
   hosted_prepare: z
     .object({
@@ -399,21 +375,6 @@ export const Inspection = z
 export const productionOutputs = {
   generation_catalog: z
     .object({
-      endpoint: z.string().url(),
-      models: z.array(
-        z
-          .object({
-            model: Model,
-            modelIds: z.array(z.string()),
-            resolutions: z.array(z.string()),
-            maxImages: z.number().int(),
-            storyboardReference: z.boolean().optional(),
-            minSeconds: z.literal(4),
-            maxSeconds: z.literal(15),
-            liveVerified: z.literal(false),
-          })
-          .strict(),
-      ),
       remoteCancel: z.literal(false),
       reliableQuote: z.literal(false),
       hosted: z
@@ -435,7 +396,6 @@ export const productionOutputs = {
     })
     .strict(),
   provider_list: z.array(Provider),
-  provider_check: ProviderCheck,
   comfy_check: z
     .object({
       providerId: Id,
@@ -447,7 +407,6 @@ export const productionOutputs = {
     })
     .strict(),
   provider_save: Provider,
-  task_prepare: Task,
   hosted_prepare: Task,
   task_read: Task.extend({ priorExecution: PriorExecution.optional() }),
   task_list: z.object({ items: z.array(TaskSummary), next: Id.nullable() }).strict(),

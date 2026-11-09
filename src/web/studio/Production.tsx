@@ -17,8 +17,6 @@ import {
 import { z } from 'zod';
 import {
   GenerationDraft,
-  Parameters,
-  MODEL_SPECS,
   H3_DEFAULTS,
   generationDefaults,
 } from '../../contracts/generation.js';
@@ -149,8 +147,7 @@ function PlanEditor({
     [audioPicker, setAudioPicker] = useState(false),
     [comfyCheck, setComfyCheck] = useState<Output<'comfy_check'>>(),
     [prepared, setPrepared] = useState<string>();
-  const p = draft.value,
-    model = MODEL_SPECS.find((m) => m.model === p.model) ?? MODEL_SPECS[3];
+  const p = draft.value;
   const generation: pGeneration =
     p.generation ??
     generationDefaults(
@@ -785,122 +782,24 @@ function PlanEditor({
                 })}
               </>
             ) : (
-              <>
-                <Field label="模型">
-                  <Select
-                    value={p.model ?? ''}
-                    onChange={(e) => {
-                      const m = MODEL_SPECS.find((m) => m.model === e.target.value)!;
-                      change({
-                        model: m.model,
-                        generation: {
-                          ...generation,
-                          modelId: m.modelIds[0],
-                          resolution: m.resolutions.some((r) => r === generation.resolution)
-                            ? generation.resolution
-                            : '720p',
-                        },
-                      });
-                    }}
-                  >
-                    <SelectOption value="" disabled>
-                      选择模型
-                    </SelectOption>
-                    {MODEL_SPECS.map((m) => (
-                      <SelectOption key={m.model} value={m.model}>
-                        {m.model.replace('seedance-', 'Seedance ')}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                </Field>
-                <div className="field-pair">
-                  <Field label="片长">
-                    <Select
-                      value={p.duration ?? ''}
-                      onChange={(e) =>
-                        change({ duration: e.target.value ? Number(e.target.value) : null })
-                      }
-                    >
-                      <SelectOption value="">按动作选择</SelectOption>
-                      {Array.from({ length: 15 }, (_, i) => (
-                        <SelectOption key={i + 1} value={i + 1}>
-                          {i + 1} 秒{i + 1 < 4 ? '（草稿）' : ''}
-                        </SelectOption>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="画幅">
-                    <Select
-                      value={p.aspectRatio}
-                      onChange={(e) =>
-                        change({ aspectRatio: e.target.value as Plan['aspectRatio'] })
-                      }
-                    >
-                      {Parameters.shape.ratio.options.map((r) => (
-                        <SelectOption key={r} value={r}>
-                          {r === 'adaptive' ? '自适应' : r}
-                        </SelectOption>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-                <div className="field-pair">
-                  <Field label="分辨率">
-                    <Select
-                      value={generation.resolution}
-                      onChange={(e) =>
-                        configure({ resolution: e.target.value as pGeneration['resolution'] })
-                      }
-                    >
-                      {model.resolutions.map((r) => (
-                        <SelectOption key={r}>{r}</SelectOption>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="节奏">
-                    <Select
-                      value={generation.tempo}
-                      onChange={(e) => configure({ tempo: e.target.value as pGeneration['tempo'] })}
-                    >
-                      <SelectOption value="1.5x">默认 1.5×</SelectOption>
-                      <SelectOption value="as-written">按提示原有要求</SelectOption>
-                    </Select>
-                  </Field>
-                </div>
-                {model.modelIds.length > 1 && (
-                  <Field label="渠道模型编号">
-                    <Select
-                      value={generation.modelId ?? model.modelIds[0]}
-                      onChange={(e) =>
-                        configure({ modelId: e.target.value as pGeneration['modelId'] })
-                      }
-                    >
-                      {model.modelIds.map((id) => (
-                        <SelectOption key={id}>{id}</SelectOption>
-                      ))}
-                    </Select>
-                  </Field>
-                )}
-                <div className="check-row">
-                  <label>
-                    <Checkbox
-                      checked={generation.audio}
-                      onChange={(e) => configure({ audio: e.target.checked })}
-                    />
-                    生成原生声音
-                  </label>
-                  <label>
-                    <Checkbox
-                      checked={generation.watermark}
-                      onChange={(e) => configure({ watermark: e.target.checked })}
-                    />
-                    水印
-                  </label>
-                </div>
-                {invalidDuration && p.duration !== null && (
-                  <p className="studio-help warning">生成片长需为 4–15 秒。</p>
-                )}
-              </>
+              <div className="studio-help warning">
+                <p>Seedance 已停用，此方案只保留历史参数。改用 H3 后可继续准备任务。</p>
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    change({
+                      model: 'h3',
+                      generation: generationDefaults(
+                        'h3',
+                        providers.value?.find((x) => x.enabled && x.kind === 'autodl-comfy')?.id ??
+                          null,
+                      ),
+                    })
+                  }
+                >
+                  改用 H3
+                </button>
+              </div>
             )}
           </fieldset>
         </div>

@@ -8,7 +8,7 @@ import type { StudioRecord, WorkflowBinding } from '../../contracts/studio.js';
 import { executionWorkflowGraph } from '../../core/workflow.js';
 import { fail } from '../../core/studio.js';
 
-import { AUTODL, AUTODL_MODELS } from '../../contracts/production.js';
+import { AUTODL } from '../../contracts/production.js';
 export { AUTODL } from '../../contracts/production.js';
 import { SubmitError, ProviderPollError } from '../../core/errors.js';
 import { AUTODL_COMFY } from '../../contracts/generation.js';
@@ -116,44 +116,6 @@ export class NetworkProvider implements ProviderClient {
       missingNodeTypes,
     };
   }
-  async check(c: Connection, signal?: AbortSignal) {
-    if (c.kind !== 'autodl') fail('PROVIDER_TYPE', '此连接检测仅适用于 AutoDL。');
-    let result: Awaited<ReturnType<typeof json>>;
-    try {
-      result = await json(AUTODL_MODELS, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${c.token}` },
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-          : AbortSignal.timeout(15000),
-      });
-    } catch {
-      fail('PROVIDER_UNREACHABLE', '无法连接 AutoDL，请检查网络后重试。', 502);
-    }
-    if (!result.response.ok) {
-      const status = result.response.status;
-      if (status === 401) fail('PROVIDER_AUTH_FAILED', 'AutoDL 密钥无效或已失效，请重新填写。');
-      if (status === 403) fail('PROVIDER_ACCESS_DENIED', '此 AutoDL 密钥没有访问权限。');
-      if (status === 429) fail('PROVIDER_RATE_LIMITED', 'AutoDL 请求过于频繁，请稍后重试。');
-      fail('PROVIDER_CHECK_FAILED', 'AutoDL 暂时无法验证连接，请稍后重试。', 502);
-    }
-    const catalog = z
-      .object({
-        object: z.literal('list'),
-        data: z.array(z.object({ id: z.string().min(1).max(200) })).max(1000),
-        success: z.literal(true).optional(),
-      })
-      .safeParse(result.body);
-    if (!catalog.success)
-      fail('PROVIDER_RESPONSE_INVALID', 'AutoDL 返回的模型目录格式无法识别。', 502);
-    return {
-      modelCount: catalog.data.data.length,
-      listedSeedanceModels: catalog.data.data
-        .map((m) => m.id)
-        .filter((id) => /seedance/i.test(id))
-        .slice(0, 30),
-    };
-  }
   async submit(
     task: TaskRecord,
     c: Connection,
@@ -163,29 +125,8 @@ export class NetworkProvider implements ProviderClient {
   ) {
     const s = task.snapshot;
     let url: string, body: unknown;
-    if (s.kind === 'video') {
-      url = AUTODL;
-      const p = s.parameters;
-      body = {
-        model: p.modelId,
-        content: [
-          { type: 'text', text: s.prompt },
-          ...images.map((i) => ({
-            type: 'image_url',
-            role: 'reference_image',
-            image_url: { url: `data:${i.mime};base64,${Buffer.from(i.bytes).toString('base64')}` },
-          })),
-        ],
-        duration: p.duration,
-        resolution: p.resolution,
-        ratio: p.ratio,
-        generate_audio: p.audio,
-        watermark: p.watermark,
-        ...(p.model === 'seedance-2.5' && images.length
-          ? { omni_reference_task_type: 'reference' }
-          : {}),
-      };
-    } else if (s.kind === 'hosted') {
+    if (s.kind === 'video') fail('SEEDANCE_FROZEN', 'Seedance 已停用，不再提交新任务。');
+    if (s.kind === 'hosted') {
       url = `${AUTODL_COMFY}/${s.parameters.workflowId}`;
       const encoded = (id: string) => {
         const media = images.find((i) => i.assetId === id);
@@ -266,7 +207,7 @@ export class NetworkProvider implements ProviderClient {
           },
           body: JSON.stringify(body),
         },
-        s.kind === 'video' ? 300000 : 60000,
+        60000,
       );
     } catch (error) {
       if (error instanceof SubmitError) throw error;
@@ -287,23 +228,15 @@ export class NetworkProvider implements ProviderClient {
       });
     }
     if (!result.response.ok) {
-      if (s.kind === 'video') {
-        const code = {
-          401: 'PROVIDER_AUTH_FAILED',
-          402: 'PROVIDER_BALANCE_LOW',
-          403: 'PROVIDER_ACCESS_DENIED',
-          404: 'PROVIDER_ENDPOINT_UNAVAILABLE',
-        } as const;
-        const reason = code[result.response.status as keyof typeof code];
-        if (reason) throw new SubmitError(false, reason, diagnostic(result, c.token));
-        const detail = diagnostic(result, c.token);
-        if (
-          result.response.status === 400 &&
-          (detail.code === 'InputImageSensitiveContentDetected.PrivacyInformation' ||
-            detail.message?.startsWith('InputImageSensitiveContentDetected.PrivacyInformation:'))
-        )
-          throw new SubmitError(false, 'PROVIDER_PORTRAIT_REQUIRED', detail);
-      }
+      // 这些状态说明请求未被受理，可以确定失败；其余 5xx、408、429 仍按未知处理。
+      const code = {
+        401: 'PROVIDER_AUTH_FAILED',
+        402: 'PROVIDER_BALANCE_LOW',
+        403: 'PROVIDER_ACCESS_DENIED',
+        404: 'PROVIDER_ENDPOINT_UNAVAILABLE',
+      } as const;
+      const reason = code[result.response.status as keyof typeof code];
+      if (reason) throw new SubmitError(false, reason, diagnostic(result, c.token));
       throw new SubmitError(
         result.response.status >= 500 || [408, 429].includes(result.response.status),
         'SUBMISSION_REJECTED',
@@ -325,9 +258,7 @@ export class NetworkProvider implements ProviderClient {
         diagnostic(result, c.token),
       );
     }
-    const id = (result.body as { id?: unknown; prompt_id?: unknown } | null)?.[
-      s.kind === 'video' ? 'id' : 'prompt_id'
-    ];
+    const id = (result.body as { prompt_id?: unknown } | null)?.prompt_id;
     if (!RemoteId.safeParse(id).success)
       throw new SubmitError(true, 'SUBMISSION_REJECTED', diagnostic(result, c.token));
     return id as string;

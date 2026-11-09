@@ -24,7 +24,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
     [concurrency, setConcurrency] = useState(1),
     [token, setToken] = useState(''),
     [checking, setChecking] = useState(false),
-    [checked, setChecked] = useState<Output<'provider_check'> | Output<'comfy_check'>>(),
+    [checked, setChecked] = useState<Output<'comfy_check'>>(),
     [editing, setEditing] = useState(false);
   const record = providers.value?.find((p) => p.id === selected);
   const baseline = useRef<ProviderRecord | undefined>(undefined);
@@ -94,7 +94,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 <strong>{p.title}</strong>
                 <small>
                   {p.kind === 'autodl'
-                    ? 'AutoDL Seedance'
+                    ? 'AutoDL Seedance（已停用）'
                     : p.kind === 'autodl-comfy'
                       ? 'AutoDL · H3 工作流'
                       : instanceTitle}{' '}
@@ -164,17 +164,11 @@ export function Settings({ onClose }: { onClose: () => void }) {
                     {record.hasCredential ? '已保存凭证' : '未填写凭证'}
                   </span>
                 )}
-                {record && record.kind !== 'autodl-comfy' && (
+                {record && record.kind === 'comfy' && (
                   <button
                     type="button"
                     className="secondary"
-                    disabled={
-                      action.busy ||
-                      dirty ||
-                      conflict ||
-                      (record.kind === 'autodl' && !record.hasCredential) ||
-                      !record.enabled
-                    }
+                    disabled={action.busy || dirty || conflict || !record.enabled}
                     onClick={() =>
                       void action.run(async () => {
                         setChecked(undefined);
@@ -184,11 +178,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                             providerId: record.id,
                             expectedRevision: record.revision,
                           };
-                          const result =
-                            record.kind === 'comfy'
-                              ? await api.call('comfy_check', input)
-                              : await api.call('provider_check', input);
-                          setChecked(result);
+                          setChecked(await api.call('comfy_check', input));
                         } finally {
                           setChecking(false);
                         }
@@ -208,13 +198,9 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   <div className="connection-check" role="status">
                     <span>
                       <Check size={15} />
-                      {'running' in checked ? 'ComfyUI 已连接' : '密钥验证通过'}
+                      ComfyUI 已连接
                     </span>
-                    <small>
-                      {'running' in checked
-                        ? `运行 ${checked.running} · 排队 ${checked.pending}`
-                        : '视频生成尚未实测'}
-                    </small>
+                    <small>{`运行 ${checked.running} · 排队 ${checked.pending}`}</small>
                   </div>
                 )}
               <ErrorMessage

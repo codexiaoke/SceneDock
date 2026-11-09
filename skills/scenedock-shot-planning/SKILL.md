@@ -20,4 +20,4 @@ description: 为 SceneDock 的正式场次选择镜头顺序、机位、景别�
 
 按[记录映射](../_shared/records.md)使用 `scene_save`、`shot_save` 和准确正文版本。已有完整结构化分镜可用 `storyboard_import` 创建场次和镜头；一集在同一主画布分场。用 `shot.plan` 指向实际生成节点，多镜可关联同一 plan。估时依据、切点理由与前后状态用既有文字字段或关联的 `direction` 资料。
 
-分镜中的原句、动作与声源保留模型无关表达。交给[H3](../scenedock-h3-video/SKILL.md)时，用准确计划版本和实际输入选择三字段或六字段；旧方案按实际 Seedance 版本成文。H3 的画面条件用独立人物板、道具和无人场景，调度与构图写入镜头文字。Seedance 2.5 的图像故事板按其[独立规范](../scenedock-visual-assets/references/storyboards.md)处理。
+分镜中的原句、动作与声源保留模型无关表达。交给[H3](../scenedock-h3-video/SKILL.md)时，用准确计划版本和实际输入选择三字段或六字段。H3 的画面条件用独立人物板、道具和无人场景，调度与构图写入镜头文字。

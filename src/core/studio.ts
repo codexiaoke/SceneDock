@@ -539,6 +539,12 @@ export class Studio {
     if ((previous?.revision ?? 0) !== input.expectedRevision)
       fail('REVISION_CONFLICT', '记录已更新，请读取当前版本后比较。', 409);
     if (
+      !previous &&
+      kind === 'asset' &&
+      (input.data as { videoReference?: string } | null)?.videoReference === 'storyboard'
+    )
+      fail('SEEDANCE_FROZEN', 'Seedance 2.5 故事板已停用，只保留历史记录。');
+    if (
       previous &&
       (previous.deleted || previous.kind !== kind || previous.projectId !== input.projectId)
     )

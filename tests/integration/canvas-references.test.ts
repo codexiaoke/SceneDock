@@ -8,7 +8,8 @@ import {
 } from '../../src/web/canvas/references.js';
 import { preparePlan } from '../../src/web/client/prepare-plan.js';
 import { SceneDockClient } from '../../src/client/client.js';
-import { uuid, projectFixture, prepare, parameters } from '../helpers/fixtures.js';
+import { uuid, projectFixture, prepare } from '../helpers/fixtures.js';
+import { generationDefaults } from '../../src/contracts/generation.js';
 
 const node = (content: NodeData, y = 0): NodeRecord => ({
   id: uuid(),
@@ -87,7 +88,7 @@ test('重连素材别名不重复输入、不改变参考顺序；断线同步�
     ...p,
     generation: {
       providerId: null,
-      modelId: parameters.modelId,
+      modelId: null,
       resolution: '720p' as const,
       audio: true,
       watermark: false,
@@ -118,16 +119,7 @@ test('节点与侧栏共用准备逻辑，真实HTTP只创建prepared任务，�
     expectedContentRevision: 1,
     content: {
       kind: 'plan',
-      generation: {
-        providerId: provider.id,
-        modelId: parameters.modelId,
-        resolution: parameters.resolution,
-        audio: true,
-        watermark: false,
-        tempo: 'as-written',
-        workflow: null,
-        comfyValues: [],
-      },
+      generation: { ...generationDefaults('h3', provider.id), tempo: 'as-written' },
       libraryReferences: [],
     },
   });
@@ -136,8 +128,8 @@ test('节点与侧栏共用准备逻辑，真实HTTP只创建prepared任务，�
   assert.equal(task.state, 'prepared');
   assert.equal(task.remoteId, null);
   assert.equal(
-    task.snapshot.kind === 'video' && task.snapshot.plan.revision,
+    task.snapshot.kind === 'hosted' && task.snapshot.plan.revision,
     saved.contentRevision,
   );
-  assert.equal(task.snapshot.kind === 'video' && task.snapshot.parameters.duration, 6);
+  assert.equal(task.snapshot.kind === 'hosted' && task.snapshot.parameters.duration, 6);
 });

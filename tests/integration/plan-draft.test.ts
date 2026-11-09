@@ -2,21 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { projectFixture, prepare, parameters, uuid, setup } from '../helpers/fixtures.js';
+import { generationDefaults } from '../../src/contracts/generation.js';
 
 test('方案执行设置在 HTTP/MCP 共用数据保存；重启与归档保留，准备不能跳过已保存参数', async (t) => {
   const { f, canvas, plan, project } = await projectFixture(t),
     { provider } = await prepare(f, canvas.id, plan.id),
     b = f.current.backend;
-  const generation = {
-    providerId: provider.id,
-    modelId: parameters.modelId,
-    resolution: parameters.resolution,
-    audio: true,
-    watermark: false,
-    tempo: 'as-written' as const,
-    workflow: null,
-    comfyValues: [],
-  };
+  const generation = { ...generationDefaults('h3', provider.id), tempo: 'as-written' as const };
   await b.execute(
     'node_update',
     {
@@ -42,17 +34,18 @@ test('方案执行设置在 HTTP/MCP 共用数据保存；重启与归档保留�
     parameters,
     tempo: 'as-written' as const,
     references: [],
+    audioReferences: [],
   };
   await assert.rejects(
-    f.current.backend.execute('task_prepare', {
+    f.current.backend.execute('hosted_prepare', {
       ...input,
       parameters: { ...parameters, duration: 7 },
     }),
     { code: 'PLAN_PARAMETER_CONFLICT' },
   );
-  const task = await f.current.backend.execute('task_prepare', { ...input, mutationId: uuid() });
+  const task = await f.current.backend.execute('hosted_prepare', { ...input, mutationId: uuid() });
   assert.equal(
-    task.snapshot.kind === 'video' && task.snapshot.prompt,
+    task.snapshot.kind === 'hosted' && task.snapshot.prompt,
     plan.content.kind === 'plan' && plan.content.prompt,
   );
   const archive = await f.current.archive.export(project.id),

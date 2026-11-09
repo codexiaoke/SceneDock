@@ -34,7 +34,7 @@ export const creativeGuides = {
 按观看顺序写起始状态、谁先做什么、对方如何回应、最后留下什么。机位、景别、焦点和运镜服务具体信息；交接须看见关键接触，切镜不重复动作。多人站位相对门、窗、桌、柜等固定锚点说明，反打后仍使用同一人物名。
 
 按真实输入选择 H3 格式
-纯文本依次使用 integrated_multimodal_description、overall_soundscape、non_diegetic_music。用到独立图片或参考音频时，依次使用 subject_definitions、summary、retention_analysis、detailed_description、overall_soundscape、non_diegetic_music。英文描述保留原语言对白和标点。旧 Seedance 方案按原模型版本核对。
+纯文本依次使用 integrated_multimodal_description、overall_soundscape、non_diegetic_music。用到独立图片或参考音频时，依次使用 subject_definitions、summary、retention_analysis、detailed_description、overall_soundscape、non_diegetic_music。英文描述保留原语言对白和标点。Seedance 已停用，旧方案只读。
 
 切点与声音
 首镜用 [Shot 1]，后续切镜用 [Shot N] At MM:SS.mmm。图片与音频各自按实际输入编号，说话人按首次发声顺序分配 S1、S2 并跨镜沿用。写清发声者、现场或内心声源、原句和动作依赖。环境声、物理声和画外配乐各有职责。H3 保留原生声画，声线和口型用实际候选复查。精确字幕可在编排中制作。
@@ -59,9 +59,9 @@ export const creativeGuides = {
 独立道具
 看清本场要操作的部位、完整轮廓、材质和相对尺度。交接要有握持或承托位置，开合要有实际结构；当前开合、破损、数量和持有者与剧本起点一致。关键剧情文字须真实可辨，不以生成成功代替文字核对。没有人物手持或剧情场景，也不拼多个动作阶段。
 
-故事板与输入范围
-Seedance 2.5可用独立多宫格故事板表达镜头顺序与大致构图，登记真实格数与读取顺序；建议少于15格，不保证逐格复刻。人物身份、场景和道具仍各自分工。单幅人物场景合成、独立关键帧、首尾帧及视频抽帧不作为当前视频图片参考。
+输入范围
+人物身份、场景和道具各自分工。单幅人物场景合成、独立关键帧、首尾帧及视频抽帧不作为当前视频图片参考。
 
 原图、来源与技术条件
-交付前看真实原图，核对脸与装造、空间通道、操作面和同版连续性，保留提示、输入、原文件及返修来源。当前图片导入支持PNG、JPEG、WebP，单张不超过20MB；Seedance准备时检查宽高各300–6000像素、宽高比0.4–2.5、编码参考总量不超过60MB。技术通过不代表视觉合格或已取得人像渠道资格；一组半写实素材成功不能推广到所有人物图。`,
+交付前看真实原图，核对脸与装造、空间通道、操作面和同版连续性，保留提示、输入、原文件及返修来源。当前图片导入支持PNG、JPEG、WebP，单张不超过20MB；准备时检查编码参考总量不超过60MB。技术通过不代表视觉合格或已取得人像渠道资格；一组半写实素材成功不能推广到所有人物图。`,
 } as const;

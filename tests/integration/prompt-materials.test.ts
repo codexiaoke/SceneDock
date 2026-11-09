@@ -93,13 +93,14 @@ test('服务冻结标签的真实图片编号；缺少输入拒绝准备，重�
     parameters,
     tempo: 'as-written' as const,
     references: [{ id: asset.id, revision: asset.revision }],
+    audioReferences: [],
   };
   await assert.rejects(
-    b.execute('task_prepare', { ...input, mutationId: uuid(), references: [] }),
+    b.execute('hosted_prepare', { ...input, mutationId: uuid(), references: [] }),
     { code: 'PROMPT_REFERENCE' },
   );
-  const task = await b.execute('task_prepare', input);
-  assert.equal(task.snapshot.kind === 'video' && task.snapshot.prompt, '@图片1（人物） 走向门口。');
+  const task = await b.execute('hosted_prepare', input);
+  assert.equal(task.snapshot.kind === 'hosted' && task.snapshot.prompt, '<Picture 1> 走向门口。');
   assert.equal(task.state, 'prepared');
   assert.equal(submits, 0);
   await b.execute('node_update', {
@@ -112,8 +113,8 @@ test('服务冻结标签的真实图片编号；缺少输入拒绝准备，重�
   await f.reopen();
   const frozen = await f.current.backend.execute('task_read', { taskId: task.id });
   assert.equal(
-    frozen.snapshot.kind === 'video' && frozen.snapshot.prompt,
-    '@图片1（人物） 走向门口。',
+    frozen.snapshot.kind === 'hosted' && frozen.snapshot.prompt,
+    '<Picture 1> 走向门口。',
   );
   await f.current.backend.execute('task_submit', submit(frozen));
   await f.current.production.tick();

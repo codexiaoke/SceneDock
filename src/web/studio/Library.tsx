@@ -214,7 +214,6 @@ export function AssetImport({
                 <SelectOption value="character">人物</SelectOption>
                 <SelectOption value="scene">场景</SelectOption>
                 <SelectOption value="prop">道具</SelectOption>
-                <SelectOption value="storyboard">故事板</SelectOption>
               </Select>
             </Field>
             {role !== 'storyboard' && (
@@ -635,19 +634,15 @@ export function Library({
             <SelectOption value="global">全局素材</SelectOption>
             {project && <SelectOption value="project">{project.data.title}</SelectOption>}
           </Select>
-          <button
-            className="primary"
-            onClick={() =>
-              tab === 'style'
-                ? setStyleForm('new')
-                : tab === 'storyboard'
-                  ? setImporting(true)
-                  : setSubjectForm('new')
-            }
-          >
-            <Plus size={16} />
-            {tab === 'style' ? '新建风格' : tab === 'storyboard' ? '导入故事板' : '新建身份'}
-          </button>
+          {tab !== 'storyboard' && (
+            <button
+              className="primary"
+              onClick={() => (tab === 'style' ? setStyleForm('new') : setSubjectForm('new'))}
+            >
+              <Plus size={16} />
+              {tab === 'style' ? '新建风格' : '新建身份'}
+            </button>
+          )}
         </div>
       </header>
       <div className="library-toolbar">
@@ -662,7 +657,7 @@ export function Library({
                 setLookId(undefined);
               }}
             >
-              {t === 'style' ? '风格与方法' : t === 'storyboard' ? '故事板' : roleLabels[t]}
+              {t === 'style' ? '风格与方法' : t === 'storyboard' ? '故事板（历史）' : roleLabels[t]}
             </button>
           ))}
         </div>

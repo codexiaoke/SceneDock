@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from '../../src/server/http/app.js';
 import type { ProviderClient } from '../../src/adapters/providers/client.js';
 import type { CloudClient } from '../../src/core/ports.js';
-import { AUTODL } from '../../src/adapters/providers/client.js';
+import { AUTODL_COMFY, H3_WORKFLOW } from '../../src/contracts/generation.js';
 import type { TaskRecord } from '../../src/contracts/production.js';
 export const uuid = randomUUID;
 export async function setup(t: TestContext, client?: ProviderClient, cloud?: CloudClient) {
@@ -68,7 +68,7 @@ export async function projectFixture(t: TestContext, client?: ProviderClient, cl
       kind: 'plan',
       title: '走到门前',
       prompt: '她走到门前，停下。',
-      model: 'seedance-2.5',
+      model: 'h3',
       duration: 6,
       aspectRatio: '16:9',
       referenceNodeIds: [],
@@ -77,40 +77,42 @@ export async function projectFixture(t: TestContext, client?: ProviderClient, cl
   return { f, project, canvas: canvas.canvas, plan };
 }
 export const parameters = {
-  model: 'seedance-2.5' as const,
-  modelId: 'doubao-seedance-2-5-260628' as const,
+  workflowId: H3_WORKFLOW,
   duration: 6,
-  resolution: '720p' as const,
-  ratio: '16:9' as const,
-  audio: true,
-  watermark: false,
+  resolution: '768p横' as const,
+  seed: null,
 };
+/** 已保存凭证、可准备任务的 AutoDL H3 托管渠道。 */
+export async function hostedProvider(f: Awaited<ReturnType<typeof setup>>) {
+  const p = await f.current.backend.execute('provider_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    title: 'AutoDL 工作流',
+    kind: 'autodl-comfy',
+    baseUrl: AUTODL_COMFY,
+    concurrency: 1,
+    enabled: true,
+    expectedRevision: 0,
+  });
+  await f.current.production.setCredential(p.id, 'fake-test-token');
+  return f.current.production.provider(p.id);
+}
 export async function prepare(
   f: Awaited<ReturnType<typeof setup>>,
   canvasId: string,
   planId: string,
 ) {
-  const b = f.current.backend,
-    p = await b.execute('provider_save', {
-      mutationId: uuid(),
-      id: uuid(),
-      title: 'AutoDL',
-      kind: 'autodl',
-      baseUrl: AUTODL,
-      concurrency: 1,
-      enabled: true,
-      expectedRevision: 0,
-    });
-  await f.current.production.setCredential(p.id, 'fake-test-token');
+  const provider = await hostedProvider(f);
   return {
-    provider: f.current.production.provider(p.id),
-    task: await b.execute('task_prepare', {
+    provider,
+    task: await f.current.backend.execute('hosted_prepare', {
       mutationId: uuid(),
-      providerId: p.id,
+      providerId: provider.id,
       canvasId,
       plan: { id: planId, revision: 1 },
       parameters,
       references: [],
+      audioReferences: [],
     }),
   };
 }

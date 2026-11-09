@@ -47,6 +47,7 @@ import {
   H3Parameters,
 } from '../contracts/generation.js';
 
+const SEEDANCE_FROZEN = 'Seedance 已停用，只保留历史记录；请改用 H3 或自有 ComfyUI。';
 export class Production {
   private timer?: ReturnType<typeof setInterval>;
   private stopped = false;
@@ -84,42 +85,6 @@ export class Production {
       const p = this.studio.get(ref.id, 'style', ref.revision);
       if (p.data.models?.length && !p.data.models.includes(model))
         fail('PRESET_MODEL', '所选预设不适用于此模型。');
-    }
-  }
-  private prompt(text: string, references: z.infer<typeof Reference>[]) {
-    try {
-      const body = resolvePromptMentions(
-        text,
-        references.map((r) => r.asset),
-      );
-      const seen = new Set<string>(),
-        voices: string[] = [];
-      for (const [index, r] of references.entries())
-        if (r.subject && !seen.has(r.subject.id)) {
-          seen.add(r.subject.id);
-          const subject = this.studio.get(r.subject.id, 'subject', r.subject.revision);
-          if (subject.data.voice) {
-            const preset = this.studio.get(
-              subject.data.voice.id,
-              'style',
-              subject.data.voice.revision,
-            );
-            voices.push(
-              `${subject.data.title}（@图片${index + 1}）的声音：${renderPreset(preset.data, []).text}`,
-            );
-          }
-        }
-      const boards = references.flatMap((r, index) =>
-        r.role === 'storyboard' && r.storyboard
-          ? [
-              `故事板 @图片${index + 1}：共${r.storyboard.panelCount}格；读取顺序：${r.storyboard.readingOrder}。仅提供镜头顺序、剧情关系与大致构图，不继承线稿画风、标注文字或占位人物。动作、运镜、最终人物及风格按本提示正文与对应独立素材表达；每格细节不要求逐一复刻。`,
-            ]
-          : [],
-      );
-      return [body, ...boards, ...voices].join('\n\n');
-    } catch (error) {
-      if (error instanceof PromptReferenceError) fail('PROMPT_REFERENCE', error.message);
-      throw error;
     }
   }
   provider(id: string) {
@@ -234,20 +199,8 @@ export class Production {
     if (!g) return;
     if (g.providerId !== snapshot.providerId)
       fail('PLAN_PARAMETER_CONFLICT', '生成渠道与保存方案不一致。', 409);
-    if (snapshot.kind === 'video') {
-      const p = snapshot.parameters;
-      if (
-        plan.model !== p.model ||
-        plan.duration !== p.duration ||
-        plan.aspectRatio !== p.ratio ||
-        g.modelId !== p.modelId ||
-        g.resolution !== p.resolution ||
-        g.audio !== p.audio ||
-        g.watermark !== p.watermark ||
-        g.tempo !== snapshot.tempo
-      )
-        fail('PLAN_PARAMETER_CONFLICT', '执行参数与保存方案不一致，请先保存修改。', 409);
-    } else if (snapshot.kind === 'hosted') {
+    if (snapshot.kind === 'video') return; // Seedance 已冻结，历史快照不再提交。
+    if (snapshot.kind === 'hosted') {
       if (
         plan.model !== 'h3' ||
         plan.duration !== snapshot.parameters.duration ||
@@ -293,6 +246,7 @@ export class Production {
     return task;
   }
   private async validateSnapshot(task: TaskRecord) {
+    if (task.snapshot.kind === 'video') fail('SEEDANCE_FROZEN', SEEDANCE_FROZEN);
     this.checkDraft(task.snapshot);
     const s = task.snapshot;
     if (hash(s) !== task.snapshotHash) fail('SNAPSHOT_HASH', '任务快照摘要不匹配。');
@@ -304,7 +258,7 @@ export class Production {
     }
     if (
       this.provider(s.providerId).kind !==
-      (s.kind === 'video' ? 'autodl' : s.kind === 'hosted' ? 'autodl-comfy' : 'comfy')
+      (s.kind === 'hosted' ? 'autodl-comfy' : 'comfy')
     )
       fail('PROVIDER_TYPE', '任务与渠道协议类型不匹配。');
     const plan = this.store.node(s.plan.id),
@@ -325,27 +279,7 @@ export class Production {
     );
     if (hash(refs) !== hash(s.references))
       fail('SNAPSHOT_REFERENCE', '冻结的素材用途、顺序或摘要与正式版本不符。');
-    if (s.kind === 'video') {
-      await this.checkImageDimensions(s.references);
-      this.checkPresetModels(s.presetUses ?? [], s.references, s.parameters.model);
-      const prompt = this.prompt(version.content.prompt, s.references);
-      const expected =
-        s.tempo === '1.5x' ? `${prompt}\n\n整体动作与对白以 1.5× 节奏执行。` : prompt;
-      if (
-        hash(s.presetUses ?? []) !==
-        hash(version.content.kind === 'plan' ? (version.content.presetUses ?? []) : [])
-      )
-        fail('SNAPSHOT_PRESETS', '预设来源与方案版本不符。');
-      if (s.prompt !== expected) fail('SNAPSHOT_PROMPT', '提示与正式方案版本不符。');
-      const spec = MODEL_SPECS.find((m) => m.model === s.parameters.model);
-      if (
-        !spec ||
-        !spec.modelIds.some((id) => id === s.parameters.modelId) ||
-        !spec.resolutions.some((r) => r === s.parameters.resolution) ||
-        s.references.length > spec.maxImages
-      )
-        fail('MODEL_PARAMETERS', '冻结参数不符合该模型契约。');
-    } else if (s.kind === 'hosted') {
+    if (s.kind === 'hosted') {
       await this.validateHosted(s, version.content.prompt, version.content.presetUses ?? []);
     } else {
       const workflow = this.studio.get(s.workflow.id, 'workflow', s.workflow.revision);
@@ -450,43 +384,6 @@ export class Production {
       fail('SNAPSHOT_PRESETS', '预设版本与保存方案不符。');
     if (s.prompt !== this.hostedPrompt(prompt, s.references, audios, s.tempo))
       fail('SNAPSHOT_PROMPT', 'H3 提示与正式方案版本不符。');
-  }
-  private async checkImageDimensions(references: z.infer<typeof Reference>[]) {
-    const limits = SEEDANCE_IMAGE_LIMITS;
-    for (const [index, ref] of references.entries()) {
-      let info;
-      try {
-        info = await this.engine.inspect(ref.mediaId);
-      } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'MEDIA_CORRUPT')
-          throw error;
-        fail(
-          'REFERENCE_IMAGE_INVALID',
-          `第${index + 1}张参考图无法读取有效尺寸，请重新导入完整图片。`,
-        );
-      }
-      const { width, height } = info;
-      if (!width || !height || !Number.isInteger(width) || !Number.isInteger(height))
-        fail(
-          'REFERENCE_IMAGE_INVALID',
-          `第${index + 1}张参考图无法读取有效尺寸，请重新导入完整图片。`,
-        );
-      if (
-        width < limits.minSide ||
-        height < limits.minSide ||
-        width > limits.maxSide ||
-        height > limits.maxSide
-      )
-        fail(
-          'REFERENCE_IMAGE_DIMENSIONS',
-          `第${index + 1}张参考图为${width}×${height}像素，Seedance要求宽和高分别在${limits.minSide}–${limits.maxSide}像素之间。请提供符合尺寸的原图。`,
-        );
-      if (width / height < limits.minRatio || width / height > limits.maxRatio)
-        fail(
-          'REFERENCE_IMAGE_RATIO',
-          `第${index + 1}张参考图为${width}×${height}像素，Seedance要求宽高比在${limits.minRatio}–${limits.maxRatio}之间。请重新制作符合比例的图片。`,
-        );
-    }
   }
   async setCredential(id: string, value: string | null) {
     if (id !== 'autodl-cloud') this.provider(id);
@@ -646,14 +543,6 @@ export class Production {
     switch (name) {
       case 'generation_catalog':
         return {
-          endpoint: AUTODL,
-          models: MODEL_SPECS.map((s) => ({
-            ...s,
-            minSeconds: 4,
-            maxSeconds: 15,
-            liveVerified: false,
-            storyboardReference: s.model === 'seedance-2.5',
-          })),
           remoteCancel: false,
           reliableQuote: false,
           hosted: {
@@ -671,25 +560,6 @@ export class Production {
         };
       case 'provider_list':
         return this.store.durableList('provider').map((p) => Provider.parse(p));
-      case 'provider_check': {
-        const i = productionInputs.provider_check.parse(raw),
-          provider = this.provider(i.providerId);
-        if (provider.revision !== i.expectedRevision)
-          fail('REVISION_CONFLICT', '渠道配置已更新，请重新读取后再检测。', 409);
-        if (provider.kind !== 'autodl') fail('PROVIDER_TYPE', '此连接检测仅适用于 AutoDL。');
-        if (!this.client.check) fail('PROVIDER_CHECK_UNAVAILABLE', '当前渠道不支持连接检测。');
-        const result = await this.client.check(await this.connection(provider.id));
-        if (this.provider(provider.id).revision !== i.expectedRevision)
-          fail('REVISION_CONFLICT', '检测期间渠道或密钥已更新，请重新检测。', 409);
-        return {
-          ...result,
-          providerId: provider.id,
-          providerRevision: provider.revision,
-          checkedAt: now(),
-          credential: 'valid',
-          videoGenerationVerified: false,
-        };
-      }
       case 'comfy_check': {
         const i = productionInputs.comfy_check.parse(raw),
           provider = this.provider(i.providerId);
@@ -746,6 +616,7 @@ export class Production {
           )
         )
           fail('PROVIDER_BUSY', '活动任务使用此配置，完成后再修改。', 409);
+        if (i.kind === 'autodl' && !old) fail('SEEDANCE_FROZEN', SEEDANCE_FROZEN);
         const url = new URL(i.baseUrl);
         if (i.kind === 'autodl' && url.href !== AUTODL)
           fail('PROVIDER_URL', 'AutoDL 视频使用固定的任务端点。');
@@ -783,51 +654,6 @@ export class Production {
             this.cloudControl.noteConnection(p.id);
           return p;
         });
-      }
-      case 'task_prepare': {
-        const i = productionInputs.task_prepare.parse(raw),
-          p = this.provider(i.providerId),
-          plan = this.plan(i.canvasId, i.plan);
-        if (p.kind !== 'autodl') fail('PROVIDER_TYPE', 'Seedance 方案须使用 AutoDL 渠道。');
-        if (plan.content.kind !== 'plan' || !plan.content.prompt.trim())
-          fail('PROMPT_REQUIRED', '请先保存非空提示。');
-        const spec = MODEL_SPECS.find((m) => m.model === i.parameters.model)!;
-        if (!spec.modelIds.some((id) => id === i.parameters.modelId))
-          fail('MODEL_ID', '模型版本与供应商编号不匹配。');
-        if (!spec.resolutions.some((r) => r === i.parameters.resolution))
-          fail('MODEL_RESOLUTION', '该版本不支持所选分辨率。');
-        if (i.references.length > spec.maxImages)
-          fail('REFERENCE_LIMIT', '超出该版本的图片参考数量上限。');
-        const references = await this.references(i.references, i.canvasId);
-        if (
-          references.some((r) => r.role === 'storyboard') &&
-          i.parameters.model !== 'seedance-2.5'
-        )
-          fail(
-            'STORYBOARD_MODEL',
-            '故事板参考当前适用于 Seedance 2.5，请保留素材并选择已适配版本。',
-          );
-        await this.checkImageDimensions(references);
-        this.checkPresetModels(plan.content.presetUses ?? [], references, i.parameters.model);
-        const prompt = this.prompt(plan.content.prompt, references);
-        this.plan(i.canvasId, i.plan); // 文件校验期间可能有人编辑。
-        return this.commit(name, i, () =>
-          this.create({
-            kind: 'video',
-            providerId: p.id,
-            providerRevision: p.executionRevision,
-            canvasId: i.canvasId,
-            plan: i.plan,
-            familyId: plan.familyId ?? plan.id,
-            prompt: i.tempo === '1.5x' ? `${prompt}\n\n整体动作与对白以 1.5× 节奏执行。` : prompt,
-            tempo: i.tempo,
-            ...(plan.content.kind === 'plan' && plan.content.presetUses?.length
-              ? { presetUses: plan.content.presetUses }
-              : {}),
-            parameters: i.parameters,
-            references,
-          }),
-        );
       }
       case 'hosted_prepare': {
         const i = productionInputs.hosted_prepare.parse(raw),
@@ -1093,6 +919,7 @@ export class Production {
         this.check(t, i.expectedRevision);
         if (t.state !== 'failed' || t.failure === 'MONITORING_ABANDONED')
           fail('RETRY_STATE', '未确认结束的任务不能重试。');
+        if (t.snapshot.kind === 'video') fail('SEEDANCE_FROZEN', SEEDANCE_FROZEN);
         return this.commit(name, i, () => this.create(t.snapshot));
       }
       case 'task_collect_retry': {
@@ -1286,6 +1113,11 @@ export class Production {
           outputMediaId: result.media.id,
           artifactId: result.artifact.id,
         });
+        return;
+      }
+      if (t.snapshot.kind === 'video' && t.state === 'queued') {
+        // Seedance 冻结前已排队但从未提交的任务：明确标记，不向远端发送。
+        this.save(t, { state: 'failed', failure: 'SEEDANCE_FROZEN' });
         return;
       }
       const snapshot = t.snapshot,

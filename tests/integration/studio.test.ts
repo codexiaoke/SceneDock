@@ -450,13 +450,14 @@ test('未知提交占用容量、跨重启不重发；重试须先对账；凭�
     }),
     { code: 'RETRY_STATE' },
   );
-  const second = await b.execute('task_prepare', {
+  const second = await b.execute('hosted_prepare', {
     mutationId: uuid(),
     providerId: provider.id,
     canvasId: canvas.id,
     plan: { id: plan.id, revision: 1 },
     parameters: { ...parameters, duration: 7 },
     references: [],
+    audioReferences: [],
   });
   await b.execute('task_submit', submit(second));
   await f.current.production.tick();
@@ -566,7 +567,8 @@ test('HTTP 契约检查与 MCP Schema 可生成；凭证配置只在受认证 HT
   });
   assert.equal(tools.statusCode, 200);
   const names = tools.json().result.tools.map((r: { name: string }) => r.name);
-  assert.ok(names.includes('task_prepare'));
+  assert.ok(names.includes('hosted_prepare'));
+  assert.equal(names.includes('task_prepare'), false);
   assert.ok(names.includes('sequence_save'));
   assert.equal(names.includes('credentials'), false);
 });
@@ -614,13 +616,14 @@ test('取消与提交准备并发时不会发送已取消任务；停服中断�
   assert.equal(calls, 0);
   assert.equal(f.current.production.task(task.id).state, 'cancelled');
   f.current.production.credentials.read = original;
-  const next = await b.execute('task_prepare', {
+  const next = await b.execute('hosted_prepare', {
     mutationId: uuid(),
-    providerId: task.snapshot.kind === 'video' ? task.snapshot.providerId : '',
+    providerId: task.snapshot.kind === 'hosted' ? task.snapshot.providerId : '',
     canvasId: canvas.id,
     plan: { id: plan.id, revision: 1 },
     parameters,
     references: [],
+    audioReferences: [],
   });
   await b.execute('task_submit', submit(next));
   const running = f.current.production.tick();
@@ -721,8 +724,9 @@ test('冻结身份/造型版本与全局素材归档；重复图片由服务拒�
     plan: { id: plan.id, revision: 1 },
     parameters,
     references: [{ id: asset.id, revision: 1 }],
+    audioReferences: [],
   };
-  const task = await b.execute('task_prepare', request);
+  const task = await b.execute('hosted_prepare', request);
   await b.execute('look_save', {
     mutationId: uuid(),
     id: look.id,
@@ -730,7 +734,7 @@ test('冻结身份/造型版本与全局素材归档；重复图片由服务拒�
     expectedRevision: 1,
     data: { ...look.data, title: '后来的名称' },
   });
-  assert.ok(task.snapshot.kind === 'video');
+  assert.ok(task.snapshot.kind === 'hosted');
   assert.equal(task.snapshot.references[0]!.look!.revision, 1);
   await b.execute('task_submit', submit(task));
   await assert.rejects(
@@ -738,10 +742,11 @@ test('冻结身份/造型版本与全局素材归档；重复图片由服务拒�
     { code: 'TASK_IN_USE' },
   );
   await assert.rejects(
-    b.execute('task_prepare', {
+    b.execute('hosted_prepare', {
       ...request,
       mutationId: uuid(),
       references: [request.references[0]!, request.references[0]!],
+      audioReferences: [],
     }),
     { code: 'DUPLICATE_REFERENCE' },
   );
@@ -797,13 +802,14 @@ test('批量并发同时计入远端执行与正在准备提交的任务，不�
   const tasks = [];
   for (let i = 0; i < 5; i++)
     tasks.push(
-      await b.execute('task_prepare', {
+      await b.execute('hosted_prepare', {
         mutationId: uuid(),
         providerId: provider.id,
         canvasId: canvas.id,
         plan: { id: plan.id, revision: 1 },
         parameters: { ...parameters, duration: parameters.duration + i },
         references: [],
+        audioReferences: [],
       }),
     );
   await b.execute('task_submit', {
