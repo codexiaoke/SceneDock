@@ -86,9 +86,17 @@
 
 完成后：业务操作 91、MCP 工具 90，`tools/list` 812,954 字符（较第 2 阶段略增约 3 千，来自场次 `canvas` 字段内联到资料类输出 Schema）；75 项集成测试通过。
 
-## 第 4 阶段 MCP 分组
+## 第 4 阶段 MCP 分组（已完成）
 
-`scenedock mcp --profile canvas,production` 固定暴露工具集合：canvas（默认，约 15 个）、production、library、edit、admin。技能注明所需分组；完成后用第 0 阶段的同一闭环再测。
+更正：第 0 阶段把 `tools/list` 原样字符量当作上下文成本。常见客户端交给模型的是工具名、描述和输入 Schema，输出 Schema 用于校验结果，通常不进入模型上下文；具体客户端行为未逐一核实。按模型可见口径，开始时约 14 万字符，并非 91 万。
+
+实施：
+
+1. 每个操作在 `src/contracts/operations.ts` 登记分组：`canvas`（22 个工具）、`library`（35）、`production`（17）、`edit`（8）、`admin`（8）。
+2. 分组由 `SCENEDOCK_MCP_PROFILE`、`scenedock mcp / mcp-config / plugin-export --profile` 或 `/mcp?profile=` 固定启用，会话内不变；未配置时提供全部，未知分组拒绝。技能共用约定列出各分组用途与对应技能。
+3. 输出 Schema 以 `$defs`/`$ref` 合并重复子结构，仍用 zod 校验；输入 Schema 保持完整展开，避免客户端不解析 `$ref` 时丢失参数约束。
+
+结果：`tools/list` 812,954 → 530,448 字符（输出 Schema 660,213 → 377,707）。模型可见体量：全部约 13.8 万字符，只启用 `canvas` 约 3.3 万字符。真实 Codex 0.165 在独立配置下实测：全部分组加载 90 个工具并读取合并后的输出 Schema，仅 `canvas` 时加载 22 个。未在真实对话中让模型调用这些工具。
 
 ## 第 5 阶段 文档收敛
 
@@ -116,4 +124,5 @@
 | 1    | 已完成 |
 | 2    | 已完成 |
 | 3    | 已完成 |
-| 4    | 未开始 |
+| 4    | 已完成 |
+| 5    | 未开始 |
