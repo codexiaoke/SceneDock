@@ -239,6 +239,9 @@ test('撤销与重做跨重启保存；只撤回内容并保留较新的位置�
     expectedContentRevision: 1,
     content: { kind: 'plan', prompt: '她推开门。' },
   });
+  // 撤销日志只记录版本引用，不复制节点正文。
+  const entry = JSON.stringify(f.current.studio.store.durable('journal', mutationId));
+  assert.ok(entry.includes('"contentRevision"') && !entry.includes('她推开门'));
   await b.execute('layout_update', {
     mutationId: uuid(),
     canvasId: canvas.id,
@@ -660,6 +663,9 @@ test('旧数据库迁移保留画布与幂等记录；较新格式明确拒绝�
   assert.equal(store.canvas(id)!.title, '旧画布');
   assert.deepEqual(store.mutation('old-mutation')!.result, { saved: true });
   assert.equal(store.activityRead(0, 10).length, 0);
+  // 回执超过保留期后只留摘要：重放被拒绝，不会重复执行。
+  store.expireMutations(Date.now() + 8 * 24 * 3600_000);
+  assert.throws(() => store.mutation('old-mutation'), { code: 'MUTATION_PURGED' });
   store.close();
   const newer = new DatabaseSync(path);
   newer.exec('PRAGMA user_version=999');

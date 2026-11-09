@@ -31,16 +31,18 @@ import {
   type StudioRecord,
 } from '../../contracts/studio.js';
 
+export const MUTATION_RETENTION_MS = 7 * 24 * 3600_000;
 export class SqliteStore implements WorkspaceStore {
   private db: DatabaseSync;
   private depth = 0;
+  private lastExpiry = 0;
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
     const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number })
       .user_version;
-    if (version > 4) {
+    if (version > 5) {
       this.db.close();
       throw new Error('数据库来自较新版本，请使用相应版本的 SceneDock。');
     }
@@ -79,6 +81,19 @@ export class SqliteStore implements WorkspaceStore {
       );
     // v4 adds audio records and preset provenance; older apps must refuse the new data format.
     if (version < 4) this.transaction(() => this.db.exec('PRAGMA user_version=4;'));
+    // v5：撤销日志改为只记版本，清空旧格式日志；幂等回执记录时间以便过期。
+    if (version < 5) {
+      this.transaction(() =>
+        this.db.exec(`
+        DELETE FROM durable WHERE namespace IN ('journal','undo-revision');
+        ALTER TABLE mutations ADD COLUMN created_at TEXT;
+        UPDATE mutations SET created_at='${new Date().toISOString()}';
+        PRAGMA user_version=5;
+      `),
+      );
+      if (version > 0) this.db.exec('VACUUM');
+    }
+    this.expireMutations();
     // 已移除的资料类型；存在记录时停止打开，避免静默丢弃数据。
     const removed = this.db
       .prepare(
@@ -416,13 +431,25 @@ export class SqliteStore implements WorkspaceStore {
     const row = this.db.prepare('SELECT hash,result FROM mutations WHERE id=?').get(id) as
       { hash: string; result: string } | undefined;
     if (row?.result === 'null')
-      throw new DomainError('MUTATION_PURGED', '操作回执已随画布清除。', 409);
+      throw new DomainError(
+        'MUTATION_PURGED',
+        '该操作的回执已清除（画布已删除或超过保留期），不会重复执行。',
+        409,
+      );
     return row && { hash: row.hash, result: JSON.parse(row.result) };
   }
   saveMutation(id: string, hash: string, result: unknown) {
     this.db
-      .prepare('INSERT INTO mutations(id,hash,result) VALUES(?,?,?)')
-      .run(id, hash, JSON.stringify(result));
+      .prepare('INSERT INTO mutations(id,hash,result,created_at) VALUES(?,?,?,?)')
+      .run(id, hash, JSON.stringify(result), new Date().toISOString());
+    if (Date.now() - this.lastExpiry > 3600_000) this.expireMutations();
+  }
+  /** 幂等回执保留 7 天；之后只留摘要，重放同一 mutationId 时拒绝而不是重复执行。 */
+  expireMutations(now = Date.now()) {
+    this.lastExpiry = now;
+    this.db
+      .prepare("UPDATE mutations SET result='null' WHERE result<>'null' AND created_at<?")
+      .run(new Date(now - MUTATION_RETENTION_MS).toISOString());
   }
   sequence() {
     return Number(

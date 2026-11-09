@@ -17,6 +17,16 @@ import { libraryOutputs, libraryInputs, type LibraryOperation } from '../contrac
 import type { ArchivePort } from './ports.js';
 import { journaledOperations } from '../contracts/operations.js';
 
+/** 节点在某一时刻的版本引用；正文从版本表读取，位置没有独立历史因此直接记录。 */
+interface NodeState {
+  contentRevision: number;
+  layoutRevision: number;
+  position: NodeRecord['position'];
+}
+interface ViewportState {
+  viewport: CanvasRecord['viewport'];
+  viewportRevision: number;
+}
 interface Journal {
   id: string;
   canvasId: string;
@@ -26,15 +36,25 @@ interface Journal {
   createdAt: string;
   sequence?: number;
   nodeIds: string[];
-  before: (NodeRecord | null)[];
-  after: (NodeRecord | null)[];
-  guards: (NodeRecord | null)[];
+  before: (NodeState | null)[];
+  after: (NodeState | null)[];
+  guards: (Pick<NodeState, 'contentRevision' | 'layoutRevision'> | null)[];
   content: boolean[];
   layout: boolean[];
-  viewportBefore: CanvasRecord | null;
-  viewportAfter: CanvasRecord | null;
+  viewportBefore: ViewportState | null;
+  viewportAfter: ViewportState | null;
   viewportGuard: number | null;
 }
+const nodeState = (n: NodeRecord | undefined | null): NodeState | null =>
+  n
+    ? { contentRevision: n.contentRevision, layoutRevision: n.layoutRevision, position: n.position }
+    : null;
+const guardOf = (n: NodeRecord | undefined | null) =>
+  n ? { contentRevision: n.contentRevision, layoutRevision: n.layoutRevision } : null;
+const viewportState = (c: CanvasRecord): ViewportState => ({
+  viewport: c.viewport,
+  viewportRevision: c.viewportRevision,
+});
 
 export class Backend {
   private pendingArchives = new Map<string, { digest: string; promise: Promise<unknown> }>();
@@ -93,14 +113,22 @@ export class Backend {
           const result = this.dispatch(name, input, actor) as Output<K>;
           if (!this.studio.store.durable('journal', i.mutationId)) {
             const after = this.studio.store.nodes(canvasId),
-              ids = [...new Set([...before.map((n) => n.id), ...after.map((n) => n.id)])].filter(
-                (id) =>
-                  JSON.stringify(before.find((n) => n.id === id)) !==
-                  JSON.stringify(after.find((n) => n.id === id)),
-              );
-            const a = ids.map((id) => before.find((n) => n.id === id) ?? null),
-              b = ids.map((id) => after.find((n) => n.id === id) ?? null),
-              viewportAfter = this.studio.store.canvas(canvasId)!;
+              beforeById = new Map(before.map((n) => [n.id, n])),
+              afterById = new Map(after.map((n) => [n.id, n])),
+              ids = [...new Set([...beforeById.keys(), ...afterById.keys()])].filter((id) => {
+                const x = beforeById.get(id),
+                  y = afterById.get(id);
+                return (
+                  !x ||
+                  !y ||
+                  x.contentRevision !== y.contentRevision ||
+                  x.layoutRevision !== y.layoutRevision
+                );
+              });
+            const a = ids.map((id) => beforeById.get(id)),
+              b = ids.map((id) => afterById.get(id)),
+              viewportAfter = this.studio.store.canvas(canvasId)!,
+              viewportChanged = viewportBefore.viewportRevision !== viewportAfter.viewportRevision;
             const j: Journal = {
               id: i.mutationId,
               canvasId,
@@ -109,25 +137,16 @@ export class Backend {
               createdAt: now(),
               sequence: this.studio.store.sequence(),
               nodeIds: ids,
-              before: a,
-              after: b,
-              guards: b,
+              before: a.map(nodeState),
+              after: b.map(nodeState),
+              guards: b.map(guardOf),
               content: ids.map(
                 (_, index) => a[index]?.contentRevision !== b[index]?.contentRevision,
               ),
               layout: ids.map((_, index) => a[index]?.layoutRevision !== b[index]?.layoutRevision),
-              viewportBefore:
-                viewportBefore.viewportRevision !== viewportAfter.viewportRevision
-                  ? viewportBefore
-                  : null,
-              viewportAfter:
-                viewportBefore.viewportRevision !== viewportAfter.viewportRevision
-                  ? viewportAfter
-                  : null,
-              viewportGuard:
-                viewportBefore.viewportRevision !== viewportAfter.viewportRevision
-                  ? viewportAfter.viewportRevision
-                  : null,
+              viewportBefore: viewportChanged ? viewportState(viewportBefore) : null,
+              viewportAfter: viewportChanged ? viewportState(viewportAfter) : null,
+              viewportGuard: viewportChanged ? viewportAfter.viewportRevision : null,
             };
             if (ids.length)
               for (const undone of this.canvasHistory(canvasId, true)) {
@@ -301,19 +320,28 @@ export class Backend {
       )
         fail('UNDO_CONFLICT', '视口已被后续修改。', 409);
       // 删除按候选、方案、素材的顺序；恢复按依赖顺序，整组失败则回滚。
+      // 节点类型不随版本变化，按当前或已删除记录取得。
+      const rank = (index: number) => {
+        const id = j.nodeIds[index]!,
+          kind = (store.node(id) ?? store.deletedNode(id))?.content.kind;
+        return kind === 'candidate' ? 2 : kind === 'plan' ? 1 : 0;
+      };
+      const contentAt = (id: string, revision: number) => {
+        const version = store.nodeVersion(id, revision);
+        if (!version) fail('UNDO_STATE', '恢复依据的内容版本不存在。');
+        return version.content;
+      };
       const indexes = j.nodeIds
         .map((_, index) => index)
-        .sort((a, b) => {
-          const rank = (n: NodeRecord | null | undefined) =>
-            n?.content.kind === 'candidate' ? 2 : n?.content.kind === 'plan' ? 1 : 0;
-          return target[a] && target[b]
-            ? rank(target[a]) - rank(target[b])
+        .sort((a, b) =>
+          target[a] && target[b]
+            ? rank(a) - rank(b)
             : !target[a] && !target[b]
-              ? rank(j.guards[b]) - rank(j.guards[a])
+              ? rank(b) - rank(a)
               : target[a]
                 ? -1
-                : 1;
-        });
+                : 1,
+        );
       for (const index of indexes) {
         const id = j.nodeIds[index]!,
           desired = target[index],
@@ -335,16 +363,20 @@ export class Backend {
           if (!deleted) fail('UNDO_STATE', '恢复依据丢失。');
           this.studio.workspace.restoreNode(
             {
-              ...desired,
-              contentRevision: deleted.contentRevision,
-              layoutRevision: deleted.layoutRevision,
+              ...deleted,
+              content: contentAt(id, desired.contentRevision),
+              position: desired.position,
             },
             deleted.contentRevision,
             actor,
           );
         } else if (desired && current) {
           if (j.content[index])
-            this.studio.workspace.replaceNodeContent(current, desired.content, actor);
+            this.studio.workspace.replaceNodeContent(
+              current,
+              contentAt(id, desired.contentRevision),
+              actor,
+            );
           if (j.layout[index])
             this.studio.workspace.execute(
               'layout_update',
@@ -397,7 +429,7 @@ export class Backend {
               desired.layoutRevision,
             );
         }
-        return restored;
+        return guardOf(restored);
       });
       const viewportGuard = viewport ? store.canvas(j.canvasId)!.viewportRevision : null;
       if (viewport && viewportGuard !== null)
