@@ -289,22 +289,3 @@ export type SnapshotRecord = z.infer<typeof Snapshot>;
 export type HistoryRecord = z.infer<typeof HistoryEntry>;
 export type LayoutRecord = z.infer<typeof NodeLayout>;
 export type Actor = HistoryRecord['actor'];
-
-export const toolDescriptions: Partial<Record<Operation, string>> = {
-  canvas_list: '列出本机画布摘要，默认不含归档画布；includeArchived=true 可读取归档目录。',
-  canvas_create: '创建空白画布，不调用模型。mutationId 是本次操作的幂等键。',
-  canvas_update:
-    '按准确版本更新画布名称或归档状态；归档仅隐藏普通目录，保留节点、历史、来源及作品归属，可恢复。',
-  canvas_inspect: '读取画布和前100个节点目录，不包含提示正文或媒体字节。',
-  node_read: '读取指定节点当前内容及独立的内容、布局版本。',
-  node_create: '创建文字、独立参考素材、生成草稿或已导入的视频候选，不提交生成。',
-  node_update:
-    '只提交需要修改的内容字段，省略字段保持原值；检查准确内容版本，冲突返回当前内容。读取被截断时，应先 node_read 获取完整目标内容。',
-  layout_update: '只修改节点位置或画布视口，独立检查布局版本，不修改正文。',
-  node_remove: '移除指定节点并保留历史；被引用或采用的节点需要先解除关系。',
-  plan_fork: '复制指定方案建立独立试验，可修改提示，保留来源版本；不生成视频。',
-  selection_save: '保存明确节点选区，返回可供其他客户端准确读取的 selectionId。',
-  selection_read: '按选区读取当前版本和必要的一层引用，受字符预算限制；不读取整张画布或媒体字节。',
-  history_read: '读取指定节点最近的内容版本及修改来源。',
-  candidate_adopt: '明确采用一个已导入的视频候选，检查采用版本；新增候选不会自动采用。',
-};
