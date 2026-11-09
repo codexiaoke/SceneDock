@@ -14,7 +14,8 @@
     "test:codex-plugin": "tsx scripts/check-codex-plugin.ts",
     "start": "node dist/cli/main.mjs start",
     "package": "tsx scripts/package.ts",
-    "pretest": "tsx scripts/media-runtime.ts"
+    "pretest": "tsx scripts/media-runtime.ts",
+    "metrics": "tsx scripts/metrics.ts"
   },
   "engines": {
     "node": ">=24 <25"
