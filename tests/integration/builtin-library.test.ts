@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { installBuiltin, builtinId } from '../../src/content/install.js';
+import { builtinPresets } from '../../src/content/presets.js';
 import { mediaBinary } from '../../src/adapters/media/engine.js';
 import { setup, projectFixture, uuid, parameters, hostedProvider } from '../helpers/fixtures.js';
 const run = promisify(execFile);
@@ -118,7 +119,11 @@ test('旧版内置人物与音频升级后退出目录，保留原记录、引�
     sourceUrl: null,
     key,
   });
-  const legacy = (kind: 'subject' | 'look' | 'asset' | 'audio', key: string, data: object) => {
+  const legacy = (
+    kind: 'subject' | 'look' | 'asset' | 'audio' | 'style',
+    key: string,
+    data: object,
+  ) => {
     const r = {
       id: builtinId(key),
       kind,
@@ -164,6 +169,14 @@ test('旧版内置人物与音频升级后退出目录，保留原记录、引�
     videoReference: 'character-board',
     origin: builtinOrigin('v1-character-elder-man'),
   });
+  // 旧版中文 Seedance 预设（v1），升级后应退出目录。
+  const v2 = builtinPresets.find((p) => p.key === 'v2-camera-push')!;
+  const oldPreset = legacy('style', 'v1-camera-push', {
+    ...v2.data,
+    body: '平稳推近。',
+    models: ['seedance-2.5'],
+    origin: builtinOrigin('v1-camera-push'),
+  });
   const tone = await userAudio(f);
   const oldAudio = legacy('audio', 'v1-audio-music-0', {
     ...tone.data,
@@ -179,8 +192,8 @@ test('旧版内置人物与音频升级后退出目录，保留原记录、引�
   });
 
   const installed = await installBuiltin(f.current.studio);
-  assert.deepEqual(installed, { presets: 104, retired: 4 });
-  for (const r of [subject, look, old, oldAudio])
+  assert.deepEqual(installed, { presets: 104, retired: 5 });
+  for (const r of [subject, look, old, oldAudio, oldPreset])
     assert.equal((await f.current.backend.execute('record_read', { id: r.id })).revision, 1);
   assert.equal(f.current.studio.get(copy.asset.id, 'asset').data.mediaId, media.id);
   assert.equal(
@@ -224,7 +237,7 @@ test('真实内置包可分页检索、持久收藏、重启与重复安装；�
     next = page.next;
   }
   assert.equal(ids.size, 104);
-  const source = await b.execute('record_read', { id: builtinId('v1-visual-natural') });
+  const source = await b.execute('record_read', { id: builtinId('v2-visual-natural') });
   assert.equal(source.kind, 'style');
   if (source.kind !== 'style') throw new Error();
   await assert.rejects(
@@ -286,21 +299,11 @@ test('真实内置包可分页检索、持久收藏、重启与重复安装；�
   assert.ok((await local.execute('library_preferences_read', {})).favorites.includes(mine.id));
 });
 
-test('参数化预设追加文字、冲突与幂等，支持撤销，任务冻结实际正文和来源', async (t) => {
+test('参数化预设写入 H3 字段、冲突与幂等，支持撤销，任务冻结实际正文和来源', async (t) => {
   const { f, canvas, plan } = await projectFixture(t);
   await installBuiltin(f.current.studio);
   const b = f.current.backend,
     preset = ref(await userPreset(f));
-  // 内置预设只声明了已停用的 Seedance 模型，不能应用到 H3 方案。
-  await assert.rejects(
-    b.execute('preset_apply', {
-      mutationId: uuid(),
-      canvasId: canvas.id,
-      node: { id: plan.id, revision: 1 },
-      preset: { id: builtinId('v1-camera-push'), revision: 1 },
-    }),
-    { code: 'PRESET_MODEL' },
-  );
   const input = {
     mutationId: uuid(),
     canvasId: canvas.id,
@@ -398,7 +401,7 @@ test('素材模板建立独立身份，归档复用准确依赖，不覆盖目�
     id: a.subject.id,
     projectId: project.id,
     expectedRevision: a.subject.revision,
-    data: { ...a.subject.data, voice: { id: builtinId('v1-voice-youth-male'), revision: 1 } },
+    data: { ...a.subject.data, voice: { id: builtinId('v2-voice-youth-male'), revision: 1 } },
   });
   const plan = f.current.workspace
     .snapshot(canvas.id)
@@ -631,4 +634,68 @@ test('内置资源通过真实 MCP 客户端与 HTTP 共用收藏和正式目录
       (e) => e.topic === 'library',
     ),
   );
+});
+
+test('内置预设为 H3 英文片段，按类别写入对应字段并可准备 H3 任务', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t);
+  await installBuiltin(f.current.studio);
+  const b = f.current.backend;
+  for (const p of builtinPresets) {
+    assert.deepEqual(p.data.models, ['h3']);
+    assert.ok(!/[一-鿿]/.test(p.data.body), `${p.key} 正文须为英文`);
+  }
+  const prompt = [
+    'detailed_description:',
+    '[Shot 1] She walks to the door and stops.',
+    '',
+    'overall_soundscape:',
+    'Quiet hallway ambience.',
+    '',
+    'non_diegetic_music:',
+    'N/A',
+  ].join('\n');
+  let node = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: plan.id,
+    expectedContentRevision: plan.contentRevision,
+    content: { kind: 'plan', prompt },
+  });
+  const apply = async (key: string, values: { name: string; value: string }[] = []) => {
+    node = await b.execute('preset_apply', {
+      mutationId: uuid(),
+      canvasId: canvas.id,
+      node: { id: node.id, revision: node.contentRevision },
+      preset: { id: builtinId(key), revision: 1 },
+      values,
+    });
+    assert.ok(node.content.kind === 'plan');
+    return node.content.prompt;
+  };
+  await apply('v2-visual-warm-film');
+  await apply('v2-camera-push', [{ name: 'speed', value: 'a slow, restrained' }]);
+  await apply('v2-sound-rain');
+  const final = await apply('v2-sound-music-enter');
+  const section = (name: string) => {
+    const start = final.indexOf(`${name}:`);
+    const rest = final.slice(start + name.length + 1);
+    const next = rest.search(/\n[a-z_]+:/);
+    return next < 0 ? rest : rest.slice(0, next);
+  };
+  const description = section('detailed_description');
+  assert.ok(description.indexOf('warm film look') < description.indexOf('pushes in at a slow'));
+  assert.ok(description.indexOf('pushes in at a slow') < description.indexOf('[Shot 1]'));
+  assert.ok(section('overall_soundscape').includes('Rain sounds different'));
+  assert.ok(section('non_diegetic_music').includes('Music enters') && !final.includes('N/A'));
+  const provider = await hostedProvider(f);
+  const task = await b.execute('hosted_prepare', {
+    mutationId: uuid(),
+    providerId: provider.id,
+    canvasId: canvas.id,
+    plan: { id: node.id, revision: node.contentRevision },
+    parameters,
+    references: [],
+    audioReferences: [],
+  });
+  assert.ok(task.snapshot.kind === 'hosted' && task.snapshot.presetUses?.length === 4);
 });

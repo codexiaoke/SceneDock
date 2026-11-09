@@ -19,6 +19,12 @@ description: 为 SceneDock 的自有 ComfyUI 或 AutoDL 托管 MiniMax H3 编写
 
 托管音频固定正式 `audio` 记录及版本，先试听样本，再说明借用音色、声音质地、音乐风格还是复用实际信号。只参考声线时保留本场新台词。自有 5090 当前原图的映台绑定没有音频参考端口，直接在提示中设计对白与声源；不写不存在的 `<Audio N>`。
 
+人物已绑定音色预设（`subject.voice`）时，读取该预设的准确版本，把其英文声线描述写进对应 `<Subject N>` 的主体定义；有正式音频参考时以音频为准，预设只补充说明。
+
+## 方法预设
+
+映台内置方法预设已按本规范写成英文片段，`preset_apply` 会写入对应字段：画风与光影在 `detailed_description` 开头，摄影、导演、特效与提示方法在镜头列表之前（纯文本模式写入 `integrated_multimodal_description`），环境声入 `overall_soundscape`，配乐入 `non_diegetic_music`（替换 `N/A`），音色按所选 `<Subject N>` 入 `subject_definitions`。应用后通读整段，删去与本场动作、空间或声源冲突的句子；预设不能代替具体的镜头与表演描述。
+
 ## 保存与准备
 
 用 `node_create`／`node_update` 保存 plan、`model=h3`、片长和画幅。按实际渠道选择入口。

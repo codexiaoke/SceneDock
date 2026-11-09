@@ -7,8 +7,8 @@ export function builtinId(key: string) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 /**
- * 安装内置文字预设。自瘦身第 1 阶段起不再随软件提供程序绘制的人物/场景/道具示意板和合成音频；
- * 旧版本已安装的这些记录保留原样以维持引用与副本来源，但标记为退出目录，不能再新建副本。
+ * 安装内置文字预设（v2：H3 英文正文）。不在当前集合中的旧内置记录——v1 中文 Seedance 预设，以及早期
+ * 程序绘制的人物/场景/道具示意板和合成音频——保留原样以维持引用与副本来源，但标记为退出目录，不能再新建副本。
  */
 export async function installBuiltin(studio: Studio) {
   const time = '2026-11-03T00:00:00.000Z';
@@ -39,13 +39,15 @@ export async function installBuiltin(studio: Studio) {
     if (!previous) pending.push(value);
   };
   for (const p of builtinPresets) record('style', p.key, p.data);
+  const current = new Set(builtinPresets.map((p) => builtinId(p.key)));
   const legacy = studio.store
     .records()
     .filter(
       (r) =>
-        ['subject', 'look', 'asset', 'audio'].includes(r.kind) &&
+        ['subject', 'look', 'asset', 'audio', 'style'].includes(r.kind) &&
         'origin' in r.data &&
         r.data.origin?.kind === 'builtin' &&
+        !current.has(r.id) &&
         !studio.store.durable<{ retired: boolean }>('builtin-retired', r.id)?.retired,
     );
   studio.store.transaction(() => {

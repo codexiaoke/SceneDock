@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { StyleData } from '../contracts/studio.js';
 import type { PresetOption } from '../contracts/library-data.js';
+import { h3Bodies } from './presets-h3.js';
 type Data = z.infer<typeof StyleData>;
 type Option = z.infer<typeof PresetOption>;
 type Entry = [string, string, string, string?, string?];
@@ -10,21 +11,32 @@ const option = (name: string, label: string, choices: string[]): Option => ({
   choices,
   default: choices[0]!,
 });
+// 选项值会写进 H3 英文正文，因此用英文；标签保持中文。
 const target = option('target', '关注目标', [
-  '主体',
-  '主体的双眼',
-  '主体的手部动作',
-  '门口',
-  '桌上的物件',
+  'the subject',
+  'the subject’s eyes',
+  'the subject’s hand movement',
+  'the doorway',
+  'the object on the table',
 ]);
-const direction = option('direction', '移动方向', ['从左向右', '从右向左']);
-const speed = option('speed', '摄影机速度', ['平稳适中', '缓慢克制', '迅速明确']);
-const strength = option('strength', '表现强度', ['轻微', '适中', '明显']);
+const direction = option('direction', '移动方向', ['left to right', 'right to left']);
+const speed = option('speed', '摄影机速度', [
+  'a steady, moderate',
+  'a slow, restrained',
+  'a quick, decisive',
+]);
+const strength = option('strength', '表现强度', ['light', 'moderate', 'strong']);
 export const builtinPresets: { key: string; data: Data }[] = [];
+/**
+ * 内置预设 v2：正文为 H3 英文片段（presets-h3.ts），中文原文作为界面说明。
+ * v1 的中文 Seedance 版本在安装时退出目录，记录仍可读取。封面沿用 v1 图形。
+ */
 function add(category: Data['category'], entries: Entry[], options: Option[] = []) {
-  for (const [slug, title, body, useCase = '', avoid = ''] of entries)
+  for (const [slug, title, explanation, useCase = '', avoid = ''] of entries) {
+    const body = h3Bodies[`${category}-${slug}`];
+    if (!body) throw new Error(`缺少 H3 预设正文：${category}-${slug}`);
     builtinPresets.push({
-      key: `v1-${category}-${slug}`,
+      key: `v2-${category}-${slug}`,
       data: {
         title,
         category,
@@ -45,23 +57,29 @@ function add(category: Data['category'], entries: Entry[], options: Option[] = [
           )[category],
         ],
         references: [],
-        summary: body.replace(/\{\{\w+\}\}/g, '指定目标').slice(0, 100),
+        summary: explanation
+          .replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
+            const label = options.find((o) => o.name === name)?.label ?? '指定内容';
+            return `〔${label}〕`;
+          })
+          .slice(0, 160),
         useCase,
         avoid,
         coverMediaId: null,
         favorite: false,
         previewKey: `v1-${category}-${slug}`,
         options: options.filter((o) => body.includes('{{' + o.name + '}}')),
-        models: ['seedance-2.0', 'seedance-fast', 'seedance-mini', 'seedance-2.5'],
+        models: ['h3'],
         origin: {
           kind: 'builtin',
           author: 'SceneDock',
           license: '项目原创内置资源',
           sourceUrl: null,
-          key: `v1-${category}-${slug}`,
+          key: `v2-${category}-${slug}`,
         },
       },
     });
+  }
 }
 add('visual', [
   [
@@ -518,8 +536,18 @@ add('sound', [
   ],
 ]);
 const voiceOptions = [
-  option('delivery', '表达方式', ['自然平实', '温和亲切', '沉稳克制', '明确利落']),
-  option('pace', '对白节奏', ['服从当前动作与整体节奏', '紧凑但吐字清晰', '从容但不拖慢动作']),
+  option('subject', '对应主体', ['<Subject 1>', '<Subject 2>', '<Subject 3>', '<Subject 4>']),
+  option('delivery', '表达方式', [
+    'natural, plain',
+    'warm, friendly',
+    'calm, restrained',
+    'clear, decisive',
+  ]),
+  option('pace', '对白节奏', [
+    'following the action and the overall pace',
+    'brisk with clear articulation',
+    'unhurried without slowing the action',
+  ]),
 ];
 add(
   'voice',
@@ -631,6 +659,11 @@ add(
   [strength],
 );
 
+// 音乐进入与退出写入 non_diegetic_music，其余声音方法写入 overall_soundscape。
+builtinPresets.find((p) => p.key === 'v2-sound-music-enter')!.data.placement = {
+  field: 'music',
+  at: 'end',
+};
 for (const p of builtinPresets)
   if (p.data.category === 'voice') {
     p.data.tags.push(

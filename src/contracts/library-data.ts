@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { Ref, Id } from './common.js';
 
+/** 预设文字在 H3 提示中的位置：description 为 detailed_description（纯文本模式为 integrated_multimodal_description）。 */
+export const PresetPlacement = z
+  .object({
+    field: z.enum(['description', 'soundscape', 'music', 'subjects']),
+    at: z.enum(['start', 'end']),
+  })
+  .strict();
 export const StyleCategory = z.enum([
   'visual',
   'camera',

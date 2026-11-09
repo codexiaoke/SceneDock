@@ -4,6 +4,7 @@ import { NodeMeasurement } from './canvas-layout.js';
 
 import { Revision, Ref } from './common.js';
 import {
+  PresetPlacement,
   LibraryOrigin,
   StyleCategory,
   PresetOption,
@@ -106,6 +107,7 @@ export const StyleData = z
       .optional(),
     options: z.array(PresetOption).max(12).optional(),
     models: z.array(Model).max(Model.options.length).optional(),
+    placement: PresetPlacement.optional(),
     origin: LibraryOrigin.optional(),
     speech: z
       .object({

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Actor } from '../contracts/workspace.js';
 import { libraryInputs, libraryOutputs, type LibraryOperation } from '../contracts/library.js';
 import { LIBRARY_PREFERENCES_ID, LibraryPreferences } from '../contracts/library-data.js';
-import { renderPreset } from '../contracts/preset.js';
+import { insertPresetText, presetPlacement, renderPreset } from '../contracts/preset.js';
 import { Studio, fail, hash, now } from './studio.js';
 import type { MediaEnginePort } from './ports.js';
 
@@ -203,8 +203,8 @@ export class Library {
           fail('PRESET_VALUES', (e as Error).message);
         }
         if (!rendered.text.trim()) fail('PRESET_EMPTY', '预设内容为空，请先填写内容。');
-        // 预设只追加文字并记录来源；之后的文字由用户自由修改，不再追踪或保护。
-        const prompt = [n.content.prompt, rendered.text].filter(Boolean).join('\n\n');
+        // 预设文字写入 H3 提示的对应字段并记录来源；之后的文字由用户自由修改，不再追踪或保护。
+        const prompt = insertPresetText(n.content.prompt, presetPlacement(p.data), rendered.text);
         const use = {
           id: randomUUID(),
           preset: i.preset,
