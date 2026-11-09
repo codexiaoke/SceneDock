@@ -443,7 +443,7 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
               <H3Controls compact plan={content} onChange={editPlan} disabled={deleted} />
             ) : (
               <div className="plan-task nodrag nopan">
-                Seedance 已停用 · 历史方案
+                Seedance 已停用 · 历史方案{' · '}
                 <button
                   className="text-button"
                   disabled={deleted}

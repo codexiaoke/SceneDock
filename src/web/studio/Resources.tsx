@@ -1029,9 +1029,6 @@ export function ResourceLibrary({
       <header className="page-heading">
         <h1>素材与风格</h1>
         <div className="row-buttons">
-          <button className="secondary" onClick={() => setPersonal('storyboard')}>
-            故事板
-          </button>
           <button className="secondary" onClick={() => setImporting(true)}>
             <Music2 size={16} />
             导入声音

@@ -826,14 +826,7 @@ export function Library({
               ))}
           </div>
           {!assets.loading && !assets.items.some((a) => a.data.videoReference === 'storyboard') && (
-            <Empty
-              title="还没有故事板"
-              action={
-                <button className="secondary" onClick={() => setImporting(true)}>
-                  导入故事板
-                </button>
-              }
-            />
+            <Empty title="没有历史故事板（Seedance 已停用）" />
           )}
           <LoadMore show={assets.more} onClick={assets.loadMore} />
         </>
