@@ -1113,10 +1113,6 @@ export class Studio {
           actor,
         );
       }
-      case 'studio_changes': {
-        const i = studioInputs.studio_changes.parse(raw);
-        return this.store.studioChanges(i.after, i.limit);
-      }
       case 'activity_read': {
         const i = studioInputs.activity_read.parse(raw);
         return this.store.activityRead(i.after, i.limit);

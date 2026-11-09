@@ -62,6 +62,11 @@ test('内容与布局独立版本；旧内容拒绝覆盖，失败事务不产�
   const layoutEvent = w.store.changes(canvas.id, 0).at(-1)!;
   assert.equal(layoutEvent.nodes.length, 0);
   assert.equal(layoutEvent.layouts?.[0]?.layoutRevision, 2);
+  // 画布变更与活动共用一条变更流；活动只给摘要，不带节点内容。
+  const store = w.store as import('../../src/adapters/sqlite/store.js').SqliteStore;
+  const activity = store.activityRead(0, 1000).at(-1)!;
+  assert.equal(activity.sequence, layoutEvent.sequence);
+  assert.deepEqual(Object.keys(activity).sort(), ['at', 'id', 'revision', 'sequence', 'topic']);
   const updated = w.execute('node_update', {
     mutationId: randomUUID(),
     canvasId: canvas.id,
@@ -386,4 +391,41 @@ test('大画布概览缩放跨重启保留，非法视口不改变正式版本',
     }),
   );
   assert.deepEqual(f.workspace.execute('canvas_read', { canvasId: c.id }).canvas, current);
+});
+
+test('画布 SSE 从统一变更流按游标推送本画布节点变化，不混入其他画布', async (t) => {
+  const f = await fixture(t),
+    w = f.workspace;
+  const a = w.execute('canvas_create', { mutationId: randomUUID(), title: '甲' }),
+    b = w.execute('canvas_create', { mutationId: randomUUID(), title: '乙' });
+  w.execute('node_create', {
+    mutationId: randomUUID(),
+    canvasId: b.canvas.id,
+    content: { kind: 'note', title: '别的画布', body: '' },
+  });
+  const created = w.execute('node_create', {
+    mutationId: randomUUID(),
+    canvasId: a.canvas.id,
+    content: { kind: 'note', title: '本画布', body: '' },
+  });
+  const address = await f.app.listen({ host: '127.0.0.1', port: 0 });
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const response = await fetch(
+    `${address}/api/events?canvasId=${a.canvas.id}&after=${a.sequence}`,
+    { headers: { authorization: `Bearer ${f.token}` }, signal: controller.signal },
+  );
+  assert.equal(response.status, 200);
+  const reader = response.body!.getReader();
+  let text = '';
+  while (!text.includes('\n\ndata:') && !/data: .*\n\n/.test(text)) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += new TextDecoder().decode(value);
+  }
+  controller.abort();
+  const events = [...text.matchAll(/data: (.*)\n\n/g)].map((m) => JSON.parse(m[1]!));
+  assert.ok(events.length >= 1);
+  assert.ok(events.every((e) => e.canvasId === a.canvas.id));
+  assert.ok(events.some((e) => e.nodes.some((n: { id: string }) => n.id === created.id)));
 });

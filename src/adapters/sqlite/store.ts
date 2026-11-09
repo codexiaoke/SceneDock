@@ -23,13 +23,7 @@ import type {
 } from '../../contracts/workspace.js';
 import type { WorkspaceStore } from '../../core/ports.js';
 import { DomainError } from '../../core/errors.js';
-import {
-  RecordSchema,
-  Event,
-  Activity,
-  Deletion,
-  type StudioRecord,
-} from '../../contracts/studio.js';
+import { RecordSchema, Activity, Deletion, type StudioRecord } from '../../contracts/studio.js';
 
 export const MUTATION_RETENTION_MS = 7 * 24 * 3600_000;
 export class SqliteStore implements WorkspaceStore {
@@ -42,7 +36,7 @@ export class SqliteStore implements WorkspaceStore {
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
     const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number })
       .user_version;
-    if (version > 5) {
+    if (version > 6) {
       this.db.close();
       throw new Error('数据库来自较新版本，请使用相应版本的 SceneDock。');
     }
@@ -91,8 +85,23 @@ export class SqliteStore implements WorkspaceStore {
         PRAGMA user_version=5;
       `),
       );
-      if (version > 0) this.db.exec('VACUUM');
     }
+    // v6：画布变更、资料事件与活动合为一条变更流。画布变更的节点内容存在同一行，按画布索引读取。
+    if (version < 6)
+      this.transaction(() =>
+        this.db.exec(`
+        ALTER TABLE activity ADD COLUMN topic TEXT;
+        ALTER TABLE activity ADD COLUMN subject TEXT;
+        ALTER TABLE activity ADD COLUMN payload TEXT;
+        UPDATE activity SET topic=json_extract(record,'$.topic'), subject=json_extract(record,'$.id');
+        CREATE INDEX activity_subject ON activity(topic, subject, sequence);
+        DROP TABLE changes;
+        DROP TABLE studio_events;
+        PRAGMA user_version=6;
+      `),
+      );
+    // 升级旧库后整理一次文件，回收已清除的日志与旧表空间。
+    if (version > 0 && version < 6) this.db.exec('VACUUM');
     this.expireMutations();
     // 已移除的资料类型；存在记录时停止打开，避免静默丢弃数据。
     const removed = this.db
@@ -184,7 +193,7 @@ export class SqliteStore implements WorkspaceStore {
     this.db
       .prepare('DELETE FROM versions WHERE node_id IN (SELECT value FROM json_each(?))')
       .run(nodeIds);
-    for (const table of ['nodes', 'selections', 'adoptions', 'changes'])
+    for (const table of ['nodes', 'selections', 'adoptions'])
       this.db
         .prepare(`DELETE FROM ${table} WHERE canvas_id IN (SELECT value FROM json_each(?))`)
         .run(canvases);
@@ -206,14 +215,7 @@ export class SqliteStore implements WorkspaceStore {
       )
       .run(canvases, nodeIds, tasks, tasks);
     this.db
-      .prepare(
-        "DELETE FROM studio_events WHERE json_extract(record,'$.id') IN (SELECT value FROM json_each(?))",
-      )
-      .run(records);
-    this.db
-      .prepare(
-        "DELETE FROM activity WHERE json_extract(record,'$.id') IN (SELECT value FROM json_each(?))",
-      )
+      .prepare('DELETE FROM activity WHERE subject IN (SELECT value FROM json_each(?))')
       .run(removed);
     // 保留请求键和摘要，旧请求失去内容回执后仍不能重复执行。
     this.db
@@ -234,15 +236,6 @@ export class SqliteStore implements WorkspaceStore {
       this.db
         .prepare('INSERT INTO studio_records(id,kind,record) VALUES(?,?,?)')
         .run(record.id, record.kind, value);
-      this.db.prepare('INSERT INTO studio_events(record) VALUES(?)').run(
-        JSON.stringify({
-          id: record.id,
-          kind: record.kind,
-          revision: record.revision,
-          deleted: record.deleted,
-          at: record.updatedAt,
-        }),
-      );
       this.activity('record', record.id, record.revision);
     }
   }
@@ -310,25 +303,7 @@ export class SqliteStore implements WorkspaceStore {
     this.db
       .prepare('INSERT INTO studio_versions(id,revision,record) VALUES(?,?,?)')
       .run(record.id, record.revision, value);
-    this.db.prepare('INSERT INTO studio_events(record) VALUES(?)').run(
-      JSON.stringify({
-        id: record.id,
-        kind: record.kind,
-        revision: record.revision,
-        deleted: record.deleted,
-        at: record.updatedAt,
-      }),
-    );
     this.activity('record', record.id, record.revision);
-  }
-  studioChanges(after: number, limit: number) {
-    return (
-      this.db
-        .prepare(
-          'SELECT sequence,record FROM studio_events WHERE sequence>? ORDER BY sequence LIMIT ?',
-        )
-        .all(after, limit) as { sequence: number; record: string }[]
-    ).map((x) => Event.parse({ ...JSON.parse(x.record), sequence: x.sequence }));
   }
   saveDeletion(value: import('zod').infer<typeof Deletion>) {
     this.db
@@ -368,10 +343,18 @@ export class SqliteStore implements WorkspaceStore {
     topic: import('zod').infer<typeof Activity>['topic'],
     id: string,
     revision: number,
+    payload?: unknown,
   ) {
-    this.db
-      .prepare('INSERT INTO activity(record) VALUES(?)')
-      .run(JSON.stringify({ topic, id, revision, at: new Date().toISOString() }));
+    return Number(
+      this.db
+        .prepare('INSERT INTO activity(record,topic,subject,payload) VALUES(?,?,?,?)')
+        .run(
+          JSON.stringify({ topic, id, revision, at: new Date().toISOString() }),
+          topic,
+          id,
+          payload === undefined ? null : JSON.stringify(payload),
+        ).lastInsertRowid,
+    );
   }
   activityRead(after: number, limit: number) {
     return (
@@ -454,31 +437,29 @@ export class SqliteStore implements WorkspaceStore {
   sequence() {
     return Number(
       (
-        this.db.prepare('SELECT COALESCE(MAX(sequence),0) AS value FROM changes').get() as {
+        this.db.prepare('SELECT COALESCE(MAX(sequence),0) AS value FROM activity').get() as {
           value: number;
         }
       ).value,
     );
   }
   appendChange(value: Omit<ChangeRecord, 'sequence'>) {
-    const result = this.db
-      .prepare('INSERT INTO changes(canvas_id,record) VALUES(?,?)')
-      .run(value.canvasId, JSON.stringify(value));
-    this.activity(
+    const sequence = this.activity(
       'canvas',
       value.canvasId,
       value.canvas?.revision ?? this.canvas(value.canvasId)!.revision,
+      value,
     );
-    return Change.parse({ ...value, sequence: Number(result.lastInsertRowid) });
+    return Change.parse({ ...value, sequence });
   }
   changes(canvasId: string, after: number) {
     return (
       this.db
         .prepare(
-          'SELECT sequence,record FROM changes WHERE canvas_id=? AND sequence>? ORDER BY sequence LIMIT 200',
+          "SELECT sequence,payload FROM activity WHERE topic='canvas' AND subject=? AND sequence>? AND payload IS NOT NULL ORDER BY sequence LIMIT 200",
         )
-        .all(canvasId, after) as { sequence: number; record: string }[]
-    ).map((row) => Change.parse({ ...JSON.parse(row.record), sequence: row.sequence }));
+        .all(canvasId, after) as { sequence: number; payload: string }[]
+    ).map((row) => Change.parse({ ...JSON.parse(row.payload), sequence: row.sequence }));
   }
   async backup(path: string) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

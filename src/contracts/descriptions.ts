@@ -64,7 +64,6 @@ export const descriptions: Record<Exclude<Operation, 'canvas_read'>, string> = {
   recycle_remove: '把一组记录移入回收站；仍被组外记录引用时拒绝。不影响远端任务。',
   recycle_restore: '从回收站恢复一组记录。',
   recycle_list: '列出回收站中的删除组。',
-  studio_changes: '按游标读取资料记录的变更。',
   activity_read: '按游标读取全部对象的变更通知（记录、画布、任务、渠道、媒体）。',
   guide_read: '读取简短的使用指南：overview、creative、assets、video、review、editing、series。',
 

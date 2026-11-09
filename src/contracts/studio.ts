@@ -516,9 +516,6 @@ export const studioInputs = {
   canvas_restore_node: z
     .object({ ...Mutation, nodeId: Id, expectedContentRevision: Revision, from: Revision })
     .strict(),
-  studio_changes: z
-    .object({ after: Revision.default(0), limit: z.number().int().min(1).max(200).default(100) })
-    .strict(),
   activity_read: z
     .object({ after: Revision.default(0), limit: z.number().int().min(1).max(200).default(100) })
     .strict(),
@@ -539,16 +536,6 @@ export const studioInputs = {
 } as const;
 export const Deletion = z
   .object({ id: Id, records: z.array(Ref), restored: z.boolean(), createdAt: z.string() })
-  .strict();
-export const Event = z
-  .object({
-    sequence: Revision,
-    id: Id,
-    kind: Kind,
-    revision: Revision,
-    deleted: z.boolean(),
-    at: z.string(),
-  })
   .strict();
 export const Activity = z
   .object({
@@ -642,7 +629,6 @@ export const studioOutputs = {
   canvas_copy: z.array(CanvasNode),
   canvas_arrange: z.array(CanvasNode),
   canvas_restore_node: CanvasNode,
-  studio_changes: z.array(Event),
   activity_read: z.array(Activity),
   guide_read: z.object({ topic: z.string(), text: z.string() }).strict(),
   operation_history: z.array(JournalSummary),

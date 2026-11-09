@@ -68,7 +68,6 @@ export const operationTraits = {
   canvas_copy: { access: 'write', journaled: true },
   canvas_arrange: { access: 'write', journaled: true },
   canvas_restore_node: { access: 'write', journaled: true },
-  studio_changes: { access: 'read' },
   activity_read: { access: 'read' },
   guide_read: { access: 'read' },
   operation_history: { access: 'read' },

@@ -15,11 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { z } from 'zod';
-import {
-  GenerationDraft,
-  H3_DEFAULTS,
-  generationDefaults,
-} from '../../contracts/generation.js';
+import { GenerationDraft, H3_DEFAULTS, generationDefaults } from '../../contracts/generation.js';
 import type { Output } from '../../contracts/api.js';
 import { H3Controls } from '../components/H3Controls.js';
 import { AudioPlayer } from '../components/MediaPlayer.js';

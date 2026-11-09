@@ -666,6 +666,11 @@ test('旧数据库迁移保留画布与幂等记录；较新格式明确拒绝�
   assert.equal(store.canvas(id)!.title, '旧画布');
   assert.deepEqual(store.mutation('old-mutation')!.result, { saved: true });
   assert.equal(store.activityRead(0, 10).length, 0);
+  const tables = new DatabaseSync(path)
+    .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+    .all()
+    .map((r) => (r as { name: string }).name);
+  assert.ok(!tables.includes('changes') && !tables.includes('studio_events'));
   // 回执超过保留期后只留摘要：重放被拒绝，不会重复执行。
   store.expireMutations(Date.now() + 8 * 24 * 3600_000);
   assert.throws(() => store.mutation('old-mutation'), { code: 'MUTATION_PURGED' });

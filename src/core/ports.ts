@@ -58,10 +58,6 @@ export interface StudioStore extends WorkspaceStore {
     limit: number,
   ): import('../contracts/studio.js').StudioRecord[];
   saveRecord(record: import('../contracts/studio.js').StudioRecord): void;
-  studioChanges(
-    after: number,
-    limit: number,
-  ): import('zod').infer<typeof import('../contracts/studio.js').Event>[];
   activityRead(
     after: number,
     limit: number,
