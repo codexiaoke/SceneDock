@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { homePath, type Runtime } from '../server/config.js';
 import { readRuntime as runtime } from './runtime.js';
 import { runMcpBridge } from './mcp-bridge.js';
+import { parseProfile } from '../contracts/operations.js';
 import { inputs, type Operation } from '../contracts/api.js';
 import { SceneDockClient } from '../client/client.js';
 import { exportPlugin, type LocalConnection } from './plugin.js';
@@ -69,7 +70,14 @@ async function configureHome() {
 }
 async function main() {
   await configureHome();
-  const [command = 'start', ...args] = process.argv.slice(2);
+  const [command = 'start', ...rawArgs] = process.argv.slice(2);
+  // --profile 固定 MCP 工具分组，写入连接环境；不随聊天改变。
+  const profileIndex = rawArgs.indexOf('--profile');
+  const profile = profileIndex >= 0 ? parseProfile(rawArgs[profileIndex + 1]).join(',') : undefined;
+  const args =
+    profileIndex >= 0
+      ? rawArgs.filter((_, i) => i !== profileIndex && i !== profileIndex + 1)
+      : rawArgs;
   const connection = (): LocalConnection => ({
     // Windows 的 .cmd 需要 shell；插件助手始终使用结构化 spawn 参数。
     command:
@@ -78,7 +86,10 @@ async function main() {
         : process.execPath,
     args:
       process.env.SCENEDOCK_INSTALL_ROOT && process.platform !== 'win32' ? ['mcp'] : [entry, 'mcp'],
-    env: { SCENEDOCK_HOME: homePath() },
+    env: {
+      SCENEDOCK_HOME: homePath(),
+      ...(profile ? { SCENEDOCK_MCP_PROFILE: profile } : {}),
+    },
   });
   if (command === 'plugin-export') {
     if (args.length !== 1) throw new Error('使用 scenedock plugin-export <新目录>。');
@@ -137,6 +148,8 @@ async function main() {
     return;
   }
   if (command === 'mcp') {
+    if (profile) process.env.SCENEDOCK_MCP_PROFILE = profile;
+    parseProfile(process.env.SCENEDOCK_MCP_PROFILE);
     await ensureService();
     await runMcpBridge();
     return;
@@ -196,23 +209,10 @@ async function main() {
     return;
   }
   if (command === 'mcp-config') {
+    const { command: executable, args: entryArgs, env } = connection();
     console.log(
       JSON.stringify(
-        {
-          mcpServers: {
-            scenedock: {
-              command: process.env.SCENEDOCK_INSTALL_ROOT
-                ? join(
-                    process.env.SCENEDOCK_INSTALL_ROOT,
-                    'bin',
-                    process.platform === 'win32' ? 'scenedock.cmd' : 'scenedock',
-                  )
-                : process.execPath,
-              args: process.env.SCENEDOCK_INSTALL_ROOT ? ['mcp'] : [entry, 'mcp'],
-              env: { SCENEDOCK_HOME: homePath() },
-            },
-          },
-        },
+        { mcpServers: { scenedock: { command: executable, args: entryArgs, env } } },
         null,
         2,
       ),
@@ -273,7 +273,7 @@ async function main() {
     return;
   }
   console.log(
-    'SceneDock\n  start [--no-open]   启动本地工作区\n  stop                停止服务\n  status / doctor     查看状态与诊断\n  backup              备份数据库，媒体原件保留原位\n  mcp                 stdio MCP 桥接\n  mcp-config          输出客户端配置\n  plugin-export 目录   导出本机插件与创作技能\n  media-import 文件    导入本机媒体\n  media-export ID 文件 取回媒体原件，不覆盖文件\n  update [--bundle 文件] 升级并保留数据',
+    'SceneDock\n  start [--no-open]   启动本地工作区\n  stop                停止服务\n  status / doctor     查看状态与诊断\n  backup              备份数据库，媒体原件保留原位\n  mcp [--profile 分组]  stdio MCP 桥接\n  mcp-config [--profile 分组] 输出客户端配置\n  plugin-export 目录 [--profile 分组] 导出本机插件与创作技能\n  分组：canvas, library, production, edit, admin，逗号分隔；默认全部\n  media-import 文件    导入本机媒体\n  media-export ID 文件 取回媒体原件，不覆盖文件\n  update [--bundle 文件] 升级并保留数据',
   );
 }
 async function readStdin() {

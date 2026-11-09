@@ -429,3 +429,56 @@ test('画布 SSE 从统一变更流按游标推送本画布节点变化，不混
   assert.ok(events.every((e) => e.canvasId === a.canvas.id));
   assert.ok(events.some((e) => e.nodes.some((n: { id: string }) => n.id === created.id)));
 });
+
+test('MCP 按固定分组提供工具，输出 Schema 合并重复结构且结果仍经校验', async (t) => {
+  const f = await fixture(t);
+  await f.app.listen({ host: '127.0.0.1', port: 0 });
+  const address = f.app.server.address();
+  assert.ok(address && typeof address !== 'string');
+  const connect = async (profile?: string) => {
+    const client = new Client({ name: 'scenedock-profile', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(
+        new URL(`http://127.0.0.1:${address.port}/mcp${profile ? `?profile=${profile}` : ''}`),
+        { requestInit: { headers: { Authorization: `Bearer ${f.token}` } } },
+      ),
+    );
+    t.after(() => client.close());
+    return client;
+  };
+  const all = (await (await connect()).listTools()).tools;
+  const canvasClient = await connect('canvas');
+  const canvasTools = (await canvasClient.listTools()).tools;
+  assert.ok(canvasTools.length > 10 && canvasTools.length < all.length);
+  for (const name of ['selection_read', 'node_update', 'plan_fork'])
+    assert.ok(canvasTools.some((tool) => tool.name === name));
+  for (const name of ['hosted_prepare', 'record_read', 'cloud_power'])
+    assert.ok(!canvasTools.some((tool) => tool.name === name));
+  const twoGroups = (await (await connect('canvas,production')).listTools()).tools;
+  assert.ok(twoGroups.some((tool) => tool.name === 'hosted_prepare'));
+  const unknown = await fetch(`http://127.0.0.1:${address.port}/mcp?profile=everything`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${f.token}`,
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+  });
+  assert.equal(unknown.status, 400);
+  // 输出 Schema 用 $defs 合并重复结构；输入 Schema 保持展开。
+  const recordRead = all.find((tool) => tool.name === 'record_read')!;
+  assert.ok(JSON.stringify(recordRead.outputSchema).includes('$defs'));
+  assert.ok(
+    !JSON.stringify(all.find((tool) => tool.name === 'node_update')!.inputSchema).includes('$ref'),
+  );
+  const created = await canvasClient.callTool({
+    name: 'canvas_create',
+    arguments: { mutationId: randomUUID(), title: '分组画布' },
+  });
+  assert.equal(created.isError, undefined);
+  assert.ok(
+    (created as { structuredContent?: { result: { canvas: { id: string } } } }).structuredContent
+      ?.result.canvas.id,
+  );
+});

@@ -112,9 +112,8 @@ try {
   ]) {
     if (!tools.includes(tool)) throw new Error(`Codex 未加载 SceneDock 工具：${tool}`);
   }
-  const assetSchema = JSON.stringify(server.tools.asset_save.inputSchema);
-  for (const field of ['storyboard', 'panelCount', 'readingOrder'])
-    if (!assetSchema.includes(field)) throw new Error(`Codex 未加载故事板输入契约：${field}`);
+  if (!JSON.stringify(server.tools.record_read.outputSchema ?? {}).includes('$defs'))
+    throw new Error('Codex 未加载合并后的输出 Schema。');
   console.log(
     JSON.stringify(
       { installed: true, enabled: true, skills: enabled.length, mcpTools: tools.length },

@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createApp } from '../src/server/http/app.js';
-import { inputs } from '../src/contracts/api.js';
+import { inputs, type Operation } from '../src/contracts/api.js';
+import { TOOL_GROUPS, traits, type ToolGroup } from '../src/contracts/operations.js';
 
 const args = process.argv.slice(2);
 const json = args.includes('--json');
@@ -45,6 +46,18 @@ try {
     parts.description += (tool.description ?? '').length;
     parts.inputSchema += JSON.stringify(tool.inputSchema ?? {}).length;
     parts.outputSchema += JSON.stringify(tool.outputSchema ?? {}).length;
+  }
+  // 常见客户端只把名称、描述和输入 Schema 交给模型；输出 Schema 用于校验结果。
+  const groups = Object.fromEntries(
+    (Object.keys(TOOL_GROUPS) as ToolGroup[]).map((g) => [g, { tools: 0, modelFacing: 0 }]),
+  ) as Record<ToolGroup, { tools: number; modelFacing: number }>;
+  for (const tool of tools) {
+    const g = groups[traits(tool.name as Operation).group];
+    g.tools++;
+    g.modelFacing +=
+      tool.name.length +
+      (tool.description ?? '').length +
+      JSON.stringify(tool.inputSchema ?? {}).length;
   }
 
   // 核心闭环：建立画布与内容 → 保存选区 → 客户端读目录与选区 → 局部修改 → 建立试验。
@@ -159,7 +172,8 @@ try {
     mcpTools: tools.length,
     mcpToolChars: toolChars,
     mcpToolParts: parts,
-    largestTools: sizes.slice(0, 10),
+    groups,
+    tools: sizes,
     coreLoop: {
       calls: loop.length,
       requestChars: loopRequest,
@@ -175,8 +189,11 @@ try {
     console.log(
       `  描述 ${parts.description}，输入 Schema ${parts.inputSchema}，输出 Schema ${parts.outputSchema}`,
     );
+    console.log('按分组的模型可见体量（名称+描述+输入 Schema）：');
+    for (const [g, v] of Object.entries(groups))
+      console.log(`  ${g.padEnd(11)} ${String(v.tools).padStart(3)} 个工具 ${v.modelFacing} 字符`);
     console.log('最大的工具定义：');
-    for (const t of report.largestTools) console.log(`  ${t.name.padEnd(28)} ${t.chars}`);
+    for (const t of report.tools.slice(0, 10)) console.log(`  ${t.name.padEnd(28)} ${t.chars}`);
     console.log(
       `核心闭环 ${loop.length} 次调用：请求 ${loopRequest} 字符，回包 ${loopResponse} 字符`,
     );

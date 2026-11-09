@@ -26,6 +26,7 @@ import { ProjectArchive } from '../../adapters/media/archive.js';
 import { LocalCredentials } from '../../adapters/providers/credentials.js';
 import { NetworkProvider, AutoDLCloud } from '../../adapters/providers/client.js';
 import { createMcpServer } from '../mcp/tools.js';
+import { parseProfile } from '../../contracts/operations.js';
 
 interface AppOptions {
   home: string;
@@ -355,7 +356,16 @@ export async function createApp(options: AppOptions) {
     method: ['GET', 'POST', 'DELETE'],
     url: '/mcp',
     handler: async (request, reply) => {
-      const server = createMcpServer((name, input) => backend.execute(name, input, 'mcp'));
+      let groups;
+      try {
+        groups = parseProfile(
+          new URL(request.url, 'http://127.0.0.1').searchParams.get('profile') ??
+            process.env.SCENEDOCK_MCP_PROFILE,
+        );
+      } catch (error) {
+        return reply.code(400).send({ code: 'MCP_PROFILE', message: (error as Error).message });
+      }
+      const server = createMcpServer((name, input) => backend.execute(name, input, 'mcp'), groups);
       mcpServers.add(server);
       const transport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,

@@ -81,7 +81,7 @@ Seedance 自 2026-11-09 冻结为只读历史：不再新建渠道、故事板�
 ~/.local/share/scenedock/bin/scenedock mcp-config
 ```
 
-stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。配置不携带供应商凭证。HTTP MCP 位于本机服务的 `/mcp`，要求本机认证；上述命令输出适合常用本地客户端的 stdio 配置。
+stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。工具按分组固定提供：`canvas`（画布协作）、`library`（资料与素材）、`production`（生成与任务）、`edit`（审片与编排）、`admin`（云机、作品包、永久删除）。默认全部启用；`scenedock mcp-config --profile canvas,library` 或 `plugin-export <目录> --profile …` 会把选择写入连接配置（`SCENEDOCK_MCP_PROFILE`），HTTP 入口用 `/mcp?profile=`。只做画布协作时仅启用 `canvas`，模型可见的工具定义约 3.3 万字符，全部启用约 13.8 万字符（`npm run metrics` 计算；字符数不是 token）。输出 Schema 用 `$defs` 合并重复结构，输入 Schema 保持完整展开。配置不携带供应商凭证。HTTP MCP 位于本机服务的 `/mcp`，要求本机认证；上述命令输出适合常用本地客户端的 stdio 配置。
 
 建议客户端先 `canvas_list` / `canvas_inspect` 取得目录，再通过 `selection_read` 或 `node_read` 读取明确内容。`canvas_read` 供画布使用，不列为 MCP 工具。写入携带 `mutationId`，修改内容或位置还需要对应版本。`node_update` 只提交需要改变的字段，`plan_fork` 不触发生成。
 
