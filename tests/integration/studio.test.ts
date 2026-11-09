@@ -690,7 +690,7 @@ test('冻结身份/造型版本与全局素材归档；重复图片由服务拒�
       data: { ...common, title: '初版', subjectId: subject.id, description: '', scope: '' },
     }),
     media = await f.current.workspace.importMedia(
-      await readFile('assets/builtin/v1-character-elder-man.png'),
+      await readFile('tests/fixtures/character-board.png'),
       '夹具.png',
     ),
     asset = await b.execute('asset_save', {

@@ -80,7 +80,7 @@ test('本机媒体走真实认证HTTP导入/取回，正式资料和Seedance准�
   assert.ok(address && typeof address !== 'string');
   const runtime = { port: address.port, token, instanceId, pid: process.pid };
   const client = new SceneDockClient(`http://127.0.0.1:${address.port}`, token, 'cli');
-  const source = resolve('assets/builtin/v1-character-elder-man.png');
+  const source = resolve('tests/fixtures/character-board.png');
   const media = await importLocalMedia(runtime, source);
   assert.equal((await importLocalMedia(runtime, source)).id, media.id);
   const output = join(home, '原图 with spaces.png');

@@ -2,62 +2,173 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { AUTODL } from '../../src/contracts/production.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { installBuiltin, builtinId } from '../../src/content/install.js';
 import { mediaBinary } from '../../src/adapters/media/engine.js';
 import { setup, projectFixture, uuid, parameters } from '../helpers/fixtures.js';
-const run = promisify(execFile),
-  root = resolve('assets/builtin');
+const run = promisify(execFile);
 const ref = (r: { id: string; revision: number }) => ({ id: r.id, revision: r.revision });
 const common = { tags: [], references: [] };
+const userOrigin = { kind: 'user' as const, author: '', license: '用户提供', sourceUrl: null };
+type Fixture = Awaited<ReturnType<typeof setup>>;
 
-test('内置全景升级隐藏旧四格但保留原版与已有副本，重装不覆盖历史', async (t) => {
+/** 用户自己导入的人物：身份、造型与设定板图片。 */
+async function userCharacter(f: Fixture, projectId: string | null, title = '用户人物') {
+  const b = f.current.backend,
+    media = await f.current.workspace.importMedia(
+      await readFile('tests/fixtures/character-board.png'),
+      'character-board.png',
+    );
+  const subject = await b.execute('subject_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId,
+    expectedRevision: 0,
+    data: { ...common, title, role: 'character', description: '用户提供的人物设定。' },
+  });
+  const look = await b.execute('look_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId,
+    expectedRevision: 0,
+    data: { ...common, title, subjectId: subject.id, description: '日常造型', scope: '' },
+  });
+  return b.execute('asset_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId,
+    expectedRevision: 0,
+    data: {
+      ...common,
+      title,
+      mediaId: media.id,
+      lookId: look.id,
+      source: '用户导入',
+      parentAssetId: null,
+      videoReference: 'character-board',
+    },
+  });
+}
+
+/** 生成并导入一段真实的 16 秒正弦波音频。 */
+async function userAudio(f: Fixture) {
+  const file = join(f.home, 'tone.wav');
+  await run(mediaBinary('ffmpeg'), [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:duration=16',
+    '-ac',
+    '2',
+    file,
+  ]);
+  const media = await f.current.workspace.importMedia(await readFile(file), 'tone.wav');
+  return f.current.backend.execute('audio_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: null,
+    expectedRevision: 0,
+    data: {
+      ...common,
+      title: '测试配乐',
+      category: 'music',
+      mediaId: media.id,
+      description: '正弦波测试音',
+      loop: false,
+      bpm: null,
+      origin: userOrigin,
+    },
+  });
+}
+
+test('旧版内置人物与音频升级后退出目录，保留原记录、引用与已有副本', async (t) => {
   const { f, project, canvas } = await projectFixture(t);
-  const legacy = join(f.home, 'legacy-builtin');
-  await mkdir(legacy);
-  await cp(root, legacy, { recursive: true });
-  const manifest = JSON.parse(await readFile(join(legacy, 'manifest.json'), 'utf8'));
-  manifest.templates = manifest.templates
-    .filter((a: { key: string }) => !a.key.startsWith('v2-scene-'))
-    .map((a: { retired?: boolean }) => {
-      delete a.retired;
-      return a;
-    });
-  await writeFile(join(legacy, 'manifest.json'), JSON.stringify(manifest));
-  await installBuiltin(f.current.studio, legacy);
-  const old = f.current.studio.get(builtinId('v1-scene-meeting'), 'asset');
+  const store = f.current.studio.store,
+    time = '2026-11-03T00:00:00.000Z';
+  const builtinOrigin = (key: string) => ({
+    kind: 'builtin' as const,
+    author: 'SceneDock',
+    license: '项目原创内置资源',
+    sourceUrl: null,
+    key,
+  });
+  const legacy = (kind: 'subject' | 'look' | 'asset' | 'audio', key: string, data: object) => {
+    const r = {
+      id: builtinId(key),
+      kind,
+      revision: 1,
+      projectId: null,
+      createdAt: time,
+      updatedAt: time,
+      actor: 'worker' as const,
+      deleted: false,
+      data,
+    };
+    store.saveRecord(r as never);
+    return r;
+  };
+  // 模拟 0.6.12 及更早版本安装的内置人物设定板与合成音频。
+  const media = await f.current.workspace.importMedia(
+    await readFile('tests/fixtures/character-board.png'),
+    'v1-character-elder-man.png',
+  );
+  const tag = { tags: ['内置', '插画'], references: [] };
+  const subject = legacy('subject', 'v1-character-elder-man:subject', {
+    ...tag,
+    title: '插画·老人',
+    role: 'character',
+    description: '旧版示意人物',
+    origin: builtinOrigin('v1-character-elder-man'),
+  });
+  const look = legacy('look', 'v1-character-elder-man:look', {
+    ...tag,
+    title: '插画·老人',
+    subjectId: subject.id,
+    description: '旧版示意人物',
+    scope: '',
+    origin: builtinOrigin('v1-character-elder-man'),
+  });
+  const old = legacy('asset', 'v1-character-elder-man', {
+    ...tag,
+    title: '插画·老人',
+    lookId: look.id,
+    mediaId: media.id,
+    source: '旧版示意人物',
+    parentAssetId: null,
+    videoReference: 'character-board',
+    origin: builtinOrigin('v1-character-elder-man'),
+  });
+  const tone = await userAudio(f);
+  const oldAudio = legacy('audio', 'v1-audio-music-0', {
+    ...tone.data,
+    tags: ['内置', '原创合成'],
+    origin: builtinOrigin('v1-audio-music-0'),
+  });
   const copy = await f.current.backend.execute('library_template_use', {
     mutationId: uuid(),
     asset: ref(old),
     projectId: project.id,
     canvasId: canvas.id,
-    title: '旧场景的已用副本',
+    title: '旧人物的已用副本',
   });
-  await installBuiltin(f.current.studio, root);
-  assert.deepEqual(f.current.studio.get(old.id, 'asset'), old);
-  assert.equal(f.current.studio.get(copy.asset.id, 'asset').data.mediaId, old.data.mediaId);
-  const scenes = await f.current.backend.execute('resource_search', {
-    collection: 'builtin',
-    kind: 'asset',
-    role: 'scene',
-  });
-  assert.equal(scenes.total, 4);
-  for (const scene of scenes.items) {
-    assert.ok(scene.title.endsWith('全景'));
-    const row = f.current.studio.get(scene.id, 'asset');
-    assert.ok(row.data.origin?.key?.startsWith('v2-scene-'));
-    const info = await f.current.engine.inspect(row.data.mediaId);
-    assert.equal(info.width, 1280);
-    assert.equal(info.height, 720);
-  }
-  assert.ok(
-    !(await f.current.backend.execute('library_search', { kind: 'asset' })).items.some(
-      (r) => r.id === old.id,
-    ),
+
+  const installed = await installBuiltin(f.current.studio);
+  assert.deepEqual(installed, { presets: 104, retired: 4 });
+  for (const r of [subject, look, old, oldAudio])
+    assert.equal((await f.current.backend.execute('record_read', { id: r.id })).revision, 1);
+  assert.equal(f.current.studio.get(copy.asset.id, 'asset').data.mediaId, media.id);
+  assert.equal(
+    (await f.current.backend.execute('resource_search', { collection: 'builtin' })).total,
+    104,
   );
+  const found = await f.current.backend.execute('library_search', { kind: 'asset' });
+  assert.ok(!found.items.some((r) => r.id === old.id));
+  assert.ok(found.items.some((r) => r.id === copy.asset.id));
   await assert.rejects(
     f.current.backend.execute('library_template_use', {
       mutationId: uuid(),
@@ -68,20 +179,19 @@ test('内置全景升级隐藏旧四格但保留原版与已有副本，重装�
     { code: 'TEMPLATE_RETIRED' },
   );
   await f.reopen();
-  await installBuiltin(f.current.studio, root);
+  assert.deepEqual(await installBuiltin(f.current.studio), { presets: 104, retired: 0 });
   assert.equal(
     (await f.current.backend.execute('resource_search', { collection: 'builtin' })).total,
-    146,
+    104,
   );
-  assert.deepEqual(f.current.studio.get(old.id, 'asset'), old);
 });
 
 test('真实内置包可分页检索、持久收藏、重启与重复安装；内置内容不能改写', async (t) => {
   const f = await setup(t);
-  await installBuiltin(f.current.studio, root);
+  await installBuiltin(f.current.studio);
   const b = f.current.backend;
   const first = await b.execute('resource_search', { limit: 24 });
-  assert.equal(first.total, 146);
+  assert.equal(first.total, 104);
   const ids = new Set(first.items.map((r) => r.id));
   let next = first.next;
   while (next) {
@@ -92,7 +202,7 @@ test('真实内置包可分页检索、持久收藏、重启与重复安装；�
     }
     next = page.next;
   }
-  assert.equal(ids.size, 146);
+  assert.equal(ids.size, 104);
   const source = await b.execute('record_read', { id: builtinId('v1-visual-natural') });
   assert.equal(source.kind, 'style');
   if (source.kind !== 'style') throw new Error();
@@ -114,12 +224,12 @@ test('真实内置包可分页检索、持久收藏、重启与重复安装；�
   await b.execute('library_favorite_set', favorite);
   await b.execute('library_favorite_set', favorite);
   await f.reopen();
-  await installBuiltin(f.current.studio, root);
+  await installBuiltin(f.current.studio);
   assert.equal(
     (await f.current.backend.execute('resource_search', { collection: 'favorites' })).items[0]!.id,
     source.id,
   );
-  assert.equal((await f.current.backend.execute('resource_search', {})).total, 146);
+  assert.equal((await f.current.backend.execute('resource_search', {})).total, 104);
   const local = f.current.backend;
   const mine = await local.execute('style_save', {
     mutationId: uuid(),
@@ -157,7 +267,7 @@ test('真实内置包可分页检索、持久收藏、重启与重复安装；�
 
 test('参数化预设保护改写、冲突与幂等，支持撤销，任务冻结实际正文和来源', async (t) => {
   const { f, canvas, plan } = await projectFixture(t);
-  await installBuiltin(f.current.studio, root);
+  await installBuiltin(f.current.studio);
   const b = f.current.backend,
     preset = { id: builtinId('v1-camera-push'), revision: 1 };
   const input = {
@@ -242,13 +352,14 @@ test('参数化预设保护改写、冲突与幂等，支持撤销，任务冻�
   assert.deepEqual(restored.content, changed.content);
 });
 
-test('素材模板建立独立身份，归档复用准确的内置依赖，不覆盖目标工作区', async (t) => {
+test('素材模板建立独立身份，归档复用准确依赖，不覆盖目标工作区', async (t) => {
   const { f, project, canvas } = await projectFixture(t);
-  await installBuiltin(f.current.studio, root);
+  await installBuiltin(f.current.studio);
   const b = f.current.backend;
+  const template = await userCharacter(f, project.id, '模板人物');
   const input = {
     mutationId: uuid(),
-    asset: { id: builtinId('v1-character-commuter-man'), revision: 1 },
+    asset: ref(template),
     projectId: project.id,
     title: '新人物',
     canvasId: canvas.id,
@@ -318,7 +429,7 @@ test('素材模板建立独立身份，归档复用准确的内置依赖，不�
 
   const artifact = await f.current.archive.export(project.id),
     fresh = await setup(t);
-  await installBuiltin(fresh.current.studio, root);
+  await installBuiltin(fresh.current.studio);
   const bytes = await readFile(f.current.engine.artifactPath(artifact.id));
   const forged = JSON.parse(bytes.toString('utf8'));
   forged.records.find((r: { id: string }) => r.id === a.asset.id).data.origin.kind = 'builtin';
@@ -336,9 +447,9 @@ test('素材模板建立独立身份，归档复用准确的内置依赖，不�
 
 test('声音真实解码、波形、来源与范围检查；黑场衔接实际渲染且保持时长', async (t) => {
   const { f, project, canvas, plan } = await projectFixture(t);
-  await installBuiltin(f.current.studio, root);
+  await installBuiltin(f.current.studio);
   const b = f.current.backend;
-  const audio = f.current.studio.get(builtinId('v1-audio-music-0'), 'audio');
+  const audio = await userAudio(f);
   const wave = await b.execute('media_waveform', { mediaId: audio.data.mediaId, bins: 64 });
   assert.equal(wave.peaks.length, 64);
   assert.ok(wave.peaks.some((v) => v > 0.05));
@@ -482,7 +593,7 @@ test('声音真实解码、波形、来源与范围检查；黑场衔接实际�
 
 test('内置资源通过真实 MCP 客户端与 HTTP 共用收藏和正式目录', async (t) => {
   const f = await setup(t);
-  await installBuiltin(f.current.studio, root);
+  await installBuiltin(f.current.studio);
   const address = await f.current.app.listen({ host: '127.0.0.1', port: 0 });
   const client = new Client({ name: 'library-integration', version: '1.0.0' });
   await client.connect(

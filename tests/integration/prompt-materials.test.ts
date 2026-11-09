@@ -58,7 +58,7 @@ test('服务冻结标签的真实图片编号；缺少输入拒绝准备，重�
     },
   });
   const media = await f.current.workspace.importMedia(
-    await readFile('assets/builtin/v1-character-elder-man.png'),
+    await readFile('tests/fixtures/character-board.png'),
     'fixture.png',
   );
   const asset = await b.execute('asset_save', {
