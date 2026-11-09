@@ -382,7 +382,7 @@ test('H3重启后只查询已提交任务；回收重试不重发，旧方案和
   assert.equal(calls, 1);
   await f.reopen();
   const pending = f.current.production.task(task.id);
-  await f.current.backend.execute('task_collect_retry', {
+  await f.current.backend.execute('task_retry', {
     mutationId: uuid(),
     taskId: pending.id,
     expectedRevision: pending.revision,

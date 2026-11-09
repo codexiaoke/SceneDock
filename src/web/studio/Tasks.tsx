@@ -400,7 +400,7 @@ export function TaskDetails({
             disabled={action.busy || !online}
             onClick={() =>
               void action.run(() =>
-                api.call('task_collect_retry', {
+                api.call('task_retry', {
                   mutationId: uuid(),
                   taskId: task.id,
                   expectedRevision: task.revision,
@@ -467,22 +467,15 @@ export function TaskDetails({
           onSubmit={(e) => {
             e.preventDefault();
             void action.run(async () => {
-              if (abandon)
-                await api.call('task_resolve_unknown', {
-                  mutationId: uuid(),
-                  taskId: task.id,
-                  expectedRevision: task.revision,
-                  resolution: 'abandon-monitoring',
-                  reason,
-                });
-              else
-                await api.call('task_reconcile', {
-                  mutationId: uuid(),
-                  taskId: task.id,
-                  expectedRevision: task.revision,
-                  remoteId: remoteId.trim(),
-                  reason,
-                });
+              await api.call('task_resolve', {
+                mutationId: uuid(),
+                taskId: task.id,
+                expectedRevision: task.revision,
+                resolution: abandon
+                  ? { kind: 'abandon-monitoring' }
+                  : { kind: 'bind-remote', remoteId: remoteId.trim() },
+                reason,
+              });
               setReconcile(false);
               setAbandon(false);
             });

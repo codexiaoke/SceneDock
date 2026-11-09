@@ -55,11 +55,11 @@ test('并发提交相同快照只授权一次，停止监控后须明确确认�
   await f.current.production.tick();
   const unknown = await b.execute('task_read', { taskId: winner.id });
   assert.equal(unknown.state, 'reconciling');
-  await b.execute('task_resolve_unknown', {
+  await b.execute('task_resolve', {
     mutationId: uuid(),
     taskId: winner.id,
     expectedRevision: unknown.revision,
-    resolution: 'abandon-monitoring',
+    resolution: { kind: 'abandon-monitoring' },
     reason: '本地夹具模拟核对未找到远端编号',
   });
   assert.equal(

@@ -43,7 +43,7 @@ HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功
 
 `task_submit` 明确列出任务 ID、准确版本、快照摘要、任务数上限和授权依据。整组验证成功后，授权与队列一次事务保存，再返回。调用方使用同一 `mutationId` 重试。供应商尚无可靠报价：`maxAmount` 必须为 `null`，费用返回 `unknown`，填金额上限会拒绝提交。
 
-状态为 `prepared → queued → submitting → running → collecting → succeeded`，另有 `failed`、`cancelled`、`reconciling`。提交中的断线/停服进入 `reconciling`；未知任务占用容量。已知远端编号只查询，不重新提交。回收失败保留 `collecting` 与失败码，通过 `task_collect_retry` 重试下载。服务停止会中断网络等待；本地导出可重新排队。
+状态为 `prepared → queued → submitting → running → collecting → succeeded`，另有 `failed`、`cancelled`、`reconciling`。提交中的断线/停服进入 `reconciling`；未知任务占用容量。已知远端编号只查询，不重新提交。回收失败保留 `collecting` 与失败码，通过 `task_retry` 重试下载。提交结果未知的任务用 `task_resolve` 绑定已查询的远端编号或明确放弃监控。服务停止会中断网络等待；本地导出可重新排队。
 
 停用渠道会暂停本机发送和轮询，不等于远端取消。云机关机是独立动作。
 

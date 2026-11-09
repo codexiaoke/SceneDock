@@ -467,11 +467,11 @@ test('未知提交占用容量、跨重启不重发；重试须先对账；凭�
   await f.current.production.tick();
   assert.equal(calls, 1);
   unknown = f.current.production.task(task.id);
-  const resolved = await f.current.backend.execute('task_reconcile', {
+  const resolved = await f.current.backend.execute('task_resolve', {
     mutationId: uuid(),
     taskId: task.id,
     expectedRevision: unknown.revision,
-    remoteId: 'remote-test-id',
+    resolution: { kind: 'bind-remote', remoteId: 'remote-test-id' },
     reason: '用户核对供应商任务记录',
   });
   assert.equal(resolved.state, 'running');

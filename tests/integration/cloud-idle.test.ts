@@ -184,7 +184,7 @@ test('空闲关机等待队列和本机回收，停机未知跨重启只查询�
   assert.equal(collecting.failure, 'COLLECTION_FAILED');
   assert.equal((await tick(150)).status, 'busy');
   assert.equal(stops, 0);
-  await b.execute('task_collect_retry', {
+  await b.execute('task_retry', {
     mutationId: uuid(),
     taskId: first.id,
     expectedRevision: collecting.revision,

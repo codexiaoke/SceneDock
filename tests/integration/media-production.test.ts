@@ -161,7 +161,7 @@ test('真实媒体回收不重发；候选冻结生成版本，后续编辑与�
   await f.current.production.tick();
   assert.equal(collects, 1);
   const pending = f.current.production.task(task.id);
-  await f.current.backend.execute('task_collect_retry', {
+  await f.current.backend.execute('task_retry', {
     mutationId: uuid(),
     taskId: task.id,
     expectedRevision: pending.revision,

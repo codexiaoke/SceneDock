@@ -256,10 +256,7 @@ export class Production {
       this.studio.validate(sequence);
       return;
     }
-    if (
-      this.provider(s.providerId).kind !==
-      (s.kind === 'hosted' ? 'autodl-comfy' : 'comfy')
-    )
+    if (this.provider(s.providerId).kind !== (s.kind === 'hosted' ? 'autodl-comfy' : 'comfy'))
       fail('PROVIDER_TYPE', '任务与渠道协议类型不匹配。');
     const plan = this.store.node(s.plan.id),
       version = this.store.nodeVersion(s.plan.id, s.plan.revision);
@@ -864,70 +861,53 @@ export class Production {
           );
         return this.commit(name, i, () => this.save(t, { state: 'cancelled' }));
       }
-      case 'task_reconcile': {
-        const i = productionInputs.task_reconcile.parse(raw),
-          t = this.task(i.taskId);
+      case 'task_resolve': {
+        // 提交结果未知的任务：绑定用户查到的远端编号继续监控，或明确放弃监控。
+        const i = productionInputs.task_resolve.parse(raw),
+          t = this.task(i.taskId),
+          r = i.resolution;
         this.check(t, i.expectedRevision);
         if (t.state !== 'reconciling' || t.snapshot.kind === 'export')
-          fail('RECONCILE_STATE', '只有未知提交可以对账。');
-        const c = await this.connection(t.snapshot.providerId),
-          candidate = { ...t, remoteId: i.remoteId };
-        this.configure(candidate);
-        await this.client.poll(candidate, c);
-        this.check(this.task(t.id), i.expectedRevision);
+          fail('RECONCILE_STATE', '只有提交结果未知的任务需要处理。');
+        if (r.kind === 'bind-remote') {
+          const c = await this.connection(t.snapshot.providerId),
+            candidate = { ...t, remoteId: r.remoteId };
+          this.configure(candidate);
+          await this.client.poll(candidate, c);
+          this.check(this.task(t.id), i.expectedRevision);
+        }
         return this.commit(name, i, () => {
           this.store.saveDurable('reconciliation', randomUUID(), {
             taskId: t.id,
-            remoteId: i.remoteId,
-            reason: i.reason,
-            actor,
-            at: now(),
-            identity: 'user-asserted-after-query',
-          });
-          return this.save(t, {
-            remoteId: i.remoteId,
-            binding: 'user-bound',
-            state: 'running',
-            failure: null,
-          });
-        });
-      }
-      case 'task_resolve_unknown': {
-        const i = productionInputs.task_resolve_unknown.parse(raw),
-          t = this.task(i.taskId);
-        if (i.resolution === 'not-submitted')
-          fail(
-            'ABSENCE_UNVERIFIABLE',
-            '当前渠道不能证明未知请求未被接收；请绑定已查询的远端编号，或明确放弃监控。',
-          );
-        this.check(t, i.expectedRevision);
-        if (t.state !== 'reconciling') fail('RECONCILE_STATE', '任务不处于未知提交状态。');
-        return this.commit(name, i, () => {
-          this.store.saveDurable('reconciliation', randomUUID(), {
-            taskId: t.id,
-            resolution: i.resolution,
+            resolution: r.kind,
+            ...(r.kind === 'bind-remote'
+              ? { remoteId: r.remoteId, identity: 'user-asserted-after-query' }
+              : {}),
             reason: i.reason,
             actor,
             at: now(),
           });
-          return this.save(t, { state: 'failed', failure: 'MONITORING_ABANDONED' });
+          return r.kind === 'bind-remote'
+            ? this.save(t, {
+                remoteId: r.remoteId,
+                binding: 'user-bound',
+                state: 'running',
+                failure: null,
+              })
+            : this.save(t, { state: 'failed', failure: 'MONITORING_ABANDONED' });
         });
       }
       case 'task_retry': {
+        // 结果回收阶段重新下载原结果；已确认失败的任务建立新的待提交任务。都不自动提交生成。
         const i = productionInputs.task_retry.parse(raw),
           t = this.task(i.taskId);
         this.check(t, i.expectedRevision);
+        if (t.state === 'collecting')
+          return this.commit(name, i, () => this.save(t, { failure: null }));
         if (t.state !== 'failed' || t.failure === 'MONITORING_ABANDONED')
           fail('RETRY_STATE', '未确认结束的任务不能重试。');
         if (t.snapshot.kind === 'video') fail('SEEDANCE_FROZEN', SEEDANCE_FROZEN);
         return this.commit(name, i, () => this.create(t.snapshot));
-      }
-      case 'task_collect_retry': {
-        const i = productionInputs.task_collect_retry.parse(raw),
-          t = this.task(i.taskId);
-        this.check(t, i.expectedRevision);
-        if (t.state !== 'collecting') fail('COLLECT_STATE', '任务不处于结果回收阶段。');
-        return this.commit(name, i, () => this.save(t, { failure: null }));
       }
       case 'media_read': {
         const id = productionInputs.media_read.parse(raw).mediaId,

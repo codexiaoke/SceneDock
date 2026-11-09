@@ -277,26 +277,24 @@ export const productionInputs = {
     })
     .strict(),
   task_cancel: z.object({ ...Mutation, taskId: Id, expectedRevision: Revision }).strict(),
-  task_reconcile: z
+  task_resolve: z
     .object({
       ...Mutation,
       taskId: Id,
       expectedRevision: Revision,
-      remoteId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
-      reason: z.string().trim().min(1).max(2000),
-    })
-    .strict(),
-  task_resolve_unknown: z
-    .object({
-      ...Mutation,
-      taskId: Id,
-      expectedRevision: Revision,
-      resolution: z.enum(['not-submitted', 'abandon-monitoring']),
+      resolution: z.discriminatedUnion('kind', [
+        z
+          .object({
+            kind: z.literal('bind-remote'),
+            remoteId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+          })
+          .strict(),
+        z.object({ kind: z.literal('abandon-monitoring') }).strict(),
+      ]),
       reason: z.string().trim().min(1).max(2000),
     })
     .strict(),
   task_retry: z.object({ ...Mutation, taskId: Id, expectedRevision: Revision }).strict(),
-  task_collect_retry: z.object({ ...Mutation, taskId: Id, expectedRevision: Revision }).strict(),
   workflow_register: z
     .object({
       ...Mutation,
@@ -414,10 +412,8 @@ export const productionOutputs = {
     .object({ authorizationId: Id, tasks: z.array(Task), cost: z.literal('unknown') })
     .strict(),
   task_cancel: Task,
-  task_reconcile: Task,
-  task_resolve_unknown: Task,
+  task_resolve: Task,
   task_retry: Task,
-  task_collect_retry: Task,
   workflow_register: records.workflow,
   comfy_prepare: Task,
   media_read: Media,

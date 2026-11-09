@@ -90,12 +90,10 @@ export const descriptions: Record<Exclude<Operation, 'canvas_read'>, string> = {
     '提交已准备的任务（可能产生费用）。只在用户明确授权后调用；相同输入进行中时拒绝，重跑需 repeatOf；maxTasks 限制本次数量，费用未知。',
   task_read: '读取任务状态、快照与结果。',
   task_list: '分页列出任务，可按状态筛选。',
+  task_retry: '结果回收阶段重新下载原结果；已确认失败的任务建立新的待提交任务。都不自动提交生成。',
+  task_resolve:
+    '处理提交结果未知的任务：bind-remote 绑定用户查到的远端编号继续监控；abandon-monitoring 结束监控，不代表远端已取消，也不能据此重提交。',
   task_cancel: '取消尚未提交的任务（prepared 或 queued）。',
-  task_retry: '为已失败的任务新建一个待提交任务；不自动提交。',
-  task_collect_retry: '重新下载已成功任务的结果，不重新生成。',
-  task_reconcile: '把提交结果未知的任务绑定到用户确认的远端编号。',
-  task_resolve_unknown:
-    '结束对提交结果未知任务的监控。放弃监控不代表远端已取消，也不能据此重提交。',
 
   // 媒体与候选
   media_read: '读取媒体记录（类型、大小、摘要），不含文件内容。',
