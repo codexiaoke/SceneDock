@@ -370,22 +370,25 @@ test('整理按场次和卡片尺寸排布，选区避开固定节点并可一�
   const note = await add('第1场的剧本', 1600, 0);
   const later = await add('第2场的剧本', 1600, 500);
   const fixed = await add('选区外', 0, 0);
-  for (const [title, nodeIds] of [
-    ['第2场', [later.id]],
-    ['第1场', [plan.id, note.id]],
+  for (const [title, order, nodeIds] of [
+    ['第2场', 1, [later.id]],
+    ['第1场', 0, [plan.id, note.id]],
   ] as const)
-    await b.execute('group_save', {
+    await b.execute('scene_save', {
       mutationId: uuid(),
       id: uuid(),
       expectedRevision: 0,
       projectId: project.id,
       data: {
         title,
-        nodeIds: [...nodeIds],
-        canvasId,
-        tags: ['场次'],
+        tags: [],
         references: [],
-        color: '#445566',
+        episodeId: null,
+        document: null,
+        order,
+        body: '',
+        lookIds: [],
+        canvas: { canvasId, nodeIds: [...nodeIds], color: '#445566' },
       },
     });
   const arrange = (nodes: (typeof plan)[], x: number, y: number) =>

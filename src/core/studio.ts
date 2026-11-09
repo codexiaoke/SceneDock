@@ -173,6 +173,8 @@ export class Studio {
         return row.data.canvasIds ?? [];
       case 'group':
         return [row.data.canvasId];
+      case 'scene':
+        return row.data.canvas ? [row.data.canvas.canvasId] : [];
       case 'shot':
         return row.data.plan ? [row.data.plan.canvasId] : [];
       case 'issue':
@@ -339,6 +341,8 @@ export class Studio {
           this.require(row.data.document.id, p, 'document', row.data.document.revision);
         if (row.data.episodeId) check(row.data.episodeId, 'episode');
         for (const id of row.data.lookIds) check(id, 'look');
+        if (row.data.canvas && !row.deleted)
+          this.checkMembers(p, row.data.canvas.canvasId, row.data.canvas.nodeIds);
         break;
       case 'shot':
         if (row.data.sceneId) check(row.data.sceneId, 'scene');
@@ -425,12 +429,9 @@ export class Studio {
         break;
       }
       case 'group':
-        this.checkCanvas(p, row.data.canvasId);
-        if (new Set(row.data.nodeIds).size !== row.data.nodeIds.length)
-          fail('DUPLICATE_REFERENCE', '分组节点不能重复。');
-        for (const id of row.data.nodeIds)
-          if (this.store.node(id)?.canvasId !== row.data.canvasId)
-            fail('NODE_SCOPE', '分组节点须属于同一画布。');
+        if (row.data.tags.includes('场次') && !row.deleted)
+          fail('SCENE_GROUP_MOVED', '场次分区请保存在 scene_save 的 canvas 字段。');
+        this.checkMembers(p, row.data.canvasId, row.data.nodeIds);
         break;
       case 'issue':
       case 'finding': {
@@ -519,6 +520,110 @@ export class Studio {
         break;
       }
     }
+  }
+  /** 分组或场次分区的成员须是同一画布上的现存节点。 */
+  private checkMembers(projectId: string | null, canvasId: string, nodeIds: string[]) {
+    this.checkCanvas(projectId, canvasId);
+    if (new Set(nodeIds).size !== nodeIds.length) fail('DUPLICATE_REFERENCE', '分区节点不能重复。');
+    for (const id of nodeIds)
+      if (this.store.node(id)?.canvasId !== canvasId)
+        fail('NODE_SCOPE', '分区节点须属于同一画布。');
+  }
+  /**
+   * 旧版用带“场次”标签的分组表示画布分区。升级时并入场次记录：经分区内方案的镜头找到唯一场次则写入其
+   * canvas，找不到则按分组新建场次；原分组随后退役。新的场次分组无法再保存，因此重复执行不会改动数据。
+   */
+  migrateSceneGroups() {
+    let merged = 0,
+      created = 0;
+    this.store.transaction(() => {
+      const records = this.store.records();
+      const groups = records.filter(
+        (r): r is RecordOf<'group'> =>
+          r.kind === 'group' && !r.deleted && r.data.tags.includes('场次'),
+      );
+      groups.forEach((g, index) => {
+        const canvas = { canvasId: g.data.canvasId, nodeIds: g.data.nodeIds, color: g.data.color };
+        const sceneIds = new Set(
+          records.flatMap((r) =>
+            r.kind === 'shot' &&
+            !r.deleted &&
+            r.data.sceneId &&
+            r.data.plan &&
+            g.data.nodeIds.includes(r.data.plan.nodeId)
+              ? [r.data.sceneId]
+              : [],
+          ),
+        );
+        const target = sceneIds.size === 1 ? this.store.record([...sceneIds][0]!) : undefined;
+        if (
+          target?.kind === 'scene' &&
+          !target.deleted &&
+          !target.data.canvas &&
+          target.projectId === g.projectId
+        ) {
+          this.save(
+            'scene',
+            {
+              id: target.id,
+              projectId: target.projectId,
+              expectedRevision: target.revision,
+              data: { ...target.data, canvas },
+            },
+            'worker',
+          );
+          merged++;
+        } else {
+          const episode = records.find(
+            (r) =>
+              r.kind === 'episode' && !r.deleted && r.data.canvasIds?.includes(g.data.canvasId),
+          );
+          this.save(
+            'scene',
+            {
+              id: randomUUID(),
+              projectId: g.projectId,
+              expectedRevision: 0,
+              data: {
+                title: g.data.title,
+                tags: g.data.tags.filter((t) => t !== '场次'),
+                references: g.data.references,
+                episodeId: episode?.id ?? null,
+                document: null,
+                order: index,
+                body: '',
+                lookIds: [],
+                canvas,
+              },
+            },
+            'worker',
+          );
+          created++;
+        }
+        this.store.saveRecord({
+          ...g,
+          deleted: true,
+          revision: g.revision + 1,
+          actor: 'worker',
+          updatedAt: now(),
+        });
+      });
+    });
+    return { merged, created };
+  }
+  /** 画布上的场次分区，供整理与展示使用。 */
+  sceneRegions(canvasId: string) {
+    return this.store.records().flatMap((r) =>
+      r.kind === 'scene' && !r.deleted && r.data.canvas?.canvasId === canvasId
+        ? [
+            {
+              id: r.id,
+              order: r.data.order,
+              data: { title: r.data.title, nodeIds: r.data.canvas.nodeIds },
+            },
+          ]
+        : [],
+    );
   }
   checkCanvas(projectId: string | null, canvasId: string) {
     if (!this.store.canvas(canvasId)) fail('CANVAS_REQUIRED', '画布不存在。');
@@ -640,7 +745,7 @@ export class Studio {
     const retained = this.store.records().filter((r) => !records.has(r.id));
     for (const row of retained) {
       if (
-        (row.deleted || (row.kind !== 'project' && row.kind !== 'episode')) &&
+        (row.deleted || !['project', 'episode', 'scene'].includes(row.kind)) &&
         this.canvasLinks(row).some((id) => canvases.has(id))
       )
         fail('CANVAS_IN_USE', `画布仍被「${row.data.title}」引用。`, 409);
@@ -684,6 +789,19 @@ export class Studio {
     }
     const taskIds = tasks.map((t) => t.id);
     const nodes = this.store.deleteCanvasData(canvasIds, recordIds, taskIds);
+    // 场次保留，只解除其在待删画布上的分区。
+    for (const row of retained)
+      if (row.kind === 'scene' && !row.deleted && canvases.has(row.data.canvas?.canvasId ?? ''))
+        this.save(
+          'scene',
+          {
+            id: row.id,
+            projectId: row.projectId,
+            expectedRevision: row.revision,
+            data: { ...row.data, canvas: null },
+          },
+          actor,
+        );
     // 先解除分集归属，再更新作品，作品校验会检查其下的制作资料。
     for (const kind of ['episode', 'project'] as const)
       for (const row of retained) {
@@ -804,6 +922,7 @@ export class Studio {
               (i.projectId === undefined || r.projectId === i.projectId || r.id === i.projectId) &&
               (!i.canvasId ||
                 (r.kind === 'group' && r.data.canvasId === i.canvasId) ||
+                (r.kind === 'scene' && r.data.canvas?.canvasId === i.canvasId) ||
                 (r.kind === 'episode' && !!r.data.canvasIds?.includes(i.canvasId)) ||
                 (r.kind === 'project' && r.data.canvasIds.includes(i.canvasId))) &&
               (i.seasonId === undefined ||
@@ -1028,16 +1147,13 @@ export class Studio {
           const measured = new Set(i.measurements.map((m) => m.id));
           if (measured.size !== i.measurements.length || [...measured].some((id) => !ids.has(id)))
             fail('ARRANGE_MEASUREMENT', '节点尺寸须对应当前画布且不得重复。');
-          const groups = this.store
-            .records()
-            .filter(
-              (record): record is RecordOf<'group'> =>
-                record.kind === 'group' &&
-                !record.deleted &&
-                record.data.canvasId === i.canvasId &&
-                record.data.tags.includes('场次'),
-            );
-          const positions = arrangeCanvas(all, nodes, groups, i.measurements, i.origin);
+          const positions = arrangeCanvas(
+            all,
+            nodes,
+            this.sceneRegions(i.canvasId),
+            i.measurements,
+            i.origin,
+          );
           const changes = nodes.flatMap((node) => {
             const position = positions.get(node.id)!;
             return node.position.x === position.x && node.position.y === position.y

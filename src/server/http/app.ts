@@ -75,6 +75,7 @@ export async function createApp(options: AppOptions) {
       : (options.builtinRoot ??
         fileURLToPath(new URL('../../../assets/builtin/', import.meta.url)));
   if (builtinRoot) await installBuiltin(studio);
+  studio.migrateSceneGroups();
   const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024, requestTimeout: 30000 });
   await app.register(multipart, {
     limits: { fileSize: 150 * 1024 * 1024, files: 1, fields: 2, parts: 3 },

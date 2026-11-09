@@ -2,7 +2,6 @@ import { Panel, ViewportPortal, useReactFlow, useStore, useViewport } from '@xyf
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { NodeRecord } from '../../contracts/workspace.js';
-import type { RecordOf } from '../../contracts/studio.js';
 import {
   nodeSize,
   sceneBands,
@@ -43,13 +42,28 @@ export function SceneSections({
     async (signal) => {
       const list = await api.call(
         'library_search',
-        { kind: 'group', projectId, canvasId, tags: ['场次'], limit: 100 },
+        { kind: 'scene', projectId, canvasId, limit: 100 },
         signal,
       );
       const rows = await Promise.all(
         list.items.map((r) => api.call('record_read', { id: r.id }, signal)),
       );
-      return rows.filter((r): r is RecordOf<'group'> => r.kind === 'group' && !r.deleted);
+      // 场次记录的画布分区；区域颜色与成员来自 canvas 字段。
+      return rows.flatMap((r) =>
+        r.kind === 'scene' && !r.deleted && r.data.canvas?.canvasId === canvasId
+          ? [
+              {
+                id: r.id,
+                order: r.data.order,
+                data: {
+                  title: r.data.title,
+                  nodeIds: r.data.canvas.nodeIds,
+                  color: r.data.canvas.color,
+                },
+              },
+            ]
+          : [],
+      );
     },
     [canvasId, projectId],
   );

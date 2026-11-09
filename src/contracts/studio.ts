@@ -129,6 +129,14 @@ export const AudioData = z
     origin: LibraryOrigin,
   })
   .strict();
+/** 场次在画布上的分区：成员节点决定区域范围，删除画布时只解除分区，不删除场次。 */
+export const SceneCanvas = z
+  .object({
+    canvasId: Id,
+    nodeIds: z.array(Id).min(1).max(100),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  })
+  .strict();
 export const SceneData = z
   .object({
     ...Common,
@@ -137,6 +145,7 @@ export const SceneData = z
     order: z.number().int().nonnegative(),
     body: ShortText,
     lookIds: z.array(Id).max(50),
+    canvas: SceneCanvas.nullable().optional(),
   })
   .strict();
 export const ShotData = z

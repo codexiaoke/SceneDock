@@ -10,7 +10,7 @@ export const NodeMeasurement = z
   .strict();
 export type NodeMeasurement = z.infer<typeof NodeMeasurement>;
 export type NodeSize = Omit<NodeMeasurement, 'id'>;
-export type SceneGroup = { id: string; data: { title: string; nodeIds: string[] } };
+export type SceneGroup = { id: string; order?: number; data: { title: string; nodeIds: string[] } };
 
 const defaults: Record<NodeRecord['content']['kind'], NodeSize> = {
   note: { width: 280, height: 160 },
@@ -38,7 +38,7 @@ export function sceneBands<T extends SceneGroup>(nodes: NodeRecord[], groups: T[
   const owner = new Map<string, string>();
   const ordered = [...groups].sort(
     (a, b) =>
-      sceneNumber(a.data.title) - sceneNumber(b.data.title) ||
+      (a.order ?? sceneNumber(a.data.title)) - (b.order ?? sceneNumber(b.data.title)) ||
       compareCanvasNames(a.data.title, b.data.title) ||
       a.id.localeCompare(b.id),
   );

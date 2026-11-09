@@ -185,6 +185,7 @@ export class Backend {
               (r) =>
                 !r.deleted &&
                 ((r.kind === 'group' && r.data.nodeIds.includes(i.nodeId)) ||
+                  (r.kind === 'scene' && !!r.data.canvas?.nodeIds.includes(i.nodeId)) ||
                   (r.kind === 'shot' && r.data.plan?.nodeId === i.nodeId) ||
                   (r.kind === 'issue' &&
                     (r.data.candidateId === i.nodeId || r.data.repairPlan?.nodeId === i.nodeId)) ||

@@ -17,7 +17,7 @@ description: 通过 SceneDock MCP 定位作品、分集、画布和选区，保�
 
 ## 作品、资源与媒体
 
-一集默认一张主画布，场次用 `group_save` 分区；先复用 `episode.canvasIds`，确实需要新建时才用 `episode_canvas_create`。独立试验不必先建 IP、季度和分集。
+一集默认一张主画布，场次分区写在 `scene_save` 的 `canvas` 字段；先复用 `episode.canvasIds`，确实需要新建时才用 `episode_canvas_create`。独立试验不必先建 IP、季度和分集。
 
 只在需要时读[工具与记录映射](../_shared/records.md)。风格、拍摄、声音方法先 `resource_search`，按当前范围取实际正文；`preset_apply` 保存参数与来源，不依赖软件调用语言模型。内置资源不能原地改写，需另存副本。
 
