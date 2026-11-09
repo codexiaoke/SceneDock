@@ -1,25 +1,25 @@
 # 客户端插件与创作技能
 
-日期：2026-11-07；仓库/发行包与插件技能资源版本：0.6.12。
-
-本轮从 NarrativeOS 定向迁入故事、审稿、长线、改编、研究、题材、声音、剪辑与生成前评审方法，补齐自有 ComfyUI 的 H3 指导。插件提供 18 项映台技能；Seedance 已于 2026-11-09 冻结，其技能与官方适配入口不再随插件提供。所用操作以映台正式契约为准。
+插件提供 18 项映台技能，覆盖故事、审稿、长线、改编、研究、题材、导演、分镜、素材、H3、声音、剪辑、审片与生成前评审；方法从 NarrativeOS 定向迁入后按映台契约改写。Seedance 已于 2026-11-09 冻结，其技能与官方适配入口不再随插件提供。所用操作以映台正式契约为准。
 
 ## 使用方式
 
 已安装 SceneDock 后，一条命令导出独立本地市场目录：
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.6.12"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin"
 ```
+
+加 `--profile canvas,library` 等参数可固定插件启用的 MCP 工具分组（默认全部）；各分组用途见[技能共用约定](../skills/_shared/workspace.md)。
 
 使用当前支持本地市场的 Codex 客户端添加该目录，例如已核对当前本机 CLI 提供：
 
 ```sh
-codex plugin marketplace add "$HOME/SceneDock-plugin-0.6.12"
+codex plugin marketplace add "$HOME/SceneDock-plugin"
 codex plugin add scenedock@scenedock-local
 ```
 
-第二条命令实际安装并启用插件；仅添加市场不等于启用。也可在客户端插件列表完成安装启用。导出本身不安装、启用或改写宿主设置，也不重启宿主。新版指导需要重新导出、刷新安装缓存并在新会话读取；旧聊天已加载的指导不会自动清除。插件连接本机服务，不能直接作为云端公开 HTTP 插件使用。Windows 导出使用实际 Node/入口避免通过 cmd 解释路径，升级应用后应重新导出；本轮仅验证 macOS arm64。
+第二条命令实际安装并启用插件；仅添加市场不等于启用。也可在客户端插件列表完成安装启用。导出本身不安装、启用或改写宿主设置，也不重启宿主。新版指导需要重新导出、刷新安装缓存并在新会话读取；旧聊天已加载的指导不会自动清除。插件连接本机服务，不能直接作为云端公开 HTTP 插件使用。Windows 导出使用实际 Node/入口避免通过 cmd 解释路径，升级应用后应重新导出；目前只在 macOS arm64 验证。
 
 插件封装核对了[OpenAI 当前插件说明](https://developers.openai.com/plugins/build/plugins)：根 `plugin.json`、`mcp.json` 使用标准清单，同时提供 `.codex-plugin/plugin.json`、`.mcp.json` 兼容入口。标准格式的 stdio command 使用可执行文件名，通过插件内入口读取 `.mcp.json` 的本机连接；不能直接把本机绝对路径作为标准 command，否则当前 Codex 会忽略该服务器。Node 运行时目录显式加入插件进程 PATH。无生命周期钩子、工作区应用映射或虚构公网地址。
 
@@ -63,7 +63,7 @@ codex plugin add scenedock@scenedock-local
 | [剪辑](../skills/scenedock-film-editing/SKILL.md)、[声音设计](../skills/scenedock-sound-design/SKILL.md)和[对白表演](../skills/scenedock-voice-performance/SKILL.md) | 入出点、相邻接缝、环境与音效、角色声线及对白表演                 |
 | [审片与剪辑](../skills/scenedock-video-review/SKILL.md)                                                                                                              | 实际视频和原声、准确候选问题、返修复查、采用与编排导出           |
 
-本轮方法取自 NarrativeOS `4c1a1495`，并按映台实际记录与任务契约改写。故事与声画判断由外部客户端完成，取用媒体时核对宿主具备的实际能力。
+方法取自 NarrativeOS `4c1a1495`，并按映台实际记录与任务契约改写。故事与声画判断由外部客户端完成，取用媒体时核对宿主具备的实际能力。
 
 | NarrativeOS 来源                                                                          | SceneDock 落点                                                               |
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ scenedock media-export <媒体UUID> <新文件绝对路径>
 
 资源校验说明格式与引用可解析；本机HTTP/stdio测试说明服务契约、文件传输与版本链可运行。二者都不证明客户端会自然选择正确技能、图片符合身份/空间要求、供应商已真实受理或成片质量通过。确切检查结果见[验收记录](verification.md)。
 
-本轮未生成新人物/场景、未提交付费视频或进行Seedance实际声画验收，当前本机已按用户要求安装启用，重启后的聊天已实际调用插件读取目录。真实生图能力、技能选择、媒体展示和四模型效果需在对应客户端及已有授权范围内分别验证。
+真实生图能力、技能选择、媒体展示和出片效果需在对应客户端及已有授权范围内分别验证。
 
 ## 安装后的 Codex 加载检查
 
@@ -114,4 +114,4 @@ npm run test:codex-plugin -- /本机插件市场根目录
 
 在已安装插件的环境中运行检查。检查通过独立的 Codex app-server 读取 `skills/list`、`plugin/read` 和 `mcpServerStatus/list`，核对全部 SceneDock 技能与实际 MCP 工具目录。结果对应新启动的加载器，旧聊天的技能列表取决于该聊天的连接状态。
 
-本轮视频提示与资产设计的补充依据见[调研报告](research/seedance-assets-2026-11-03.md)。新增人物、场景、道具按需设计参考和交付指导，明确声音标记、状态/空间可用性、输入规格校验缺口及肖像入口条件；没有自动改写既有方案或增加生成门槛。
+素材规范的调研依据见 [2026-11-03 调研](research/seedance-assets-2026-11-03.md)（当时针对 Seedance，板式结论沿用至今）。

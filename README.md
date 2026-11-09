@@ -4,19 +4,19 @@
 
 在画布上组织文字、参考素材、提示词与视频候选，通过 MCP 让 Codex、WorkBuddy 等客户端读取选区、局部修改和建立试验分支。普通手动操作不调用语言模型；视频生成作为独立、明确的付费动作。
 
-当前版本 0.6.12。支持自有 ComfyUI 实例、原始 API 工作流与 H3 可选参考图。内置方法预设、人物声音设定和用户导入的音频库在网页、MCP 与 CLI 共用正式数据。
+版本号见 `package.json`。生成渠道为 AutoDL 托管 H3 工作流与自有 ComfyUI 实例（原始 API 工作流、H3 可选参考图）；Seedance 已冻结为只读历史。网页、MCP 与 CLI 共用正式数据。目标、已确认的选择与待定项见[项目简述](docs/brief.md)。
 
 顶栏书页图标「创作规范」可查剧本与分镜、H3 提示及人物/场景/道具标准。深度写作、分段连续性、提示返修和贯通示例随创作技能安装；查看规范不修改草稿，也不提交生成。
 
 ## 内置资源
 
-首次启动即有 104 项原创方法预设（20 画风、24 拍摄、12 光影、12 导演、12 声音、8 音色、10 特效、6 提示方法），附图形示意封面。浏览和应用不调用语言模型。早期版本附带的程序绘制人物/场景/道具示意板和合成音频已移除：升级后旧记录保留、退出目录，已建立的副本不受影响。
+内置 104 项原创文字方法预设（画风、拍摄、光影、导演、声音、音色、特效、提示方法），附图形示意封面。浏览和应用不调用语言模型。内置预设目前只声明了 Seedance 模型，H3 方案不能应用，去留待定。早期附带的程序绘制示意素材和合成音频已移除，升级后旧记录退出目录、已建立的副本不受影响。
 
 在“素材与风格”中搜索、收藏、预览和应用；生成节点的“预设”按钮可配置参数，把文字追加到提示词末尾并记录来源，之后可自由修改，支持撤销。内置内容通过“另存为我的预设”或“创建副本”复用，人物素材副本具有独立身份。
 
-声音库提供试听、真实时长、波形和加入编排，也支持导入自有音频并填写来源与授权。人物可绑定音色描述，准备视频任务时写入实际冻结提示。设备朗读仅作本机示例；独立 TTS、音色克隆和供应商专属音色尚未接入。画风封面是图形示意；素材规范和供应商实际出片仍需分别验收。
+声音库提供试听、真实时长、波形和加入编排，也支持导入自有音频并填写来源与授权。人物可绑定音色描述（目前只用于历史 Seedance 提示，H3 准备不使用）。设备朗读仅作本机示例；独立 TTS、音色克隆和供应商专属音色尚未接入。画风封面是图形示意；素材规范和供应商实际出片仍需分别验收。
 
-编排支持直接切换、黑场或白场淡入淡出，不改变片段时长。此版本的数据库格式为 6、作品包格式为 2，仍可读取旧作品包；升级前安装脚本自动备份数据库。
+编排支持直接切换、黑场或白场淡入淡出，不改变片段时长。数据库格式为 6、作品包格式为 2，仍可读取旧作品包；升级前安装脚本自动备份数据库，旧程序不能打开升级后的数据库。
 
 ## 一条命令安装
 
@@ -44,10 +44,10 @@ sh scripts/install.sh
 
 ```sh
 npm run package
-sh scripts/install.sh --bundle /absolute/path/scenedock-0.5.0-darwin-arm64.tar.gz
+sh scripts/install.sh --bundle /absolute/path/scenedock-<版本>-darwin-arm64.tar.gz
 ```
 
-发行包必须附带同名 `.sha256` 校验文件。`update --bundle /absolute/path/package.tar.gz` 可升级到已下载的发行包。支持 `--prefix`、`--data-dir`、`--no-open`、`--no-start`，便于隔离安装和测试。Windows 提供 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1` 入口；本轮未在 Windows/Linux 真机上验收。
+发行包必须附带同名 `.sha256` 校验文件。`update --bundle /absolute/path/package.tar.gz` 可升级到已下载的发行包。支持 `--prefix`、`--data-dir`、`--no-open`、`--no-start`，便于隔离安装和测试。Windows 提供 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1` 入口；尚未在 Windows/Linux 真机上验收。
 
 ## 已可使用
 
@@ -63,15 +63,15 @@ sh scripts/install.sh --bundle /absolute/path/scenedock-0.5.0-darwin-arm64.tar.g
 - 编排片段顺序、入出点、原声增益、字幕、真实音轨和叠图；后台导出 MP4、SRT、OTIO 与完整交付包。
 - 选区复制/整理、画布撤销/重做、资料历史与回收站；渠道凭证仅保存在本机。右上角「整理画布」按场次排列全部节点，选区工具栏可单独整理。画布中用 ⌘Z 或 Ctrl+Z 撤销，⇧⌘Z 或 Ctrl+Y 重做。文字输入区保留自身的撤销行为。
 
-后端另外提供作品与结构化资料、身份/造型/素材及风格库、分组与受版本约束的撤销恢复、AutoDL 与原始 ComfyUI 持久任务、候选准确来源、时间点审片、真实抽帧/原声、序列/字幕/音轨及 MP4/SRT/OTIO/ZIP 导出、系列与改编记录、删除组、版本影响和作品包恢复。通过同一套类型化 HTTP、MCP 和 CLI 调用，见 [后端约定](docs/backend.md)。
+后端另外提供作品与结构化资料、身份/造型/素材及风格库、场次分区、分组与受版本约束的撤销恢复、H3 托管与原始 ComfyUI 持久任务、候选准确来源、时间点审片、真实抽帧/原声、序列/字幕/音轨及 MP4/SRT/OTIO/ZIP 导出、系列与改编记录、删除组、版本影响和作品包恢复。通过同一套类型化 HTTP、MCP 和 CLI 调用，见 [后端约定](docs/backend.md)。
 
 自有实例在「生成渠道」保存 ComfyUI API 地址，开机后用「测试连接」读取队列。在视频方案选原始 API 工作流，绑定提示、数值和独立图片，再准备与提交。明确标记为可选的专用 H3 参考图可以留空，已选图片按原图槽位顺序编号。实例尚未就绪时，已授权任务留在本机队列等待。
 
 「生成渠道」的自有 ComfyUI 可配置空闲自动关机。保存独立的 AutoDL 开发者 Token，绑定该渠道对应的应用实例，再设置 1–120 分钟。映台每 30 秒检查本机任务和远端队列，持续空闲才请求停机。请由一个客户端管理同一实例的自动关机。本机服务运行期间执行检查，停机响应未知时保留待确认状态。
 
-AutoDL 托管工作流在“生成渠道 → AutoDL · H3 工作流”配置 **ComfyUI 分组令牌**；不复用原 Seedance 的特惠分组权限。H3 的任务准备、实际提示、图片/音频顺序、版本与结果来源共用正式服务。视频节点选定渠道、保存并准备任务后，审阅准确提示、参考图与参数，再明确提交。密钥失效、权限不足、余额不足与提交结果未知分别显示，未知提交不自动重发。
+AutoDL 托管工作流在“生成渠道 → AutoDL · H3 工作流”配置 **ComfyUI 分组令牌**。H3 的任务准备、实际提示、图片/音频顺序、版本与结果来源共用正式服务。视频节点选定渠道、保存并准备任务后，审阅准确提示、参考图与参数，再明确提交。密钥失效、权限不足、余额不足与提交结果未知分别显示，未知提交不自动重发。
 
-Seedance 自 2026-11-09 冻结为只读历史：不再新建渠道、故事板或提交任务，历史任务、候选与来源仍可查看，旧方案可在侧栏一键改用 H3。此前 AutoDL Seedance Mini 已完成少量真实生成，包括一组近真人三维半写实人物板＋无人全景；范围与限制见[实测记录](docs/research/autodl-semi-realistic-trial-2026-11-04.md)。其余模型、云机控制和目标剪辑软件导入仍待分别验收；金额报价和远端取消未标为已支持。IP、系列、季集已有网页入口；原文改编、场次/镜头导入、持久分组与云机控制仍主要通过类型化客户端使用。网页范围见[前端接入说明](docs/frontend-integration.md)。
+Seedance 自 2026-11-09 冻结为只读历史：不再新建渠道、故事板或提交任务，历史任务、候选与来源仍可查看，旧方案可在节点或侧栏一键改用 H3。真实调用与未验收范围见[验收记录](docs/verification.md)；金额报价和远端取消未标为已支持。IP、系列、季集已有网页入口；原文改编、场次/镜头导入、持久分组与云机控制仍主要通过类型化客户端使用。网页范围见[前端接入说明](docs/frontend-integration.md)。
 
 ## MCP 接入
 
@@ -92,7 +92,7 @@ stdio 入口为 `scenedock mcp`，会连接或启动同一个本地主服务。�
 使用以下命令导出本机 MCP 连接、SceneDock 创作技能与本地媒体助手。
 
 ```sh
-~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin-0.6.12"
+~/.local/share/scenedock/bin/scenedock plugin-export "$HOME/SceneDock-plugin"
 ```
 
 导出目录是独立的本地插件市场，包含 `plugins/scenedock`，支持当前标准清单与 Codex 兼容清单。不修改客户端配置，不打包凭证、作品和媒体，不启动服务；目录已存在时拒绝覆盖。可运行 `codex plugin marketplace add <导出目录>` 和 `codex plugin add scenedock@scenedock-local` 安装启用，再由客户端刷新后使用；更新技能后重新导出并刷新客户端缓存，新会话读取新版。插件不是公开发布包，也未宣称所有宿主都支持文件夹/ZIP直接导入。
@@ -129,8 +129,9 @@ npm test
 npm run build
 npm run package
 npm run test:install
+npm run metrics
 ```
 
-开发画布为 `http://127.0.0.1:5173`，主服务为 `http://127.0.0.1:43121`。开发前先停止已安装的同端口服务。开发数据默认隔离在仓库的 `.scenedock/dev`，不会读取正式工作区；`SCENEDOCK_HOME` 可覆盖此设置。测试自动使用临时目录；安装测试需要先构建本机平台发行包。
+开发画布为 `http://127.0.0.1:5173`，主服务为 `http://127.0.0.1:43121`。开发前先停止已安装的同端口服务。开发数据默认隔离在仓库的 `.scenedock/dev`，不会读取正式工作区；`SCENEDOCK_HOME` 可覆盖此设置。测试自动使用临时目录；安装测试需要先构建本机平台发行包。`npm run metrics` 统计操作与工具数量、各 MCP 分组的模型可见体量和核心闭环回包，`-- --data <数据目录>` 只读统计表体量。
 
-详见 [后端约定](docs/backend.md)、[前端接入说明](docs/frontend-integration.md)、[功能范围草案](docs/product-scope.md)、[架构说明](docs/architecture.md)、[验收记录](docs/verification.md)、[项目简述](docs/brief.md)。开发遵循 [AGENTS.md](AGENTS.md)。
+详见 [项目简述](docs/brief.md)、[架构说明](docs/architecture.md)、[后端约定](docs/backend.md)、[前端接入说明](docs/frontend-integration.md)、[验收记录](docs/verification.md)、[瘦身方案](docs/slimming-plan.md)。开发遵循 [AGENTS.md](AGENTS.md)。
