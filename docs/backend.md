@@ -39,7 +39,7 @@ HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功
 
 ## 生成状态与授权
 
-`task_prepare` / `comfy_prepare` / `export_prepare` 只创建 `prepared` 任务，保存输入快照及摘要。快照固定方案版本、最终提示、模型参数、有序参考、素材/造型/身份版本和原始文件摘要。普通编辑不排队。
+`task_prepare` / `comfy_prepare` 只创建 `prepared` 任务，保存输入快照及摘要；本机导出用 `export_start` 冻结编排后直接排队，不经过付费授权。快照固定方案版本、最终提示、模型参数、有序参考、素材/造型/身份版本和原始文件摘要。普通编辑不排队。
 
 `task_submit` 明确列出任务 ID、准确版本、快照摘要、任务数上限和授权依据。整组验证成功后，授权与队列一次事务保存，再返回。调用方使用同一 `mutationId` 重试。供应商尚无可靠报价：`maxAmount` 必须为 `null`，费用返回 `unknown`，填金额上限会拒绝提交。
 

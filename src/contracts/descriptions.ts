@@ -88,7 +88,7 @@ export const descriptions: Record<Exclude<Operation, 'canvas_read'>, string> = {
   task_prepare: '冻结方案、参数和有序参考，生成可审阅的任务快照；不提交。',
   comfy_prepare: '按原始工作流和已声明端口冻结 ComfyUI 任务；不提交。',
   hosted_prepare: '冻结 AutoDL 托管 H3 任务的提示、参数、图片和音频；不提交。',
-  export_prepare: '冻结编排序列，建立 MP4、SRT、OTIO 导出任务。',
+  export_start: '冻结编排序列并在本机后台导出 MP4、SRT、OTIO；不产生费用，用 task_read 查看进度。',
   task_submit:
     '提交已准备的任务（可能产生费用）。只在用户明确授权后调用；相同输入进行中时拒绝，重跑需 repeatOf；maxTasks 限制本次数量，费用未知。',
   task_read: '读取任务状态、快照与结果。',

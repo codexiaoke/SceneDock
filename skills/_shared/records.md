@@ -15,7 +15,7 @@
 | 生成草稿               | `node_create` 的 content.kind=plan；`node_update` 提交 kind=plan 的局部字段。`plan_fork` 保留来源，不生成                                                                                         |
 | 视频/图片审看          | `media_read` 元数据；`media_inspect` 技术检查；`media_frame` 实际抽帧；`media_audio` 原声片段；查看像素/试听需客户端能力和真实文件                                                                |
 | 问题/复查              | `issue_save` 保存 candidateId, mediaHash, at, until, category, observation, evidenceMediaIds, repairPlan；`finding_save` 对应准确 issue Ref、新 candidateId / hash 和 result                      |
-| 编排/导出              | `sequence_save` 保存准确片段、字幕和音轨；`export_prepare` 冻结该版本，之后 `task_submit` 执行本机导出，不据此获得付费视频授权                                                                    |
+| 编排/导出              | `sequence_save` 保存准确片段、字幕和音轨；`export_start` 冻结该版本并在本机后台导出，不据此获得付费视频授权                                                                                       |
 | 恢复/影响              | `record_history` / `record_diff` / `record_impact`，`record_restore` 以当前 expectedRevision 形成恢复新版；画布操作有 `operation_undo` / `operation_redo`                                         |
 
 多宫格故事板直接用asset_save：lookId=null、videoReference=storyboard、storyboard={panelCount,readingOrder}，保留真实mediaId、来源和版本，不创建虚假subject/look。画布asset节点role=storyboard；2.5方案引用准确资产版本。故事板的使用由方案引用决定，不调用需要lookId的asset_adoption_save。

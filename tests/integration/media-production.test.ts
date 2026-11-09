@@ -313,11 +313,12 @@ test('真实序列按保存顺序剪辑，保留原声、混音与字幕；导�
       fps: '24',
     },
   });
-  const task = await b.execute('export_prepare', {
+  const task = await b.execute('export_start', {
     mutationId: uuid(),
     sequence: { id: sequence.id, revision: 1 },
   });
-  await b.execute('task_submit', submit(task));
+  assert.equal(task.state, 'queued');
+  assert.equal(task.authorizationId, null);
   await f.reopen();
   f.current.production.start();
   await f.current.production.tick();

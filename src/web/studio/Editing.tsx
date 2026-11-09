@@ -902,19 +902,10 @@ function SequenceEditor({
             onClick={() =>
               void action.run(async () => {
                 const saved = await save(),
-                  task = await api.call('export_prepare', {
+                  task = await api.call('export_start', {
                     mutationId: uuid(),
                     sequence: { id: saved.id, revision: saved.revision },
                   });
-                await api.call('task_submit', {
-                  mutationId: uuid(),
-                  tasks: [
-                    { id: task.id, revision: task.revision, snapshotHash: task.snapshotHash },
-                  ],
-                  maxTasks: 1,
-                  maxAmount: null,
-                  reason: '用户在编排中明确点击导出成片，授权本次本地导出',
-                });
                 onTask(task.id);
               })
             }

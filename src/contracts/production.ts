@@ -363,7 +363,7 @@ export const productionInputs = {
       duration: z.number().positive().max(600),
     })
     .strict(),
-  export_prepare: z.object({ ...Mutation, sequence: Ref }).strict(),
+  export_start: z.object({ ...Mutation, sequence: Ref }).strict(),
   cloud_list: z.object({ page: z.number().int().min(1).max(100).default(1) }).strict(),
   cloud_power: z
     .object({
@@ -482,7 +482,7 @@ export const productionOutputs = {
   candidate_read: CanvasNode.extend({ content: CandidateContent }),
   media_frame: Media,
   media_audio: Media,
-  export_prepare: Task,
+  export_start: Task,
   cloud_list: z
     .object({
       page: z.number(),

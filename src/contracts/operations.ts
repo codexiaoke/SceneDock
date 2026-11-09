@@ -98,7 +98,7 @@ export const operationTraits = {
   candidate_read: { access: 'read' },
   media_frame: { access: 'write' },
   media_audio: { access: 'write' },
-  export_prepare: { access: 'write' },
+  export_start: { access: 'write' },
   cloud_list: { access: 'read', external: true },
   cloud_power: { access: 'write', destructive: true, external: true },
   cloud_idle_read: { access: 'read' },

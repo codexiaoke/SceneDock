@@ -271,7 +271,7 @@ export class Production {
         fail('PLAN_PARAMETER_CONFLICT', '原图输入与保存方案不一致。', 409);
     }
   }
-  private create(snapshot: TaskRecord['snapshot']) {
+  private create(snapshot: TaskRecord['snapshot'], state: 'prepared' | 'queued' = 'prepared') {
     snapshot = Snapshot.parse(snapshot);
     this.checkDraft(snapshot);
     const task = Task.parse({
@@ -279,7 +279,7 @@ export class Production {
       revision: 1,
       snapshot,
       snapshotHash: hash(snapshot),
-      state: 'prepared',
+      state,
       remoteId: null,
       candidateId: null,
       outputMediaId: null,
@@ -901,11 +901,12 @@ export class Production {
           }),
         );
       }
-      case 'export_prepare': {
-        const i = productionInputs.export_prepare.parse(raw),
+      case 'export_start': {
+        // 本机导出不产生费用，直接持久排队；不经过付费生成的授权与对账。
+        const i = productionInputs.export_start.parse(raw),
           sequence = this.studio.get(i.sequence.id, 'sequence', i.sequence.revision);
         this.studio.validate(sequence);
-        return this.commit(name, i, () => this.create({ kind: 'export', sequence }));
+        return this.commit(name, i, () => this.create({ kind: 'export', sequence }, 'queued'));
       }
       case 'task_read': {
         const task = this.task(productionInputs.task_read.parse(raw).taskId);

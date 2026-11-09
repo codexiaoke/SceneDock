@@ -11,4 +11,4 @@ description: 为映台已保存的候选设计剪辑顺序、入出点、反应�
 - 反应镜头选择观众需要看到谁怎样理解前一句。声先入或声后留有助于衔接时，先核对原声或可独立使用的真实音轨。两条混合原声同时叠放会带来重复对白或底噪跳变。
 - 从实际素材标出入出点和证据。修改后连看切点前后，不只听或看单条。声音未试听、动作没看完时标出待复查范围。
 
-用 `sequence_save` 保存实际顺序、准确 `candidateId`／`mediaHash`、`in`／`out` 和原声增益。字幕、真实音轨、叠图按[记录映射](../_shared/records.md)追加。按用户授权调用 `export_prepare`，仅提交对应的本机导出快照，核对成片与实际时长。成片故障归[审片](../scenedock-video-review/SKILL.md)记录，素材采用由用户选择。
+用 `sequence_save` 保存实际顺序、准确 `candidateId`／`mediaHash`、`in`／`out` 和原声增益。字幕、真实音轨、叠图按[记录映射](../_shared/records.md)追加。用户要求导出时调用 `export_start`，用 `task_read` 跟进并核对成片与实际时长。成片故障归[审片](../scenedock-video-review/SKILL.md)记录，素材采用由用户选择。
