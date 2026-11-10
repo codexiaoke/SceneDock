@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mediaBinary, systemSubtitleFont } from '../../src/adapters/media/engine.js';
+import { mediaBinary, systemSubtitleFont, toSrt } from '../../src/adapters/media/engine.js';
 import { type ProviderClient } from '../../src/adapters/providers/client.js';
 import { uuid, projectFixture, setup, prepare, submit } from '../helpers/fixtures.js';
 import { DeliveryManifest } from '../../src/contracts/api.js';
@@ -393,4 +393,16 @@ test('真实序列按保存顺序剪辑，保留原声、混音与字幕；导�
     code: 'ARCHIVE_MEDIA',
   });
   assert.equal(isolated.current.workspace.store.canvases().length, 0);
+});
+test('SRT 导出去掉字幕正文内的空行，保留正常换行', () => {
+  assert.equal(
+    toSrt([
+      { start: 0, end: 1.5, text: '第一行\n\n第二行' },
+      { start: 2, end: 3, text: '上\r\n下' },
+      { start: 3, end: 4, text: '\n' },
+    ]),
+    '1\n00:00:00,000 --> 00:00:01,500\n第一行\n第二行\n\n' +
+      '2\n00:00:02,000 --> 00:00:03,000\n上\n下\n\n' +
+      '3\n00:00:03,000 --> 00:00:04,000\n \n',
+  );
 });

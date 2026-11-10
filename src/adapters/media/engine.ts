@@ -597,8 +597,14 @@ function timestamp(value: number) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`;
 }
 export function toSrt(captions: RecordOf<'sequence'>['data']['captions']) {
+  // SRT 以空行分隔条目，条目正文内的空行会把后半段截断成非法条目。
+  const body = (text: string) =>
+    text
+      .split(/\r\n?|\n/)
+      .filter((line) => line.trim())
+      .join('\n') || ' ';
   return captions
-    .map((c, i) => `${i + 1}\n${timestamp(c.start)} --> ${timestamp(c.end)}\n${c.text}\n`)
+    .map((c, i) => `${i + 1}\n${timestamp(c.start)} --> ${timestamp(c.end)}\n${body(c.text)}\n`)
     .join('\n');
 }
 function toOtio(sequence: RecordOf<'sequence'>, studio: Studio, store: StudioStore) {
