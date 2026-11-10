@@ -36,6 +36,11 @@ export async function runServer() {
     webRoot,
     builtinRoot: fileURLToPath(new URL('../builtin/', import.meta.url)),
     devOrigin: process.env.SCENEDOCK_DEV_ORIGIN,
+    // 标准错误由 CLI 接到 logs/service.log；只写入口名与调用栈，不写请求正文。
+    onInternalError: (context, error) => {
+      const detail = error instanceof Error ? (error.stack ?? error.message) : '抛出了非 Error 值';
+      console.error(`${new Date().toISOString()} ${context}\n${detail.slice(0, 4000)}`);
+    },
     onShutdown: () => {
       void shutdown();
     },

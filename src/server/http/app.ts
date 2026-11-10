@@ -39,6 +39,8 @@ interface AppOptions {
   startWorkers?: boolean;
   providerClient?: ProviderClient;
   cloudClient?: CloudClient;
+  /** 未预期的内部错误（非业务拒绝、非输入校验）。只收到入口名与错误本身，不含请求正文。 */
+  onInternalError?: (context: string, error: unknown) => void;
 }
 const contentTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -125,7 +127,7 @@ export async function createApp(options: AppOptions) {
           .send({ code: 'UNAUTHORIZED', message: '请从本机 SceneDock 窗口连接。' });
     }
   });
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof DomainError)
       return reply
         .code(error.status)
@@ -137,6 +139,8 @@ export async function createApp(options: AppOptions) {
       });
     const failure = error as { statusCode?: number; message?: string };
     const status = typeof failure.statusCode === 'number' ? failure.statusCode : 500;
+    if (status >= 500)
+      options.onInternalError?.(`${request.method} ${request.url.split('?')[0]}`, error);
     return reply.code(status).send({
       code: status === 413 ? 'FILE_SIZE' : status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR',
       message: status >= 500 ? '服务暂时无法完成操作。' : (failure.message ?? '请求无效。'),
@@ -365,7 +369,15 @@ export async function createApp(options: AppOptions) {
       } catch (error) {
         return reply.code(400).send({ code: 'MCP_PROFILE', message: (error as Error).message });
       }
-      const server = createMcpServer((name, input) => backend.execute(name, input, 'mcp'), groups);
+      const server = createMcpServer(async (name, input) => {
+        try {
+          return await backend.execute(name, input, 'mcp');
+        } catch (error) {
+          if (!(error instanceof DomainError) && !(error instanceof ZodError))
+            options.onInternalError?.(`MCP ${name}`, error);
+          throw error;
+        }
+      }, groups);
       mcpServers.add(server);
       const transport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
