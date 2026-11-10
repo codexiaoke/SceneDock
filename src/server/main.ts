@@ -5,26 +5,34 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createApp } from './http/app.js';
 import { homePath } from './config.js';
 
-export async function runServer() {
-  if (Number(process.versions.node.split('.')[0]) !== 24)
-    throw new Error('SceneDock 使用 Node.js 24；可通过安装脚本准备匹配的运行时。');
-  const home = homePath();
-  await mkdir(home, { recursive: true, mode: 0o700 });
+/** 独占数据目录。锁文件保存持有者进程号；持有者已退出、锁为空或损坏时接管。 */
+export async function acquireLock(home: string) {
   const lock = join(home, 'service.lock');
   try {
     await writeFile(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    const pid = Number(await readFile(lock, 'utf8'));
-    try {
-      process.kill(pid, 0);
-      throw new Error('此数据目录的 SceneDock 已在运行。');
-    } catch (check) {
-      if ((check as NodeJS.ErrnoException).code !== 'ESRCH') throw check;
-    }
+    const pid = Number((await readFile(lock, 'utf8')).trim() || NaN);
+    // 空或损坏的锁文件（写入中断、磁盘已满）不代表有实例在运行；pid 0 会探测到本进程组而误判。
+    if (Number.isInteger(pid) && pid > 0)
+      try {
+        process.kill(pid, 0);
+        throw new Error('此数据目录的 SceneDock 已在运行。');
+      } catch (check) {
+        if ((check as NodeJS.ErrnoException).code !== 'ESRCH') throw check;
+      }
     await unlink(lock);
     await writeFile(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
   }
+  return lock;
+}
+
+export async function runServer() {
+  if (Number(process.versions.node.split('.')[0]) !== 24)
+    throw new Error('SceneDock 使用 Node.js 24；可通过安装脚本准备匹配的运行时。');
+  const home = homePath();
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  const lock = await acquireLock(home);
   const token = randomBytes(32).toString('hex'),
     instanceId = randomUUID();
   let closing = false;
