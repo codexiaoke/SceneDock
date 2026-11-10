@@ -925,3 +925,48 @@ test('数据库含已移除的 binding 记录时拒绝打开，不静默丢弃',
   db.close();
   assert.throws(() => new SqliteStore(path), /已移除的 binding 记录/);
 });
+test('作品可固定本作品范围内的风格，其他作品的风格仍被拒绝', async (t) => {
+  const { f, project } = await projectFixture(t),
+    b = f.current.backend,
+    style = (projectId: string) =>
+      b.execute('style_save', {
+        mutationId: uuid(),
+        id: uuid(),
+        projectId,
+        expectedRevision: 0,
+        data: {
+          ...common,
+          title: '冷调写实',
+          category: 'visual',
+          body: 'Cool, restrained realism.',
+          coverMediaId: null,
+          favorite: false,
+        },
+      }),
+    pin = (styles: { id: string; revision: number }[]) => {
+      const current = f.current.studio.get(project.id, 'project');
+      return b.execute('project_save', {
+        mutationId: uuid(),
+        id: project.id,
+        projectId: null,
+        expectedRevision: current.revision,
+        data: { ...current.data, styleVersions: styles },
+      });
+    };
+  const own = await style(project.id);
+  const pinned = await pin([{ id: own.id, revision: own.revision }]);
+  if (pinned.kind !== 'project') throw new Error();
+  assert.deepEqual(pinned.data.styleVersions, [{ id: own.id, revision: own.revision }]);
+
+  const other = await b.execute('project_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: null,
+    expectedRevision: 0,
+    data: { ...common, title: '另一部', description: '', canvasIds: [], styleVersions: [] },
+  });
+  const foreign = await style(other.id);
+  await assert.rejects(pin([{ id: foreign.id, revision: foreign.revision }]), {
+    code: 'REFERENCE_SCOPE',
+  });
+});

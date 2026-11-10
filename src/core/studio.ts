@@ -198,9 +198,11 @@ export class Studio {
     const p = row.projectId;
     if (row.kind === 'project' && p !== null) fail('PROJECT_SCOPE', '作品本身不能从属于其他作品。');
     if (p) this.get(p, 'project');
+    // 作品记录自身不带 projectId；它引用的资料以作品自己为归属范围。
+    const scope = row.kind === 'project' ? row.id : p;
     for (const ref of this.links(row)) {
       if (ref.id === row.id) fail('SELF_REFERENCE', '不能引用自身。');
-      this.require(ref.id, p, undefined, ref.revision);
+      this.require(ref.id, scope, undefined, ref.revision);
     }
     for (const id of this.mediaIds(row))
       if (!this.store.media(id)) fail('MEDIA_NOT_FOUND', '请先导入真实媒体文件。');
@@ -248,7 +250,8 @@ export class Studio {
           )
             fail('CANVAS_SCOPE', '画布已经属于其他作品。', 409);
         }
-        for (const ref of row.data.styleVersions) this.require(ref.id, p, 'style', ref.revision);
+        for (const ref of row.data.styleVersions)
+          this.require(ref.id, scope, 'style', ref.revision);
         break;
       }
       case 'style': {
