@@ -1150,7 +1150,9 @@ export class Production {
         )
           fail('WORKFLOW_HASH', '原始 API 图摘要不符。');
         const ready = this.task(t.id);
+        // 准备期间已停服：请求尚未发出，保持排队，重启后再提交，不记为未知提交。
         if (
+          this.stopped ||
           ready.state !== 'queued' ||
           !ready.authorizationId ||
           !this.provider(snapshot.providerId).enabled ||
@@ -1263,8 +1265,10 @@ export class Production {
         });
       else if (current.state === 'queued')
         this.save(current, { state: 'failed', failure: 'INPUT_OR_CONNECTION_INVALID' });
-      else if (current.state === 'collecting') this.save(current, { failure: 'COLLECTION_FAILED' });
-      else if (
+      // 停服打断的回收不记失败，重启后自动继续下载已完成的结果。
+      else if (current.state === 'collecting') {
+        if (!this.stopped) this.save(current, { failure: 'COLLECTION_FAILED' });
+      } else if (
         current.state === 'running' &&
         !this.stopped &&
         (current.failure !== 'POLL_FAILED' ||
