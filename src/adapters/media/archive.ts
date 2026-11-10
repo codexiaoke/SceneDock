@@ -54,7 +54,8 @@ const Bundle = z
       .max(2000),
     tasks: z.array(Task).max(10000),
     artifacts: z
-      .array(z.object({ record: Artifact, base64: z.string().max(30 * 1024 * 1024) }).strict())
+      // 交付 ZIP 含成片与源片段，可达 250MB 的合计上限；按 base64 长度放宽，合计仍由导入导出检查。
+      .array(z.object({ record: Artifact, base64: z.string().max(340 * 1024 * 1024) }).strict())
       .max(3000),
     providers: z.array(Provider).max(100),
     graphs: z

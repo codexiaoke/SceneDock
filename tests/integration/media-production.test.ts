@@ -2,6 +2,7 @@ import { unzipSync } from 'fflate';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -393,6 +394,25 @@ test('真实序列按保存顺序剪辑，保留原声、混音与字幕；导�
     code: 'ARCHIVE_MEDIA',
   });
   assert.equal(isolated.current.workspace.store.canvases().length, 0);
+
+  // 真实成片的交付文件远大于测试视频：超过 22.5MB 后作品包仍须能导出并恢复。
+  const large = await f.current.engine.artifact(
+      randomBytes(24 * 1024 * 1024),
+      '交付包.zip',
+      'application/zip',
+    ),
+    store = f.current.studio.store,
+    exported = f.current.production.tasks().find((x) => x.snapshot.kind === 'export')!;
+  store.saveDurable('task', exported.id, { ...exported, artifactId: large.id });
+  const heavy = await f.current.archive.export(project.id),
+    roomy = await setup(t);
+  await roomy.current.archive.import(await readFile(f.current.engine.artifactPath(heavy.id)));
+  assert.equal(
+    createHash('sha256')
+      .update(await readFile(roomy.current.engine.artifactPath(large.id)))
+      .digest('hex'),
+    large.sha256,
+  );
 });
 test('SRT 导出去掉字幕正文内的空行，保留正常换行', () => {
   assert.equal(
