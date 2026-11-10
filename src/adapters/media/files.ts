@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import type { MediaFiles } from '../../core/ports.js';
@@ -50,16 +50,27 @@ export class LocalMediaFiles implements MediaFiles {
       createdAt: new Date().toISOString(),
     };
     await mkdir(this.root, { recursive: true, mode: 0o700 });
+    // 文件名即内容摘要。已有文件内容一致时复用；缺失或不完整（上次写入中断、磁盘已满）时，
+    // 先写临时文件再原子改名，其他读取方不会看到半截内容。
+    const path = this.path(value);
+    let intact = false;
     try {
-      await writeFile(this.path(value), bytes, { flag: 'wx', mode: 0o600 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      if (
+      intact =
         createHash('sha256')
-          .update(await readFile(this.path(value)))
-          .digest('hex') !== value.sha256
-      )
-        throw new DomainError('MEDIA_CORRUPT', '同摘要文件已损坏，请从备份恢复。', 409);
+          .update(await readFile(path))
+          .digest('hex') === value.sha256;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    if (!intact) {
+      const temporary = `${path}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600 });
+        await rename(temporary, path);
+      } catch (error) {
+        await rm(temporary, { force: true });
+        throw error;
+      }
     }
     return value;
   }
