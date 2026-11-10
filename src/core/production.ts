@@ -613,7 +613,7 @@ export class Production {
           )
         )
           fail('PROVIDER_BUSY', '活动任务使用此配置，完成后再修改。', 409);
-        if (i.kind === 'autodl' && !old) fail('SEEDANCE_FROZEN', SEEDANCE_FROZEN);
+        if (i.kind === 'autodl' && old?.kind !== 'autodl') fail('SEEDANCE_FROZEN', SEEDANCE_FROZEN);
         const url = new URL(i.baseUrl);
         if (i.kind === 'autodl' && url.href !== AUTODL)
           fail('PROVIDER_URL', 'AutoDL 视频使用固定的任务端点。');

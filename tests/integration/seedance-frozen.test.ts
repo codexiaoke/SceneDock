@@ -37,6 +37,30 @@ test('Seedance 冻结为只读历史：不能新建渠道、故事板或提交�
     }),
     { code: 'SEEDANCE_FROZEN' },
   );
+  // 已有的其他渠道也不能改成 Seedance 渠道。
+  const comfy = await b.execute('provider_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    title: '自有实例',
+    kind: 'comfy',
+    baseUrl: 'http://127.0.0.1:8188',
+    concurrency: 1,
+    enabled: true,
+    expectedRevision: 0,
+  });
+  await assert.rejects(
+    b.execute('provider_save', {
+      mutationId: uuid(),
+      id: comfy.id,
+      title: '自有实例',
+      kind: 'autodl',
+      baseUrl: AUTODL,
+      concurrency: 1,
+      enabled: true,
+      expectedRevision: comfy.revision,
+    }),
+    { code: 'SEEDANCE_FROZEN' },
+  );
   const media = await f.current.workspace.importMedia(
     await readFile('tests/fixtures/character-board.png'),
     'board.png',
@@ -131,4 +155,16 @@ test('Seedance 冻结为只读历史：不能新建渠道、故事板或提交�
   assert.equal(submits, 0);
   // 历史记录仍可读取。
   assert.equal((await b.execute('task_read', { taskId: prepared.id })).snapshot.kind, 'video');
+  // 冻结前已有的渠道仍可停用。
+  const disabled = await b.execute('provider_save', {
+    mutationId: uuid(),
+    id: providerId,
+    title: '旧 Seedance 渠道',
+    kind: 'autodl',
+    baseUrl: AUTODL,
+    concurrency: 1,
+    enabled: false,
+    expectedRevision: f.current.production.provider(providerId).revision,
+  });
+  assert.equal(disabled.enabled, false);
 });
