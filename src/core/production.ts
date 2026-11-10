@@ -870,7 +870,19 @@ export class Production {
         if (t.state !== 'reconciling' || t.snapshot.kind === 'export')
           fail('RECONCILE_STATE', '只有提交结果未知的任务需要处理。');
         if (r.kind === 'bind-remote') {
-          const c = await this.connection(t.snapshot.providerId),
+          const providerId = t.snapshot.providerId;
+          // 一个远端任务只对应一个本地任务，否则同一输出会按两个方案版本入库。
+          if (
+            this.tasks().some(
+              (x) =>
+                x.id !== t.id &&
+                x.remoteId === r.remoteId &&
+                x.snapshot.kind !== 'export' &&
+                x.snapshot.providerId === providerId,
+            )
+          )
+            fail('REMOTE_ID_IN_USE', '该远端编号已属于另一个本地任务。', 409);
+          const c = await this.connection(providerId),
             candidate = { ...t, remoteId: r.remoteId };
           this.configure(candidate);
           await this.client.poll(candidate, c);

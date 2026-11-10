@@ -91,3 +91,52 @@ test('提交准备期间停服时请求未发出，任务保持排队，重启�
   assert.equal(submits, 1);
   assert.equal(f.current.production.task(task.id).state, 'running');
 });
+
+test('绑定远端编号时拒绝已属于另一个本地任务的编号', async (t) => {
+  let finished = false;
+  const client: ProviderClient = {
+    async submit() {
+      throw new SubmitError(true);
+    },
+    async poll() {
+      return finished ? { state: 'failed', code: 'REMOTE_FAILED' } : { state: 'running' };
+    },
+    async collect() {
+      throw new Error('unused');
+    },
+  };
+  const { f, canvas, plan } = await projectFixture(t, client),
+    { task, provider } = await prepare(f, canvas.id, plan.id),
+    b = f.current.backend,
+    resolve = (id: string, remoteId: string) =>
+      b.execute('task_resolve', {
+        mutationId: uuid(),
+        taskId: id,
+        expectedRevision: f.current.production.task(id).revision,
+        resolution: { kind: 'bind-remote', remoteId },
+        reason: '用户核对供应商任务记录',
+      });
+  await b.execute('task_submit', submit(task));
+  await f.current.production.tick();
+  assert.equal((await resolve(task.id, 'remote-shared')).state, 'running');
+  finished = true;
+  await f.current.production.tick();
+  assert.equal(f.current.production.task(task.id).state, 'failed');
+
+  const second = await b.execute('hosted_prepare', {
+    mutationId: uuid(),
+    providerId: provider.id,
+    canvasId: canvas.id,
+    plan: { id: plan.id, revision: 1 },
+    parameters: { ...parameters, duration: 7 },
+    references: [],
+    audioReferences: [],
+  });
+  await b.execute('task_submit', submit(second));
+  await f.current.production.tick();
+  assert.equal(f.current.production.task(second.id).state, 'reconciling');
+  await assert.rejects(resolve(second.id, 'remote-shared'), { code: 'REMOTE_ID_IN_USE' });
+  assert.equal(f.current.production.task(second.id).state, 'reconciling');
+  finished = false;
+  assert.equal((await resolve(second.id, 'remote-own')).remoteId, 'remote-own');
+});
