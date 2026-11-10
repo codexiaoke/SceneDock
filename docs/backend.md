@@ -43,11 +43,11 @@ HTTP 业务入口沿用版本化命令接口 `POST /api/v1/<operation>`，成功
 
 `task_submit` 明确列出任务 ID、准确版本、快照摘要、任务数上限和授权依据。整组验证成功后，授权与队列一次事务保存，再返回。调用方使用同一 `mutationId` 重试。供应商尚无可靠报价：`maxAmount` 必须为 `null`，费用返回 `unknown`，填金额上限会拒绝提交。
 
-状态为 `prepared → queued → submitting → running → collecting → succeeded`，另有 `failed`、`cancelled`、`reconciling`。提交中的断线/停服进入 `reconciling`；未知任务占用容量。已知远端编号只查询，不重新提交。回收失败保留 `collecting` 与失败码，通过 `task_retry` 重试下载。提交结果未知的任务用 `task_resolve` 绑定已查询的远端编号或明确放弃监控。服务停止会中断网络等待；本地导出可重新排队。
+状态为 `prepared → queued → submitting → running → collecting → succeeded`，另有 `failed`、`cancelled`、`reconciling`。提交中的断线/停服进入 `reconciling`；未知任务占用容量。已知远端编号只查询，不重新提交。回收失败保留 `collecting` 与失败码，通过 `task_retry` 重试下载；停服打断的回收不记失败，重启后自动继续。提交结果未知的任务用 `task_resolve` 绑定已查询的远端编号或明确放弃监控。服务停止会中断网络等待；提交准备期间停服时请求尚未发出，任务保持排队；本地导出可重新排队。
 
 停用渠道会暂停本机发送和轮询，不等于远端取消。云机关机是独立动作。
 
-取消只支持尚未发送的 `prepared/queued` 任务；尚未核验供应商的单任务远端取消接口，不用 ComfyUI 全局中断代替。`task_retry` 创建新草稿，仍需新授权；未知提交不能重试。手工绑定远端编号必须可查询并保存依据，但不能证明远端输入与本地快照相同。当前渠道无法证明未知任务“未被接收”，该声明会拒绝；放弃监控不代表取消，也不能据此重试。
+取消只支持尚未发送的 `prepared/queued` 任务；尚未核验供应商的单任务远端取消接口，不用 ComfyUI 全局中断代替。`task_retry` 创建新草稿，仍需新授权；未知提交不能重试。手工绑定远端编号必须可查询并保存依据，已属于另一个本地任务的编号会被拒绝（`REMOTE_ID_IN_USE`）；绑定不能证明远端输入与本地快照相同。自有 ComfyUI 的历史查询对不存在的编号同样返回“执行中”，目前无法据此识别输错的编号。当前渠道无法证明未知任务“未被接收”，该声明会拒绝；放弃监控不代表取消，也不能据此重试。
 
 `generation_catalog` 返回 H3 托管工作流参数范围及 `liveVerified=false`。默认准备提示追加 1.5×动作/对白节奏；用户已指定节奏时客户端应使用 `tempo=as-written`，保留原文。文字要求不是执行效果保证。
 
