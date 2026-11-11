@@ -576,6 +576,35 @@ export function PresetDetail({
   );
 }
 
+function PresetShotSelect({
+  shots,
+  value,
+  onChange,
+}: {
+  shots: number[];
+  value: number | undefined;
+  onChange: (shot: number | undefined) => void;
+}) {
+  return (
+    <Field label="作用镜头">
+      <Select
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}
+      >
+        <SelectOption value="">选择镜头</SelectOption>
+        {[...new Set(shots)].map((n) => (
+          <SelectOption key={n} value={n}>
+            镜头 {n}
+          </SelectOption>
+        ))}
+      </Select>
+      {!shots.length && (
+        <p className="studio-help">先在 H3 描述字段中写出 [Shot 1] 等镜头，再应用摄影方法。</p>
+      )}
+    </Field>
+  );
+}
+
 export function PresetPicker({
   node: initial,
   onUpdated,
@@ -600,7 +629,8 @@ export function PresetPicker({
   const owners = useRecords('project', null);
   const projectId = owners.items.find((p) => p.data.canvasIds.includes(node.canvasId))?.id ?? null;
   const shots = node.content.kind === 'plan' ? promptShotNumbers(node.content.prompt) : [];
-  const targetShot = shot ?? (shots.length === 1 ? shots[0] : undefined);
+  const targetShot =
+    shot !== undefined && shots.includes(shot) ? shot : shots.length === 1 ? shots[0] : undefined;
   async function update(next: NodeRecord) {
     setNode(next);
     onUpdated(next);
@@ -635,24 +665,7 @@ export function PresetPicker({
               canUse={detail.value.data.category !== 'camera' || targetShot !== undefined}
               extra={
                 detail.value.data.category === 'camera' ? (
-                  <Field label="作用镜头">
-                    <Select
-                      value={targetShot ?? ''}
-                      onChange={(e) => setShot(e.target.value ? Number(e.target.value) : undefined)}
-                    >
-                      <SelectOption value="">选择镜头</SelectOption>
-                      {[...new Set(shots)].map((n) => (
-                        <SelectOption key={n} value={n}>
-                          镜头 {n}
-                        </SelectOption>
-                      ))}
-                    </Select>
-                    {!shots.length && (
-                      <p className="studio-help">
-                        先在 H3 描述字段中写出 [Shot 1] 等镜头，再应用摄影方法。
-                      </p>
-                    )}
-                  </Field>
+                  <PresetShotSelect shots={shots} value={targetShot} onChange={setShot} />
                 ) : undefined
               }
               onUse={async (values) => {
@@ -1003,6 +1016,7 @@ export function ResourceLibrary({
     [editingAudio, setEditingAudio] = useState<RecordOf<'audio'>>(),
     [removeAudio, setRemoveAudio] = useState<RecordOf<'audio'>>(),
     [planId, setPlanId] = useState(''),
+    [shot, setShot] = useState<number>(),
     [targetBaseline, setTargetBaseline] = useState<NodeRecord>(),
     [sequenceId, setSequenceId] = useState(''),
     [at, setAt] = useState(0),
@@ -1026,9 +1040,14 @@ export function ResourceLibrary({
     if (selected) setTemplateTitle(selected.title);
   }, [selected?.id]);
   const target = plans.find((n) => n.id === planId) ?? plans[0];
+  const shots =
+    targetBaseline?.content.kind === 'plan' ? promptShotNumbers(targetBaseline.content.prompt) : [];
+  const targetShot =
+    shot !== undefined && shots.includes(shot) ? shot : shots.length === 1 ? shots[0] : undefined;
   // Read once when editing starts; incoming activity must never advance the write guard.
   useEffect(() => {
     setTargetBaseline(undefined);
+    setShot(undefined);
     if (selected?.kind !== 'style' || !target) return;
     const controller = new AbortController();
     void api
@@ -1082,7 +1101,10 @@ export function ResourceLibrary({
           key={detail.value.id}
           preset={detail.value}
           onBack={back}
-          canUse={!!targetBaseline}
+          canUse={
+            !!targetBaseline &&
+            (detail.value.data.category !== 'camera' || targetShot !== undefined)
+          }
           extra={
             <>
               {detail.value.data.category === 'voice' && (
@@ -1101,6 +1123,9 @@ export function ResourceLibrary({
                   )}
                 </Select>
               </Field>
+              {detail.value.data.category === 'camera' && (
+                <PresetShotSelect shots={shots} value={targetShot} onChange={setShot} />
+              )}
               {targetBaseline && (
                 <>
                   <button
@@ -1142,6 +1167,9 @@ export function ResourceLibrary({
               node: { id: targetBaseline.id, revision: targetBaseline.contentRevision },
               preset: ref(detail.value!),
               values,
+              ...(detail.value?.kind === 'style' && detail.value.data.category === 'camera'
+                ? { shot: targetShot }
+                : {}),
             });
             setTargetBaseline(next);
             onUpdated(next);

@@ -188,8 +188,8 @@ export class Library {
           n.contentRevision !== i.node.revision
         )
           fail('REVISION_CONFLICT', '方案已变化，请重新读取。', 409);
-        if (n.content.generation?.workflow)
-          fail('PRESET_WORKFLOW', '原始工作流请编辑其已声明的文字输入。');
+        if (n.content.generation?.workflow && !n.content.generation.comfyPromptInput)
+          fail('PRESET_WORKFLOW', '请先将原始工作流的文字端口绑定到画布提示，再应用预设。');
         const owner = store
           .records()
           .find((r) => r.kind === 'project' && !r.deleted && r.data.canvasIds.includes(i.canvasId));

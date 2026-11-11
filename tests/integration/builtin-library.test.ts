@@ -1,5 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { AUTODL } from '../../src/contracts/production.js';
+import { generationDefaults } from '../../src/contracts/generation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -391,6 +392,107 @@ test('参数化预设写入 H3 字段、冲突与幂等，支持撤销，任务�
   await b.execute('operation_undo', { mutationId: uuid(), operationId: append.mutationId });
   const restored = await b.execute('node_read', { canvasId: canvas.id, nodeId: plan.id });
   assert.deepEqual(restored.content, changed.content);
+});
+
+test('自有 H3 绑定画布提示后可逐镜应用预设，准备冻结修改后的同版文字', async (t) => {
+  const { f, canvas, plan } = await projectFixture(t),
+    b = f.current.backend;
+  const workflow = await b.execute('workflow_register', {
+    mutationId: uuid(),
+    id: uuid(),
+    projectId: null,
+    expectedRevision: 0,
+    data: {
+      ...common,
+      title: '原图',
+      inputs: [
+        { name: '提示', nodeId: '1', input: 'text', type: 'text' },
+        { name: '片长', nodeId: '1', input: 'duration', type: 'number' },
+      ],
+      outputNodeId: '2',
+    },
+    graph: JSON.stringify({
+      '1': { class_type: 'Text', inputs: { text: '', duration: 15 } },
+      '2': { class_type: 'SaveVideo', inputs: { frames: ['1', 0] } },
+    }),
+  });
+  const provider = await b.execute('provider_save', {
+    mutationId: uuid(),
+    id: uuid(),
+    expectedRevision: 0,
+    title: '本机验收',
+    kind: 'comfy',
+    baseUrl: 'http://127.0.0.1:8188',
+    enabled: true,
+    concurrency: 1,
+  });
+  const generation = {
+    ...generationDefaults('h3'),
+    providerId: provider.id,
+    workflow: ref(workflow),
+    comfyValues: [],
+  };
+  const unbound = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: plan.id,
+    expectedContentRevision: plan.contentRevision,
+    content: {
+      kind: 'plan',
+      generation,
+      prompt:
+        'integrated_multimodal_description:\n[Shot 1] She holds the bag.\n[Shot 2] At 00:03.000 She places it down.\noverall_soundscape: Room tone.\nnon_diegetic_music: N/A',
+    },
+  });
+  const preset = ref(await userPreset(f));
+  await assert.rejects(
+    b.execute('preset_apply', {
+      mutationId: uuid(),
+      canvasId: canvas.id,
+      node: { id: plan.id, revision: unbound.contentRevision },
+      preset,
+      shot: 2,
+    }),
+    { code: 'PRESET_WORKFLOW' },
+  );
+  const bound = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: plan.id,
+    expectedContentRevision: unbound.contentRevision,
+    content: {
+      kind: 'plan',
+      generation: { ...generation, comfyPromptInput: '提示', comfyDurationInput: '片长' },
+    },
+  });
+  const applied = await b.execute('preset_apply', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    node: { id: plan.id, revision: bound.contentRevision },
+    preset,
+    shot: 2,
+  });
+  assert.ok(applied.content.kind === 'plan' && unbound.content.kind === 'plan');
+  assert.equal(
+    applied.content.prompt.split('[Shot 2]')[0],
+    unbound.content.prompt.split('[Shot 2]')[0],
+  );
+  assert.ok(applied.content.prompt.includes('Camera slowly pushes in'));
+  const task = await b.execute('comfy_prepare', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    plan: { id: plan.id, revision: applied.contentRevision },
+    providerId: provider.id,
+    workflow: ref(workflow),
+    values: [],
+  });
+  assert.ok(task.snapshot.kind === 'comfy');
+  assert.equal(task.snapshot.sourcePrompt?.text, applied.content.prompt);
+  assert.deepEqual(
+    task.snapshot.values.find((v) => v.name === '提示'),
+    { name: '提示', type: 'text', value: applied.content.prompt },
+  );
+  assert.equal(task.state, 'prepared');
 });
 
 test('素材模板建立独立身份，归档复用准确依赖，不覆盖目标工作区', async (t) => {

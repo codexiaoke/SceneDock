@@ -323,7 +323,11 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
             <div className="node-presets nodrag nopan">
               <button
                 className="text-button"
-                disabled={deleted || draft.state.saving || !!generation?.workflow}
+                disabled={
+                  deleted ||
+                  draft.state.saving ||
+                  (!!generation?.workflow && !generation.comfyPromptInput)
+                }
                 onClick={() =>
                   void draft
                     .save()
