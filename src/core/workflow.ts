@@ -14,10 +14,23 @@ export function workflowPromptSource(plan: z.infer<typeof PlanContent>) {
   return input ? { input, text: plan.prompt } : undefined;
 }
 
+export function workflowDurationSource(plan: z.infer<typeof PlanContent>) {
+  const input = plan.generation?.comfyDurationInput;
+  if (!input) return undefined;
+  if (plan.duration === null) throw new DomainError('WORKFLOW_INPUT', '请填写画布片长（秒）。');
+  return { input, seconds: plan.duration };
+}
+
 export function resolveWorkflowValues(
   values: z.infer<typeof ComfyValue>[],
   source: z.infer<typeof ComfySnapshot>['sourcePrompt'],
+  duration?: z.infer<typeof ComfySnapshot>['sourceDuration'],
 ): z.infer<typeof ComfyValue>[] {
+  if (duration) {
+    if (values.some((v) => v.name === duration.input) || source?.input === duration.input)
+      throw new DomainError('WORKFLOW_INPUT', '关联画布的片长端口不能同时填写独立数值。');
+    values = [...values, { name: duration.input, type: 'number', value: duration.seconds }];
+  }
   if (!source) return values;
   if (values.some((v) => v.name === source.input))
     throw new DomainError('WORKFLOW_INPUT', '关联画布的提示端口不能同时填写独立文本。');

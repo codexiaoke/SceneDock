@@ -6,6 +6,7 @@ import {
   validateWorkflowGraph,
   validateWorkflowValues,
   workflowPromptSource,
+  workflowDurationSource,
 } from './workflow.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -215,11 +216,14 @@ export class Production {
       )
         fail('PLAN_PARAMETER_CONFLICT', 'H3 参数或音频与保存方案不一致，请先保存修改。', 409);
     } else {
-      const sourcePrompt = workflowPromptSource(plan);
+      const sourcePrompt = workflowPromptSource(plan),
+        sourceDuration = workflowDurationSource(plan);
       if (
         hash(g.workflow) !== hash(snapshot.workflow) ||
         hash(sourcePrompt ?? null) !== hash(snapshot.sourcePrompt ?? null) ||
-        hash(resolveWorkflowValues(g.comfyValues, sourcePrompt)) !== hash(snapshot.values)
+        hash(sourceDuration ?? null) !== hash(snapshot.sourceDuration ?? null) ||
+        hash(resolveWorkflowValues(g.comfyValues, sourcePrompt, sourceDuration)) !==
+          hash(snapshot.values)
       )
         fail('PLAN_PARAMETER_CONFLICT', '原图输入与保存方案不一致。', 409);
     }
@@ -701,7 +705,18 @@ export class Production {
         this.studio.require(workflow.id, owner?.id ?? null, 'workflow', workflow.revision);
         const sourcePrompt =
           plan.content.kind === 'plan' ? workflowPromptSource(plan.content) : undefined;
-        const values = resolveWorkflowValues(i.values, sourcePrompt);
+        const sourceDuration =
+          plan.content.kind === 'plan' ? workflowDurationSource(plan.content) : undefined;
+        if (
+          plan.content.kind === 'plan' &&
+          plan.content.model === 'h3' &&
+          (!sourcePrompt || !sourceDuration)
+        )
+          fail(
+            'WORKFLOW_INPUT',
+            'H3 须绑定画布提示和片长（秒）端口后再准备，避免执行独立的旧文字或旧片长。',
+          );
+        const values = resolveWorkflowValues(i.values, sourcePrompt, sourceDuration);
         validateWorkflowValues(workflow.data.inputs, values);
         const refs = values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
           references = await this.references(refs, i.canvasId);
@@ -719,6 +734,7 @@ export class Production {
             workflow: i.workflow,
             graphHash: workflow.data.graphHash,
             ...(sourcePrompt ? { sourcePrompt } : {}),
+            ...(sourceDuration ? { sourceDuration } : {}),
             values,
             references,
           }),

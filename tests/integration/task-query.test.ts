@@ -149,8 +149,16 @@ test('任务先筛选再分页，近期排序游标允许上页任务改变状�
 });
 
 test('自有工作流显式绑定原图默认种子时仍能匹配原任务，改变种子后允许新任务', async (t) => {
-  const { f, canvas, plan } = await projectFixture(t);
+  const { f, canvas, plan: initialPlan } = await projectFixture(t);
   const b = f.current.backend;
+  // 此夹具验证通用原图协议，不声明为 H3 视频方案。
+  const plan = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: initialPlan.id,
+    expectedContentRevision: initialPlan.contentRevision,
+    content: { kind: 'plan', model: null },
+  });
   const provider = await b.execute('provider_save', {
     mutationId: uuid(),
     id: uuid(),

@@ -95,6 +95,7 @@ export const GenerationDraft = z
     workflow: Ref.nullable(),
     comfyValues: z.array(ComfyValue).max(30),
     comfyPromptInput: z.string().min(1).max(120).optional(),
+    comfyDurationInput: z.string().min(1).max(120).optional(),
     hosted: H3Draft.optional(),
   })
   .strict();

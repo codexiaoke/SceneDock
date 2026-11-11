@@ -28,7 +28,7 @@ The entire scene follows an overall 1.5x playback pace for physical action and s
 
 成文前按[目标节奏与时间窗口](../../scenedock-shot-planning/references/generation-segments.md#把目标节奏落实到时间窗口)核对估时基准，用目标速度下的动作和发声窗口写切点。允许边递边说、接稳时回答；保留真实先后依赖、完整原句与必要反应。已有目标速度的分镜直接承接，不重复换算。没有实际试读就标“估时”，不声称测出；不套固定中文字数／秒、最少镜长或最大镜数。
 
-把同一时间线的片长保存到 plan，并同步本次真实执行参数：托管核对 `parameters.duration`，自有工作流核对 `comfyValues` 中已登记的片长端口及其单位。`tempo=1.5x` 只会为托管正文补节奏文字，不会重排切点或换算片长；自有原图还须将节奏写入实际文字端口。准备后读回冻结文字和数值，确认没有沿用旧片长。模型对倍率与时间点的执行需实片检查。
+把同一时间线的片长保存到 plan：托管核对 `parameters.duration`；自有 H3 用 `comfyDurationInput` 绑定秒数端口、`comfyPromptInput` 绑定正文，具体见[原图绑定](native-comfy.md)。`tempo=1.5x` 只会为托管正文补节奏文字，不会重排切点或换算片长；自有原图还须将节奏写进 plan 正文。准备后读回冻结文字、`sourceDuration` 和实际数值，确认没有沿用旧片长。模型对倍率与时间点的执行需实片检查。
 
 ## 多人身份、站位与道具
 

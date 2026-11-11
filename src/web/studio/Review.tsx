@@ -225,6 +225,7 @@ function CandidateReview({
         content: {
           kind: 'plan',
           ...(s.sourcePrompt ? { model: 'h3' as const } : {}),
+          ...(s.sourceDuration ? { duration: s.sourceDuration.seconds } : {}),
           libraryReferences: s.values.flatMap((v) => (v.type === 'image' ? [v.asset] : [])),
           generation: {
             providerId: s.providerId,
@@ -234,8 +235,11 @@ function CandidateReview({
             watermark: false,
             tempo: 'as-written',
             workflow: s.workflow,
-            comfyValues: s.values.filter((v) => v.name !== s.sourcePrompt?.input),
+            comfyValues: s.values.filter(
+              (v) => v.name !== s.sourcePrompt?.input && v.name !== s.sourceDuration?.input,
+            ),
             comfyPromptInput: s.sourcePrompt?.input,
+            comfyDurationInput: s.sourceDuration?.input,
           },
         },
       });

@@ -166,6 +166,16 @@ export class Workspace {
             g.comfyValues.some((v) => v.name === g.comfyPromptInput))
         )
           throw new DomainError('WORKFLOW_INPUT', '请为 H3 画布提示选择一个独立的原图文字端口。');
+        if (
+          g.comfyDurationInput &&
+          (content.model !== 'h3' ||
+            workflow?.kind !== 'workflow' ||
+            !workflow.data.inputs.some(
+              (b) => b.name === g.comfyDurationInput && b.type === 'number',
+            ) ||
+            g.comfyValues.some((v) => v.name === g.comfyDurationInput))
+        )
+          throw new DomainError('WORKFLOW_INPUT', '请为画布片长选择一个以秒为单位的独立数值端口。');
         for (const ref of g.hosted?.audioReferences ?? [])
           requireRecord(ref.id, ref.revision, 'audio');
         for (const v of g.comfyValues)

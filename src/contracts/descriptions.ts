@@ -82,7 +82,8 @@ export const descriptions: Record<Exclude<Operation, 'canvas_read'>, string> = {
   comfy_check: '检查自有 ComfyUI 的队列和工作流所需节点类型，不提交生成。',
   workflow_register:
     '登记 ComfyUI 原始 API 工作流及可绑定端口。只接 H3 专用参考槽的图片可标为 optional。',
-  comfy_prepare: '按原始工作流和已声明端口冻结 ComfyUI 任务；不提交。',
+  comfy_prepare:
+    '按原图端口冻结任务；H3 须绑定 comfyPromptInput 与以秒为单位的 comfyDurationInput，从画布读取正文和片长，不重复传对应 values；不提交。',
   hosted_prepare: '冻结 AutoDL 托管 H3 任务的提示、参数、图片和音频；不提交。',
   export_start: '冻结编排序列并在本机后台导出 MP4、SRT、OTIO；不产生费用，用 task_read 查看进度。',
   task_submit:

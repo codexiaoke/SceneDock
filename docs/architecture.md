@@ -51,7 +51,7 @@ tests/installation/          发行包、stdio、生命周期、备份和升级�
 
 画布先读快照，再按 `GET /api/events?canvasId=…&after=…` 读取本画布增量；其他页面用 `activity_read` 轮询。两者读同一张 `activity` 表、共用序号，隐藏标签页时暂停，返回后按游标续读。
 
-提示中的素材标签保存为 `@[素材名](asset:素材UUID)`；准备 H3 任务时按实际冻结的输入顺序转换为图片/音频编号，断开的标签允许保存草稿但不能准备任务。ComfyUI 原图文本端口不套用此转换。
+提示中的素材标签保存为 `@[素材名](asset:素材UUID)`；准备 H3 任务时按实际冻结的输入顺序转换为图片/音频编号，断开的标签允许保存草稿但不能准备任务。自有 H3 准备要求 `comfyPromptInput` 与 `comfyDurationInput` 指定原图的正文和秒数端口，由同版 plan 编译并冻结 `sourcePrompt`、`sourceDuration` 与最终 values；这些端口不允许另填独立值。旧任务保持原始快照，未绑定的旧草稿须明确采用正文与片长后重新准备。其他原图端口保持显式输入。
 
 ## MCP
 

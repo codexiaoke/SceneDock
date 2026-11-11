@@ -437,7 +437,11 @@ export function WorkspaceNode({ data, selected }: NodeProps<FlowNode>) {
             />
             {generation?.workflow ? (
               <div className="plan-task">
-                自有 ComfyUI 工作流{generation.comfyPromptInput ? ' · 使用画布提示' : ''}
+                自有 ComfyUI 工作流
+                {generation.comfyPromptInput ? ' · 使用画布提示' : ' · 待绑定提示'}
+                {generation.comfyDurationInput
+                  ? ` · ${content.duration ?? '待填'} 秒`
+                  : ' · 待绑定片长'}
               </div>
             ) : content.model === 'h3' ? (
               <H3Controls compact plan={content} onChange={editPlan} disabled={deleted} />

@@ -97,6 +97,10 @@ export const ComfySnapshot = z
       .object({ input: z.string().min(1).max(120), text: z.string().max(20000) })
       .strict()
       .optional(),
+    sourceDuration: z
+      .object({ input: z.string().min(1).max(120), seconds: z.number().int().min(1).max(15) })
+      .strict()
+      .optional(),
     values: z.array(ComfyValue).max(30),
     references: z.array(Reference).max(30),
   })

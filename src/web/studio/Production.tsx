@@ -478,6 +478,7 @@ function PlanEditor({
                         workflow: null,
                         comfyValues: [],
                         comfyPromptInput: undefined,
+                        comfyDurationInput: undefined,
                         modelId: null,
                         hosted: {
                           ...hosted,
@@ -489,7 +490,12 @@ function PlanEditor({
                     configure({
                       providerId: e.target.value || null,
                       ...(next?.kind !== 'comfy'
-                        ? { workflow: null, comfyValues: [], comfyPromptInput: undefined }
+                        ? {
+                            workflow: null,
+                            comfyValues: [],
+                            comfyPromptInput: undefined,
+                            comfyDurationInput: undefined,
+                          }
                         : {}),
                     });
                 }}
@@ -596,6 +602,7 @@ function PlanEditor({
                         workflow: w ? { id: w.id, revision: w.revision } : null,
                         comfyValues: [],
                         comfyPromptInput: undefined,
+                        comfyDurationInput: undefined,
                       });
                     }}
                   >
@@ -608,6 +615,12 @@ function PlanEditor({
                   </Select>
                 </Field>
                 {workflow && <p className="studio-help">工作流版本 {workflow.revision}</p>}
+                {p.model === 'h3' &&
+                  (!generation.comfyPromptInput || !generation.comfyDurationInput) && (
+                    <p className="studio-help warning">
+                      请在下方指定画布提示和片长（秒）的接收端口。原端口内容可明确采用到画布，绑定完成后再准备。
+                    </p>
+                  )}
                 <button className="text-button" onClick={() => setWorkflowImport(true)}>
                   <Plus size={13} />
                   导入工作流
@@ -677,6 +690,7 @@ function PlanEditor({
                 {workflow?.data.inputs.map((input) => {
                   const value = generation.comfyValues.find((v) => v.name === input.name);
                   const linked = generation.comfyPromptInput === input.name;
+                  const durationLinked = generation.comfyDurationInput === input.name;
                   const update = (v: pGeneration['comfyValues'][number]) => {
                     const values = generation.comfyValues.filter((x) => x.name !== input.name);
                     values.push(v);
@@ -720,23 +734,86 @@ function PlanEditor({
                             ))}
                         </div>
                       ) : input.type === 'number' ? (
-                        <NumberInput
-                          step="any"
-                          value={value?.type === 'number' ? value.value : ''}
-                          onChange={(e) =>
-                            e.target.value === ''
-                              ? configure({
-                                  comfyValues: generation.comfyValues.filter(
-                                    (v) => v.name !== input.name,
-                                  ),
-                                })
-                              : update({
-                                  name: input.name,
-                                  type: 'number',
-                                  value: Number(e.target.value),
-                                })
-                          }
-                        />
+                        <>
+                          <NumberInput
+                            step={durationLinked ? 1 : 'any'}
+                            min={durationLinked ? 1 : undefined}
+                            max={durationLinked ? 15 : undefined}
+                            value={
+                              durationLinked
+                                ? (p.duration ?? '')
+                                : value?.type === 'number'
+                                  ? value.value
+                                  : ''
+                            }
+                            onChange={(e) =>
+                              durationLinked
+                                ? change({
+                                    duration: e.target.value ? Number(e.target.value) : null,
+                                  })
+                                : e.target.value === ''
+                                  ? configure({
+                                      comfyValues: generation.comfyValues.filter(
+                                        (v) => v.name !== input.name,
+                                      ),
+                                    })
+                                  : update({
+                                      name: input.name,
+                                      type: 'number',
+                                      value: Number(e.target.value),
+                                    })
+                            }
+                          />
+                          {durationLinked ? (
+                            <div className="form-actions">
+                              <span className="subtle">画布片长（秒），准备时直接使用此值</span>
+                              <button
+                                className="text-button"
+                                onClick={() => configure({ comfyDurationInput: undefined })}
+                              >
+                                解除片长端口绑定
+                              </button>
+                            </div>
+                          ) : p.model === 'h3' && !generation.comfyDurationInput ? (
+                            <div className="form-actions">
+                              <button
+                                className="text-button"
+                                onClick={() =>
+                                  configure({
+                                    comfyDurationInput: input.name,
+                                    comfyValues: generation.comfyValues.filter(
+                                      (v) => v.name !== input.name,
+                                    ),
+                                  })
+                                }
+                              >
+                                使用画布片长（秒）
+                              </button>
+                              {value?.type === 'number' &&
+                                Number.isInteger(value.value) &&
+                                value.value >= 1 &&
+                                value.value <= 15 && (
+                                  <button
+                                    className="text-button"
+                                    onClick={() =>
+                                      change({
+                                        duration: value.value,
+                                        generation: {
+                                          ...generation,
+                                          comfyDurationInput: input.name,
+                                          comfyValues: generation.comfyValues.filter(
+                                            (v) => v.name !== input.name,
+                                          ),
+                                        },
+                                      })
+                                    }
+                                  >
+                                    采用此端口片长（秒）
+                                  </button>
+                                )}
+                            </div>
+                          ) : null}
+                        </>
                       ) : linked ? (
                         <div className="form-actions">
                           <span className="subtle">使用画布提示，准备时按已选图片编号</span>
@@ -744,7 +821,7 @@ function PlanEditor({
                             className="text-button"
                             onClick={() => configure({ comfyPromptInput: undefined })}
                           >
-                            改为手动输入
+                            解除提示端口绑定
                           </button>
                         </div>
                       ) : (
@@ -757,19 +834,40 @@ function PlanEditor({
                             }
                           />
                           {p.model === 'h3' && !generation.comfyPromptInput && (
-                            <button
-                              className="text-button"
-                              onClick={() =>
-                                configure({
-                                  comfyPromptInput: input.name,
-                                  comfyValues: generation.comfyValues.filter(
-                                    (v) => v.name !== input.name,
-                                  ),
-                                })
-                              }
-                            >
-                              关联画布提示
-                            </button>
+                            <>
+                              <button
+                                className="text-button"
+                                onClick={() =>
+                                  configure({
+                                    comfyPromptInput: input.name,
+                                    comfyValues: generation.comfyValues.filter(
+                                      (v) => v.name !== input.name,
+                                    ),
+                                  })
+                                }
+                              >
+                                使用画布提示
+                              </button>
+                              {value?.type === 'text' && value.value.trim() && (
+                                <button
+                                  className="text-button"
+                                  onClick={() =>
+                                    change({
+                                      prompt: value.value,
+                                      generation: {
+                                        ...generation,
+                                        comfyPromptInput: input.name,
+                                        comfyValues: generation.comfyValues.filter(
+                                          (v) => v.name !== input.name,
+                                        ),
+                                      },
+                                    })
+                                  }
+                                >
+                                  采用此端口文字作为画布提示
+                                </button>
+                              )}
+                            </>
                           )}
                         </>
                       )}
@@ -822,6 +920,14 @@ function PlanEditor({
               deleted ||
               !provider ||
               !provider.enabled ||
+              (provider.kind === 'comfy' &&
+                p.model === 'h3' &&
+                (!generation.comfyPromptInput ||
+                  !generation.comfyDurationInput ||
+                  !p.prompt.trim() ||
+                  !p.duration ||
+                  p.duration < 1 ||
+                  p.duration > 15)) ||
               (provider.kind !== 'comfy' && (!p.prompt.trim() || invalidDuration))
             }
             onClick={() => void action.run(prepare)}
@@ -906,6 +1012,7 @@ function PlanEditor({
               workflow: { id: w.id, revision: w.revision },
               comfyValues: [],
               comfyPromptInput: undefined,
+              comfyDurationInput: undefined,
             })
           }
         />

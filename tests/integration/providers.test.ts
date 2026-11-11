@@ -127,7 +127,7 @@ test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指�
       concurrency: 1,
     }),
     graph = {
-      '1': { class_type: 'Text', inputs: { text: '原文' } },
+      '1': { class_type: 'Text', inputs: { text: '原文', duration: 15 } },
       '2': { class_type: 'SaveVideo', inputs: { frames: ['1', 0] } },
       '3': { class_type: 'SaveVideo', inputs: { frames: ['1', 0] } },
       '4': { class_type: 'LoadImage', inputs: { image: '旧参考图.png' } },
@@ -148,21 +148,28 @@ test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指�
         references: [],
         inputs: [
           { name: '提示', nodeId: '1', input: 'text', type: 'text' },
+          { name: '片长', nodeId: '1', input: 'duration', type: 'number' },
           { name: '参考图', nodeId: '4', input: 'image', type: 'image', optional: true },
         ],
         outputNodeId: '2',
       },
       graph: JSON.stringify(graph),
     }),
-    manual = await b.execute('comfy_prepare', {
+    connection = { kind: 'comfy' as const, baseUrl: provider.baseUrl, token: null };
+  await assert.rejects(
+    b.execute('comfy_prepare', {
       mutationId: uuid(),
       providerId: provider.id,
       canvasId: canvas.id,
       plan: { id: plan.id, revision: 1 },
       workflow: { id: workflow.id, revision: 1 },
-      values: [{ name: '提示', type: 'text', value: '明确的新文本' }],
+      values: [
+        { name: '提示', type: 'text', value: '明确的新文本' },
+        { name: '片长', type: 'number', value: 15 },
+      ],
     }),
-    connection = { kind: 'comfy' as const, baseUrl: provider.baseUrl, token: null };
+    { code: 'WORKFLOW_INPUT' },
+  );
   const prompt = '画布提示随方案保存，空参考可以跳过。';
   const workflowRef = { id: workflow.id, revision: 1 };
   const linked = await b.execute('node_update', {
@@ -174,10 +181,12 @@ test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指�
       kind: 'plan',
       model: 'h3',
       prompt,
+      duration: 8,
       generation: {
         ...generationDefaults('h3', provider.id),
         workflow: workflowRef,
         comfyPromptInput: '提示',
+        comfyDurationInput: '片长',
       },
     },
   });
@@ -200,16 +209,49 @@ test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指�
     mutationId: uuid(),
     values: [],
   });
-  assert.equal(manual.snapshot.kind, 'comfy');
-  assert.deepEqual(manual.snapshot.values, [{ name: '提示', type: 'text', value: '明确的新文本' }]);
   assert.equal(task.snapshot.kind, 'comfy');
   assert.deepEqual(task.snapshot.sourcePrompt, { input: '提示', text: prompt });
+  assert.deepEqual(task.snapshot.sourceDuration, { input: '片长', seconds: 8 });
+  await assert.rejects(
+    b.execute('comfy_prepare', {
+      ...prepareInput,
+      mutationId: uuid(),
+      values: [{ name: '片长', type: 'number', value: 15 }],
+    }),
+    { code: 'WORKFLOW_INPUT' },
+  );
+  const incomplete = await b.execute('plan_fork', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: linked.id,
+    expectedContentRevision: linked.contentRevision,
+  });
+  assert.equal(incomplete.content.kind, 'plan');
+  const missingBinding = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: incomplete.id,
+    expectedContentRevision: incomplete.contentRevision,
+    content: {
+      kind: 'plan',
+      generation: { ...incomplete.content.generation!, comfyDurationInput: undefined },
+    },
+  });
+  await assert.rejects(
+    b.execute('comfy_prepare', {
+      ...prepareInput,
+      plan: { id: missingBinding.id, revision: missingBinding.contentRevision },
+      mutationId: uuid(),
+      values: [{ name: '片长', type: 'number', value: 15 }],
+    }),
+    { code: 'WORKFLOW_INPUT' },
+  );
   await b.execute('node_update', {
     mutationId: uuid(),
     canvasId: canvas.id,
     nodeId: linked.id,
     expectedContentRevision: linked.contentRevision,
-    content: { kind: 'plan', prompt: '较新的画布提示' },
+    content: { kind: 'plan', prompt: '较新的画布提示', duration: 6 },
   });
   await b.execute('task_submit', {
     mutationId: uuid(),
@@ -249,6 +291,7 @@ test('自有 ComfyUI 等待实例后只提交一次，保留原图并读取指�
   assert.deepEqual(graph, original);
   const submitted = submits[0]!.body as { prompt: typeof graph };
   assert.equal(submitted.prompt['1'].inputs.text, prompt);
+  assert.equal(submitted.prompt['1'].inputs.duration, 8);
   assert.deepEqual(submitted.prompt['2'], original['2']);
   assert.deepEqual(submitted.prompt['3'], original['3']);
   assert.equal(submitted.prompt['4'], undefined);

@@ -98,7 +98,7 @@ test('空闲关机等待队列和本机回收，停机未知跨重启只查询�
       return bytes;
     },
   };
-  const { f, canvas, plan } = await projectFixture(t, client, cloud);
+  const { f, canvas, plan: initialPlan } = await projectFixture(t, client, cloud);
   let b = f.current.backend;
   const tick = async (seconds: number) => {
     t.mock.timers.setTime(start + seconds * 1000);
@@ -145,6 +145,14 @@ test('空闲关机等待队列和本机回收，停机未知跨重启只查询�
   assert.ok(!JSON.stringify(enabled).includes('fixture-cloud-token'));
   assert.equal(stops, 0);
 
+  // 此夹具验证通用原图协议，不声明为 H3 视频方案。
+  const plan = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: initialPlan.id,
+    expectedContentRevision: initialPlan.contentRevision,
+    content: { kind: 'plan', model: null },
+  });
   const workflow = await b.execute('workflow_register', {
     mutationId: uuid(),
     id: uuid(),
