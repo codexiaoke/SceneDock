@@ -17,7 +17,7 @@ description: 为 SceneDock 制作或返修独立人物设定板、单幅无人�
 
 按本轮资产只读对应设计与完整教学提示：[人物](references/characters.md)、[场景](references/scenes.md)、[道具](references/props.md)。准备交付或进入视频时再读[资产交付与渠道条件](../_shared/asset-delivery.md)，核对实际表演用途、故事时点、真实文件与供应商输入资格；“最终”指本次用途下可用的版本，不意味着永不修订。
 
-成套设计或跨镜头复用时，按[剧本到视频的交接](../_shared/script-to-video.md)提取本场真正需要的资产和起止状态。先明确共享美术及稳定特征，再分别制作；不把人物、场景和道具各自“好看”当作同一作品已成立。风格、状态与原图交付的具体判断见资产交付页。
+成套设计或跨镜头复用时，按[剧本到视频的交接](../_shared/script-to-video.md)提取本场真正需要的资产和起止状态。主动按[道具识别规则](../_shared/reference-assets.md#道具与来源)盘点关键物件，查找已有资产并补齐缺项，再按[道具接入](references/props.md#从本场用途找到实际输入)连接实际使用它的生成段。先明确共享美术及稳定特征，再分别制作；不把人物、场景和道具各自“好看”当作同一作品已成立。风格、状态与原图交付的具体判断见资产交付页。
 
 已委托生成时先用 `document_save(category=direction)` 保存实际图片提示、用途、已读参考及重要未定项；`references` 绑定真实资料和造型版本。只讨论或只改提示时保存本轮成果即可，不虚建视频方案充当图片生成任务。SceneDock 当前没有 `image_prepare`、`image_prompt_save`、`visual_import` 这些旧项目接口。
 
