@@ -4,7 +4,7 @@
 
 ## Ref2VA 资料室交件
 
-承接[导演与分镜的交件方案](../../_shared/script-to-video.md#资料室交件的贯通示例)。教学设定采用一个8秒生成段，在3.5秒从双人中景切到同侧手部近景。四张假设图片依次是陈禾人物板、值班员人物板、单幅无人资料室全景和独立纸袋。正式计划用实际素材标签保存，由准备任务按真实输入顺序解析。现场答复由值班员发声，因此只有她得到说话人S1。
+承接[导演与分镜的交件方案](../../_shared/script-to-video.md#资料室交件的贯通示例)。教学设定采用一个8秒生成段，在3.5秒从双人中景切到同侧手部近景；片长和切点均已按1.5×目标节奏估计，不再除以1.5。四张假设图片依次是陈禾人物板、值班员人物板、单幅无人资料室全景和独立纸袋。正式计划用实际素材标签保存，由准备任务按真实输入顺序解析。现场答复由值班员发声，因此只有她得到说话人S1。
 
 ```text
 subject_definitions:
@@ -34,11 +34,11 @@ non_diegetic_music:
 N/A
 ```
 
-正文已有整体节奏，准备时选择 `tempo=as-written`。近景中的答复是现场画外声。切点和片长来自本次动作估时，实片需核对交接、声源及切点。
+正文已有整体节奏，准备时选择 `tempo=as-written`，实际片长参数同样设为8秒并核对冻结值。近景中的答复是现场画外声。切点和片长来自本次动作估时，实片需核对交接、声源及切点。
 
 ## T2VA：无参考的一次连续动作
 
-假设用户要求约四秒、无对白的明亮CG动作：成年邮差用已定的风能力把信送入门缝。不从例子为用户新增能力或生成参考。
+假设用户要求约四秒、无对白的明亮CG动作：成年邮差用已定的风能力把信送入门缝。四秒是本次目标片长，按1.5×节奏在该窗口内安排动作，不再缩短为四秒除以1.5。不从例子为用户新增能力或生成参考。
 
 ```text
 integrated_multimodal_description: [Shot 1] Bright stylized CG. The scene follows an overall 1.5x playback pace with continuous physical movement and synchronized action sounds; there is no speech or singing. A medium side view frames an adult courier in a pale blue coat beside a closed wooden door. He releases one folded, unmarked envelope from his right hand and directs a small gust toward the gap beneath the door. The envelope slides across the dry doorstep and passes completely through the gap. The static camera keeps his hand, the envelope, and the gap visible until the envelope is inside. He lowers his now-empty hand, completing the movement.
