@@ -23,6 +23,8 @@ description: 为 SceneDock 的自有 ComfyUI 或 AutoDL 托管 MiniMax H3 编写
 
 人物已绑定音色预设（`subject.voice`）时，读取该预设的准确版本，把其英文声线描述写进对应 `<Subject N>` 的主体定义；有正式音频参考时以音频为准，预设只补充说明。
 
+跨段沿用准确声线版本，按[跨段场记](../_shared/script-to-video.md#跨生成段的接续)区分设计起点与已看候选的实际出点。素材是否适合本次动作，按[成套实看](../_shared/asset-delivery.md#成套美术与连续性)检查同版原图。文字声线、参考用途枚举和准备成功都不能证明实片一致。
+
 ## 方法预设
 
 映台内置方法预设已按本规范写成英文片段。`preset_apply` 的摄影预设必须传 `shot`，只写入已有的对应 `[Shot N]`；其他画面描述类方法也可指定镜头。未指定镜头时，画风与光影放在描述字段开头，导演、特效与提示方法放在镜头列表之前；纯文本模式用 `integrated_multimodal_description`，参考模式用 `detailed_description`。环境声入 `overall_soundscape`，配乐入 `non_diegetic_music`（替换 `N/A`），音色按所选 `<Subject N>` 入 `subject_definitions`。自有原图直接编辑画布正文。
