@@ -304,10 +304,22 @@ test('参数化预设写入 H3 字段、冲突与幂等，支持撤销，任务�
   await installBuiltin(f.current.studio);
   const b = f.current.backend,
     preset = ref(await userPreset(f));
+  const scoped = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: plan.id,
+    expectedContentRevision: 1,
+    content: {
+      kind: 'plan',
+      prompt:
+        'integrated_multimodal_description:\n[Shot 1] She picks up the bag.\n[Shot 2] At 00:03.000, she walks away.\noverall_soundscape:\nRoom tone.\nnon_diegetic_music:\nN/A',
+    },
+  });
   const input = {
     mutationId: uuid(),
     canvasId: canvas.id,
-    node: { id: plan.id, revision: 1 },
+    node: { id: plan.id, revision: scoped.contentRevision },
+    shot: 2,
     preset,
     values: [{ name: 'speed', value: 'restrained' }],
   };
@@ -315,11 +327,29 @@ test('参数化预设写入 H3 字段、冲突与幂等，支持撤销，任务�
     b.execute('preset_apply', { ...input, values: [{ name: 'undeclared', value: 'x' }] }),
     { code: 'PRESET_VALUES' },
   );
+  await assert.rejects(b.execute('preset_apply', { ...input, shot: undefined }), {
+    code: 'PRESET_SHOT',
+  });
+  await assert.rejects(b.execute('preset_apply', { ...input, shot: 3 }), { code: 'PRESET_SHOT' });
   const applied = await b.execute('preset_apply', input);
   assert.deepEqual(await b.execute('preset_apply', input), applied);
   assert.equal(applied.content.kind, 'plan');
   if (applied.content.kind !== 'plan') throw new Error();
   assert.ok(!applied.content.prompt.includes('{{'));
+  assert.equal(scoped.content.kind, 'plan');
+  assert.equal(
+    applied.content.prompt.split('[Shot 2]')[0],
+    scoped.content.prompt.split('[Shot 2]')[0],
+  );
+  assert.ok(
+    applied.content.prompt.indexOf('Camera slowly pushes in') >
+      applied.content.prompt.indexOf('[Shot 2]'),
+  );
+  assert.equal(
+    applied.content.prompt.split('overall_soundscape:')[1],
+    scoped.content.prompt.split('overall_soundscape:')[1],
+  );
+  assert.equal(applied.content.presetUses?.[0]?.shot, 2);
   assert.equal(applied.content.presetUses?.length, 1);
   const provider = await hostedProvider(f);
   // Use the pinned applied version, without submitting a paid task.
@@ -387,13 +417,21 @@ test('素材模板建立独立身份，归档复用准确依赖，不覆盖目�
   assert.equal(a.asset.data.parentAssetId, input.asset.id);
   assert.ok(a.node);
   assert.deepEqual(await b.execute('library_template_use', input), a);
+  const fixturePlan = f.current.workspace
+    .snapshot(canvas.id)
+    .nodes.find((n) => n.content.kind === 'plan')!;
+  const scopedPlan = await b.execute('node_update', {
+    mutationId: uuid(),
+    canvasId: canvas.id,
+    nodeId: fixturePlan.id,
+    expectedContentRevision: fixturePlan.contentRevision,
+    content: { kind: 'plan', prompt: 'integrated_multimodal_description:\n[Shot 1] She walks.' },
+  });
   await b.execute('preset_apply', {
     mutationId: uuid(),
     canvasId: canvas.id,
-    node: {
-      id: f.current.workspace.snapshot(canvas.id).nodes.find((n) => n.content.kind === 'plan')!.id,
-      revision: 1,
-    },
+    node: { id: scopedPlan.id, revision: scopedPlan.contentRevision },
+    shot: 1,
     preset: ref(await userPreset(f)),
   });
   const subject = await b.execute('subject_save', {
@@ -668,6 +706,7 @@ test('内置预设为 H3 英文片段，按类别写入对应字段并可准备 
       node: { id: node.id, revision: node.contentRevision },
       preset: { id: builtinId(key), revision: 1 },
       values,
+      ...(key.includes('-camera-') ? { shot: 1 } : {}),
     });
     assert.ok(node.content.kind === 'plan');
     return node.content.prompt;
@@ -684,7 +723,7 @@ test('内置预设为 H3 英文片段，按类别写入对应字段并可准备 
   };
   const description = section('detailed_description');
   assert.ok(description.indexOf('warm film look') < description.indexOf('pushes in at a slow'));
-  assert.ok(description.indexOf('pushes in at a slow') < description.indexOf('[Shot 1]'));
+  assert.ok(description.indexOf('pushes in at a slow') > description.indexOf('[Shot 1]'));
   assert.ok(section('overall_soundscape').includes('Rain sounds different'));
   assert.ok(section('non_diegetic_music').includes('Music enters') && !final.includes('N/A'));
   const provider = await hostedProvider(f);

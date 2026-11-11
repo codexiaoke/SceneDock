@@ -47,6 +47,7 @@ export const PresetUse = z
     category: StyleCategory,
     values: PresetValues,
     text: z.string().min(1).max(20000),
+    shot: z.number().int().positive().optional(),
   })
   .strict();
 export const ClipTransition = z

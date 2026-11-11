@@ -204,12 +204,25 @@ export class Library {
         }
         if (!rendered.text.trim()) fail('PRESET_EMPTY', '预设内容为空，请先填写内容。');
         // 预设文字写入 H3 提示的对应字段并记录来源；之后的文字由用户自由修改，不再追踪或保护。
-        const prompt = insertPresetText(n.content.prompt, presetPlacement(p.data), rendered.text);
+        if (p.data.category === 'camera' && i.shot === undefined)
+          fail('PRESET_SHOT', '摄影预设须选择作用的镜头，不能套用到整段。');
+        let prompt: string;
+        try {
+          prompt = insertPresetText(
+            n.content.prompt,
+            presetPlacement(p.data),
+            rendered.text,
+            i.shot,
+          );
+        } catch (error) {
+          fail('PRESET_SHOT', (error as Error).message);
+        }
         const use = {
           id: randomUUID(),
           preset: i.preset,
           title: p.data.title,
           category: p.data.category,
+          ...(i.shot !== undefined ? { shot: i.shot } : {}),
           ...rendered,
         };
         const presetUses = [...(n.content.presetUses ?? []), use];

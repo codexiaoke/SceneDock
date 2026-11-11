@@ -35,6 +35,10 @@ const H3_FIELDS = [
 type H3Field = (typeof H3_FIELDS)[number];
 type Placement = z.infer<typeof PresetPlacement>;
 
+export function promptShotNumbers(prompt: string): number[] {
+  return [...prompt.matchAll(/^[ \t]*\[Shot ([1-9]\d*)\]/gm)].map((match) => Number(match[1]));
+}
+
 /** 未声明位置的预设按类别决定：画风与光影写在描述开头，声音写入环境声，音色写入主体定义。 */
 export function presetPlacement(data: z.infer<typeof StyleData>): Placement {
   if (data.placement) return data.placement;
@@ -46,14 +50,20 @@ export function presetPlacement(data: z.infer<typeof StyleData>): Placement {
 }
 
 /**
- * 把预设文字写入 H3 提示的对应字段。字段已存在时按位置插入（N/A 被替换；描述字段的 end 指镜头列表之前）；缺少该字段但提示已有 H3
+ * 指定 shot 时仅写入该镜头。其余预设按 H3 字段插入（N/A 被替换；描述字段的 end 指镜头列表之前）；缺少该字段但提示已有 H3
  * 结构时，按规范顺序补上该字段；没有任何 H3 字段的普通提示则追加到末尾。不改动其他文字。
  */
-export function insertPresetText(prompt: string, placement: Placement, text: string) {
+export function insertPresetText(
+  prompt: string,
+  placement: Placement,
+  text: string,
+  shot?: number,
+) {
   const headers = H3_FIELDS.flatMap((name) => {
     const match = new RegExp(`^${name}[ \\t]*:`, 'm').exec(prompt);
     return match ? [{ name, start: match.index, end: match.index + match[0].length }] : [];
   }).sort((a, b) => a.start - b.start);
+  if (shot !== undefined && !headers.length) throw new Error('请先填写 H3 描述字段与目标镜头。');
   if (!prompt.trim()) return text;
   if (!headers.length) return `${prompt.replace(/\s+$/, '')}\n\n${text}`;
   const descriptionField: H3Field = headers.some(
@@ -70,6 +80,22 @@ export function insertPresetText(prompt: string, placement: Placement, text: str
     } as const
   )[placement.field];
   const index = headers.findIndex((h) => h.name === field);
+  if (shot !== undefined) {
+    if (placement.field !== 'description') throw new Error('逐镜预设只能写入画面描述字段。');
+    const header = headers[index];
+    if (!header) throw new Error('请先填写 H3 描述字段与目标镜头。');
+    const end = headers[index + 1]?.start ?? prompt.length;
+    const content = prompt.slice(header.end, end);
+    const shots = [...content.matchAll(/^[ \t]*\[Shot ([1-9]\d*)\]/gm)];
+    const targets = shots.filter((match) => Number(match[1]) === shot);
+    if (targets.length !== 1) throw new Error('目标镜头不存在或编号重复，请先整理分镜。');
+    const targetIndex = shots.indexOf(targets[0]!);
+    const at = shots[targetIndex + 1]?.index ?? content.length;
+    const prefix = content.slice(0, at);
+    const trailing = /\s*$/.exec(prefix)![0];
+    const insertion = header.end + at - trailing.length;
+    return `${prompt.slice(0, insertion)}\n${text}${trailing || '\n'}${prompt.slice(header.end + at)}`;
+  }
   if (index < 0) {
     const order = H3_FIELDS.indexOf(field);
     const next = headers.find((h) => H3_FIELDS.indexOf(h.name) > order);

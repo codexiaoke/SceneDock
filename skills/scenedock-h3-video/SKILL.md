@@ -25,7 +25,9 @@ description: 为 SceneDock 的自有 ComfyUI 或 AutoDL 托管 MiniMax H3 编写
 
 ## 方法预设
 
-映台内置方法预设已按本规范写成英文片段，`preset_apply` 会写入对应字段：画风与光影在 `detailed_description` 开头，摄影、导演、特效与提示方法在镜头列表之前（纯文本模式写入 `integrated_multimodal_description`），环境声入 `overall_soundscape`，配乐入 `non_diegetic_music`（替换 `N/A`），音色按所选 `<Subject N>` 入 `subject_definitions`。应用后通读整段，删去与本场动作、空间或声源冲突的句子；预设不能代替具体的镜头与表演描述。
+映台内置方法预设已按本规范写成英文片段。`preset_apply` 的摄影预设必须传 `shot`，只写入已有的对应 `[Shot N]`；其他画面描述类方法也可指定镜头。未指定镜头时，画风与光影放在描述字段开头，导演、特效与提示方法放在镜头列表之前；纯文本模式用 `integrated_multimodal_description`，参考模式用 `detailed_description`。环境声入 `overall_soundscape`，配乐入 `non_diegetic_music`（替换 `N/A`），音色按所选 `<Subject N>` 入 `subject_definitions`。自有原图直接编辑画布正文。
+
+应用后逐镜核对已有摄影决定：固定与移动、连续镜头与切镜、焦点目标和作用时段是否相容；替换旧拍法时直接改写对应镜头，不把新旧要求同时保留。动作只约束真实先后依赖，可并行的手部动作、对白与听者反应仍并行；旧预设文字若要求每步都完成后才开始下一步，或整句结束才允许反应，按本场依赖改写。预设来源记录不阻止正文返修，也不能代替具体表演。
 
 ## 保存与准备
 

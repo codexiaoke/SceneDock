@@ -35,8 +35,10 @@ function add(category: Data['category'], entries: Entry[], options: Option[] = [
   for (const [slug, title, explanation, useCase = '', avoid = ''] of entries) {
     const body = h3Bodies[`${category}-${slug}`];
     if (!body) throw new Error(`缺少 H3 预设正文：${category}-${slug}`);
+    // 已分发的内置记录不可改写，修订正文使用新身份，旧方案仍引用原记录。
+    const key = `${category === 'prompt' && ['action-order', 'dialogue-owner'].includes(slug) ? 'v3' : 'v2'}-${category}-${slug}`;
     builtinPresets.push({
-      key: `v2-${category}-${slug}`,
+      key,
       data: {
         title,
         category,
@@ -75,7 +77,7 @@ function add(category: Data['category'], entries: Entry[], options: Option[] = [
           author: 'SceneDock',
           license: '项目原创内置资源',
           sourceUrl: null,
-          key: `v2-${category}-${slug}`,
+          key,
         },
       },
     });
@@ -684,7 +686,7 @@ add('prompt', [
   [
     'action-order',
     '明确动作顺序',
-    '按实际发生的顺序描述起始姿态、动作、接触结果与人物反应；一项重要动作完成后再进入下一项，不把不同时间的行为挤在同一瞬间。',
+    '按真实依赖安排接触、承重、松手与结果；独立动作、对白与听者反应可以并行，保留必要先后，不强制轮流等待。',
   ],
   [
     'dialogue-owner',

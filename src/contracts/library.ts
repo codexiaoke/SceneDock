@@ -46,6 +46,12 @@ export const libraryInputs = {
       node: Ref,
       preset: Ref,
       values: PresetValues.default([]),
+      shot: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe('目标 [Shot N] 的编号；摄影预设必填，写入该镜头而不改变其他镜头。'),
     })
     .strict(),
   audio_add_to_sequence: z

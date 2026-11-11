@@ -215,9 +215,9 @@ export const h3Bodies: Record<string, string> = {
 
   // 提示方法
   'prompt-action-order':
-    'Actions unfold in the order they happen: the starting pose, the action, the result of the contact, then the reaction. Each important action finishes before the next begins, and actions from different moments never collapse into one instant.',
+    'Preserve the dependencies of each action: establish contact before transfer, support before release, and the cause before its consequence. Independent movements, speech, and listening reactions may overlap when physically compatible; show the required result without forcing everyone to wait in turns.',
   'prompt-dialogue-owner':
-    'Each line belongs to its marked speaker and is spoken once, with the listener’s reaction and the reply timed after it; nobody else speaks it and no extra narration is added.',
+    'Each line belongs to its marked speaker and is spoken once. The listener may react while hearing it, and compatible physical action continues during speech. Time replies or interruptions to the information actually heard, preserve the intended words, and add no unassigned speech or narration.',
   'prompt-space-anchor':
     'Doorways, the table edge, windows, or fixed objects anchor every position, defining each person’s facing, eyeline, and path, and the spatial relationships stay continuous through the action.',
   'prompt-continuity':

@@ -13,7 +13,7 @@ import {
 import type { Input, Output } from '../../contracts/api.js';
 import type { RecordOf } from '../../contracts/studio.js';
 import type { NodeRecord, SnapshotRecord } from '../../contracts/workspace.js';
-import { renderPreset } from '../../contracts/preset.js';
+import { renderPreset, promptShotNumbers } from '../../contracts/preset.js';
 import { promptParts } from '../../contracts/prompt.js';
 import {
   api,
@@ -587,6 +587,7 @@ export function PresetPicker({
 }) {
   const [node, setNode] = useState(initial),
     [selected, setSelected] = useState<Resource>(),
+    [shot, setShot] = useState<number>(),
     action = useAction(),
     { refresh } = useStudio();
   const detail = useResource(
@@ -598,6 +599,8 @@ export function PresetPicker({
   );
   const owners = useRecords('project', null);
   const projectId = owners.items.find((p) => p.data.canvasIds.includes(node.canvasId))?.id ?? null;
+  const shots = node.content.kind === 'plan' ? promptShotNumbers(node.content.prompt) : [];
+  const targetShot = shot ?? (shots.length === 1 ? shots[0] : undefined);
   async function update(next: NodeRecord) {
     setNode(next);
     onUpdated(next);
@@ -613,6 +616,7 @@ export function PresetPicker({
               <div key={u.id}>
                 <span>
                   {u.title} · {categoryLabels[u.category]}
+                  {u.shot !== undefined ? ` · 镜头 ${u.shot}` : ''}
                   {node.content.kind === 'plan' && !node.content.prompt.includes(u.text)
                     ? ' · 文字已改写'
                     : ''}
@@ -628,6 +632,29 @@ export function PresetPicker({
               key={detail.value.id}
               preset={detail.value}
               onBack={() => setSelected(undefined)}
+              canUse={detail.value.data.category !== 'camera' || targetShot !== undefined}
+              extra={
+                detail.value.data.category === 'camera' ? (
+                  <Field label="作用镜头">
+                    <Select
+                      value={targetShot ?? ''}
+                      onChange={(e) => setShot(e.target.value ? Number(e.target.value) : undefined)}
+                    >
+                      <SelectOption value="">选择镜头</SelectOption>
+                      {[...new Set(shots)].map((n) => (
+                        <SelectOption key={n} value={n}>
+                          镜头 {n}
+                        </SelectOption>
+                      ))}
+                    </Select>
+                    {!shots.length && (
+                      <p className="studio-help">
+                        先在 H3 描述字段中写出 [Shot 1] 等镜头，再应用摄影方法。
+                      </p>
+                    )}
+                  </Field>
+                ) : undefined
+              }
               onUse={async (values) => {
                 await update(
                   await api.call('preset_apply', {
@@ -636,6 +663,9 @@ export function PresetPicker({
                     node: { id: node.id, revision: node.contentRevision },
                     preset: ref(detail.value!),
                     values,
+                    ...(detail.value?.kind === 'style' && detail.value.data.category === 'camera'
+                      ? { shot: targetShot }
+                      : {}),
                   }),
                 );
                 setSelected(undefined);
@@ -645,7 +675,14 @@ export function PresetPicker({
             <Busy />
           )
         ) : (
-          <ResourceBrowser kind="style" projectId={projectId} onSelect={setSelected} />
+          <ResourceBrowser
+            kind="style"
+            projectId={projectId}
+            onSelect={(value) => {
+              setSelected(value);
+              setShot(undefined);
+            }}
+          />
         )}
       </div>
     </Modal>
