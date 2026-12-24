@@ -1,0 +1,3 @@
+interface:
+  display_name: '分镜与摄影'
+  short_description: '为映台正式场次安排观看顺序、摄影覆盖、切点、表演估时与生成分段'

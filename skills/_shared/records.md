@@ -1,0 +1,23 @@
+# 工具与正式记录映射
+
+以当前 MCP 暴露的输入/输出 Schema 为准。本页只说明易混淆映射，不复制全套契约。所有 `*_save` 入参共用 `mutationId, id, projectId, expectedRevision, data`；`data` 包含 `title, tags, references` 及该类型字段，省略字段不能当作更新补丁。
+
+| 任务                   | 实际操作与记录                                                                                                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 查找作品/资料          | `library_search(kind, projectId, query, limit, after)` 返回分页目录；`record_read(id, revision?)` 取所需正文。IP 对应 project 与 series，不存在 NarrativeOS 的 project_open                         |
+| 系列、季、集           | `series_save` 的 premise；`season_save` 的 seriesId / order / arc；`episode_save` 的 synopsis / seasonId / canvasIds。跨集状态 `character_state_save`，伏笔 `thread_save`，改编 `adaptation_save`   |
+| 剧本/图片提示/制作决定 | `document_save`：category=script / direction / decision 等，body, episodeId, sourceUrl；图片提示存 direction 文档，不伪造图片生成任务                                                               |
+| 身份→造型→图片候选     | `subject_save`：role, description, voice?；`look_save`：subjectId, description, scope；`asset_save`：mediaId, lookId, source, parentAssetId, videoReference。三个对象分别有版本                     |
+| 图片采用               | `asset_adoption_save`：lookId, assetId, locked；不是上传成功就采用                                                                                                                                  |
+| 实际素材用在哪         | 画布资产节点的 libraryAsset 为准确资产 Ref，计划 libraryReferences 为准确资产 Ref 数组                                                                                                              |
+| 场次与镜头             | `scene_save`：episodeId, document, order, body, lookIds；`shot_save`：sceneId, order, action, dialogue, direction, camera, sound, plan, lookIds                                                     |
+| 同画布分场             | `scene_save` 的 `canvas`：canvasId, nodeIds, color；场次正文、顺序和造型在同一记录；普通分组仍用 `group_save`，不再接受“场次”标签；`episode_canvas_create` 只用于确需新建的本集画布，不按场次重复建 |
+| 生成草稿               | `node_create` 的 content.kind=plan；`node_update` 提交 kind=plan 的局部字段。`plan_fork` 保留来源，不生成                                                                                           |
+| 视频/图片审看          | `media_read` 元数据；`media_inspect` 技术检查；`media_frame` 实际抽帧；`media_audio` 原声片段；查看像素/试听需客户端能力和真实文件                                                                  |
+| 问题/复查              | `issue_save` 保存 candidateId, mediaHash, at, until, category, observation, evidenceMediaIds, repairPlan；`finding_save` 对应准确 issue Ref、新 candidateId / hash 和 result                        |
+| 编排/导出              | `sequence_save` 保存准确片段、字幕和音轨；`export_start` 冻结该版本并在本机后台导出，不据此获得付费视频授权                                                                                         |
+| 恢复/影响              | `record_history` / `record_diff` / `record_impact`，`record_restore` 以当前 expectedRevision 形成恢复新版；画布操作有 `operation_undo` / `operation_redo`                                           |
+
+生成方案引用可以从画布真实资产节点解析，也可直接指定 libraryReferences；不要让同一文件在两处重复输入。提示里的稳定标签 `@[人物甲](asset:实际资产UUID)` 指向资产身份，准备任务时才按实际去重后的顺序转换编号。媒体 UUID、资产 UUID、人物 UUID 和图片序号不是同一个编号。
+
+视频配置通过 `generation_catalog` 与画布 plan 保存。AutoDL 托管 H3 用 `hosted_prepare`，原始 ComfyUI 图用 `comfy_prepare`；Seedance 已停用。场面导演与分镜的保存关系见[制作交接](script-to-video.md)，图片文件通过[本机媒体助手](media.md)传输。

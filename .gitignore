@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.cache/
+.scenedock/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+release/
+test-results/
+playwright-report/
