@@ -18,15 +18,23 @@
 
 编排支持直接切换、黑场或白场淡入淡出，不改变片段时长。数据库格式为 6、作品包格式为 2，仍可读取旧作品包；升级前安装脚本自动备份数据库，旧程序不能打开升级后的数据库。
 
-## 一条命令安装
+## 从源码安装
 
-从仓库运行（macOS / Linux）：
+在 macOS 或 Linux 上获取源码，再运行安装脚本。也可以从 GitHub 下载 ZIP，解压后在项目根目录执行最后一行。
 
 ```sh
+git clone https://github.com/codexiaoke/SceneDock.git
+cd SceneDock
 sh scripts/install.sh
 ```
 
-脚本自动准备并校验固定的 Node.js 24.15.0，安装锁定依赖、检查并构建项目，安装到用户目录，再启动服务并打开浏览器。无需预先安装 Node.js、Git 或 Docker；本命令以已经取得源码仓库为前提。公网安装脚本地址尚未发布。
+### 第一次使用
+
+打开本机网页，新建画布，添加一张文字卡和一张本地图片。选中两张卡片，复制选区引用，交给已接入 MCP 的客户端生成分镜草稿。手动画布和本地导入可以先独立使用，提交视频任务前再配置生成渠道。
+
+### 安装与升级
+
+脚本自动准备并校验固定的 Node.js 24.15.0，安装锁定依赖、检查并构建项目，安装到用户目录，再启动服务并打开浏览器。从 ZIP 安装时无需预装 Git。
 
 安装后的命令入口为 `$HOME/.local/share/scenedock/bin/scenedock`，可以直接使用完整路径：
 
@@ -71,7 +79,7 @@ sh scripts/install.sh --bundle /absolute/path/scenedock-<版本>-darwin-arm64.ta
 
 AutoDL 托管工作流在“生成渠道 → AutoDL · H3 工作流”配置 **ComfyUI 分组令牌**。H3 的任务准备、实际提示、图片/音频顺序、版本与结果来源共用正式服务。视频节点选定渠道、保存并准备任务后，审阅准确提示、参考图与参数，再明确提交。密钥失效、权限不足、余额不足与提交结果未知分别显示，未知提交不自动重发。
 
-Seedance 自 2026-11-09 冻结为只读历史：不再新建渠道、故事板或提交任务，历史任务、候选与来源仍可查看，旧方案可在节点或侧栏一键改用 H3。真实调用与未验收范围见[验收记录](docs/verification.md)；金额报价和远端取消未标为已支持。IP、系列、季集已有网页入口；原文改编、场次/镜头导入、持久分组与云机控制仍主要通过类型化客户端使用。网页范围见[前端接入说明](docs/frontend-integration.md)。
+Seedance 自 2026-11-09 冻结为只读历史：不再新建渠道、故事板或提交任务，历史任务、候选与来源仍可查看，旧方案可在节点或侧栏一键改用 H3。使用前请核对渠道计费规则，金额报价和远端取消仍待验证。IP、系列、季集已有网页入口；原文改编、场次/镜头导入、持久分组与云机控制仍主要通过类型化客户端使用。网页范围见[前端接入说明](docs/frontend-integration.md)。
 
 ## MCP 接入
 
@@ -134,4 +142,8 @@ npm run metrics
 
 开发画布为 `http://127.0.0.1:5173`，主服务为 `http://127.0.0.1:43121`。开发前先停止已安装的同端口服务。开发数据默认隔离在仓库的 `.scenedock/dev`，不会读取正式工作区；`SCENEDOCK_HOME` 可覆盖此设置。测试自动使用临时目录；安装测试需要先构建本机平台发行包。`npm run metrics` 统计操作与工具数量、各 MCP 分组的模型可见体量和核心闭环回包，`-- --data <数据目录>` 只读统计表体量。
 
-详见 [项目简述](docs/brief.md)、[架构说明](docs/architecture.md)、[后端约定](docs/backend.md)、[前端接入说明](docs/frontend-integration.md)、[验收记录](docs/verification.md)、[瘦身方案](docs/slimming-plan.md)。开发遵循 [AGENTS.md](AGENTS.md)。
+详见 [项目简述](docs/brief.md)、[架构说明](docs/architecture.md)、[后端约定](docs/backend.md)、[前端接入说明](docs/frontend-integration.md)、[验收记录](docs/verification.md)。
+
+## 许可证
+
+SceneDock 源码采用 [MIT 许可证](LICENSE)。发行包附带的 Node.js、FFmpeg、FFprobe 和其他第三方组件保留各自的许可。相关文件见 [licenses](licenses/) 和发行包内的第三方声明。

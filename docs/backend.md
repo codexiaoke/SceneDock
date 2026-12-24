@@ -2,7 +2,7 @@
 
 所有业务操作都有明确的输入输出 Schema，注册表是 `src/contracts/api.ts`，性质与 MCP 分组见 `operations.ts`；`canvas_read` 只供网页使用。数量用 `npm run metrics` 查看。没有自然语言执行器或任意脚本接口。
 
-`hosted_prepare` 冻结 `minimax_h3_image_audio_to_video_v2_15s`、原始提示与实际提示、1～15秒、横竖480p/768p、可选种子、最多9个独立图片与3个正式音频版本/摘要。`autodl-comfy` 渠道使用固定托管端点和独立 ComfyUI 分组令牌；不同于原生图的 `comfy_prepare`。服务转换稳定图片/音频标签为 H3 各自编号，核对已保存参数；提交、对账、查询、下载、视频候选和采用复用现有持久任务。无音频生成任务或 IndexTTS 接口，参考音频也不等于关闭/替换原声。接入与验收见[工作流记录](research/autodl-comfyui-2026-11-07.md)。
+`hosted_prepare` 冻结 `minimax_h3_image_audio_to_video_v2_15s`、原始提示与实际提示、1～15秒、横竖480p/768p、可选种子、最多9个独立图片与3个正式音频版本/摘要。`autodl-comfy` 渠道使用固定托管端点和独立 ComfyUI 分组令牌；不同于原生图的 `comfy_prepare`。服务转换稳定图片/音频标签为 H3 各自编号，核对已保存参数；提交、对账、查询、下载、视频候选和采用复用现有持久任务。无音频生成任务或 IndexTTS 接口，参考音频也不等于关闭/替换原声。
 
 Seedance 自 2026-11-09 冻结：不能新建 `autodl` 渠道或故事板素材；历史 `video` 任务可读，不能提交或重试，冻结前已排队的标记为 `SEEDANCE_FROZEN` 失败，不发送请求。各渠道提交阶段明确的 HTTP 401/402/403/404 分别保存固定原因；超时、5xx 和缺失任务号继续进入对账状态，不回显远端响应正文。
 

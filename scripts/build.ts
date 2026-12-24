@@ -21,6 +21,7 @@ await build({
   },
 });
 const mediaRuntime = await prepareMediaRuntime();
+await cp('LICENSE', 'dist/LICENSE');
 await mkdir('dist/runtime', { recursive: true });
 for (const file of await readdir(mediaRuntime))
   if (!file.endsWith('.zip')) await cp(join(mediaRuntime, file), join('dist/runtime', file));

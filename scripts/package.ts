@@ -24,6 +24,7 @@ try {
       ? join(dirname(process.execPath), 'LICENSE')
       : resolve(dirname(process.execPath), '../LICENSE');
   await cp(nodeLicense, join(stage, 'runtime', 'LICENSE'));
+  await cp('LICENSE', join(stage, 'LICENSE'));
   await cp('scripts/install.sh', join(stage, 'install.sh'));
   await cp('scripts/install.ps1', join(stage, 'install.ps1'));
   await writeFile(join(stage, 'VERSION'), version);

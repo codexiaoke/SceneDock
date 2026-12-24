@@ -113,5 +113,3 @@ npm run test:codex-plugin -- /本机插件市场根目录
 ```
 
 在已安装插件的环境中运行检查。检查通过独立的 Codex app-server 读取 `skills/list`、`plugin/read` 和 `mcpServerStatus/list`，核对全部 SceneDock 技能与实际 MCP 工具目录。结果对应新启动的加载器，旧聊天的技能列表取决于该聊天的连接状态。
-
-素材规范的调研依据见 [2026-11-03 调研](research/seedance-assets-2026-11-03.md)（当时针对 Seedance，板式结论沿用至今）。

@@ -1,6 +1,6 @@
 # 项目简述
 
-映台（SceneDock）是人与外部 AI 客户端共用的本地媒体制作画布。本文只写当前目标、已确认的选择和待定项；实现以[架构](architecture.md)为准，验收以[验收记录](verification.md)为准，过程记录在 git 历史与 [research](research/) 中。
+映台（SceneDock）是人与外部 AI 客户端共用的本地媒体制作画布。本文只写当前目标、已确认的选择和待定项；实现以[架构](architecture.md)为准，验收以[验收记录](verification.md)为准。
 
 ## 要解决的问题
 
@@ -42,7 +42,6 @@
 - 长期作品类型（系列、分季、人物阶段状态、伏笔、改编）保留，正在实际使用。
 - 撤销日志只记版本；三条变更流合一；场次分组并入场次记录。
 - MCP 工具按 canvas / library / production / edit / admin 分组，由固定配置启用；输出 Schema 合并重复结构，输入 Schema 保持展开。
-- 方案见[瘦身方案](slimming-plan.md)。
 
 ## 当前范围
 

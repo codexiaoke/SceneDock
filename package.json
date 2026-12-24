@@ -2,6 +2,7 @@
   "name": "scenedock",
   "version": "0.7.3",
   "private": true,
+  "license": "MIT",
   "description": "人与外部 AI 客户端共用的本地媒体制作画布",
   "type": "module",
   "scripts": {
